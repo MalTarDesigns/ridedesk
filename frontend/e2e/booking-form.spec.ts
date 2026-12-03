@@ -91,7 +91,8 @@ test('manual entry: the plain form books a confirmed phone booking without calli
 
   // Saved as confirmed, with no approval step, and his price shown.
   await expect(page.getByRole('heading', { name })).toBeVisible();
-  await expect(page.getByRole('status')).toHaveText('Booked.');
+  // The detail screen has other live regions (the driver section), so pick the notice.
+  await expect(page.getByRole('status').filter({ hasText: /^Booked/ })).toHaveText('Booked.');
   await expect(page.getByText('Confirmed', { exact: true })).toBeVisible();
   await expect(page.locator('.tags')).toContainText('Phone');
   await expect(page.locator('.owner-price')).toContainText('$200.00');
@@ -124,7 +125,9 @@ test('AI failure: the form opens with the note kept and books by hand', async ({
 
   // The confirmation is on by default, and the mock email provider sends it.
   await expect(page.getByRole('heading', { name })).toBeVisible();
-  await expect(page.getByRole('status')).toHaveText('Booked. Confirmation sent.');
+  await expect(page.getByRole('status').filter({ hasText: /^Booked/ })).toHaveText(
+    'Booked. Confirmation sent.',
+  );
   await expect(page.getByText('Confirmed', { exact: true })).toBeVisible();
   await expect(page.getByText(note)).toBeVisible();
 });

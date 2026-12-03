@@ -92,6 +92,10 @@ test('the owner adds a driver, finds the ride that needs one and assigns him in 
   await page.getByRole('radio', { name: driver }).click();
   await expect(page.getByRole('radio', { name: driver })).toBeChecked();
   await expect(summary).not.toContainText('Needs a driver');
+
+  // Then one more tap sends him the ride details (the mock SMS adapter in dev and CI).
+  await page.getByRole('button', { name: 'Send by text' }).click();
+  await expect(page.getByText(`Ride details sent to ${driver} by text.`)).toBeVisible();
   await snap(page, 'detail-assigned');
 
   // Nothing is wider than the phone.
