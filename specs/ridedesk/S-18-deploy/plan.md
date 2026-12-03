@@ -4,20 +4,24 @@
 
 **State:** in progress (deploy-ready, stopped before anything is created)
 **Updated:** 2026-12-03
-**Now:** Branch `feat/s-18-deploy` pushed, no PR yet. Waiting on the owner.
-**Done:** Tasks 1 to 6. Database decision written (Neon recommended, awaiting approval). `backend/Dockerfile.prod`, the `prod-image` CI job, `deploy.yml` (skipped until `DEPLOY_ENABLED` is `true`), `docs/deploy.md` and a README Deploy section. Locally: hadolint and actionlint (with shellcheck) clean; the production file layout with a `--no-dev` venv migrated a fresh database and answered `/v1/health` 200 on `PORT=18080` (`tmp/s18-lint.txt`); ruff, ruff format, mypy strict and pytest (189 passed) green (`tmp/s18-checks.txt`).
+**Now:** Rebased onto S-17 (`feat/s-17-evals`) and pushed, no PR yet. Waiting on the owner and on the earlier stories' rebases.
+**Done:** Tasks 1 to 6, then the deferred work once S-5 to S-17 were in the base:
+- `frontend/Dockerfile.prod` and `frontend/nginx/`: Node 24 build of the dashboard and widget, nginx-unprivileged on `$PORT`, SPA fallback, `/v1/` proxied to the API (not served by nginx), the widget at `/ridedesk-widget.js` with `Access-Control-Allow-Origin: *` and a 5 minute cache, security headers with a CSP. The dashboard's production build turns off critical CSS inlining, whose inline script the CSP would block.
+- A `web` job in `deploy.yml` after the API, and CI checks for the web image (non-root, headers, fallback, proxy, 404 on a missing build file).
+- Client IP behind proxies: `RIDEDESK_TRUSTED_PROXY_HOPS` and `client_address()` (`backend/ridedesk/client_ip.py`), used by the login throttle, with tests. uvicorn's proxy headers are off in the image, because with every proxy trusted it took the leftmost, client-written entry.
+- `RIDEDESK_OWNER_ORIGINS`: the dashboard's public origin passes the owner same-origin check behind the proxy, with tests.
+- `docs/deploy.md`: every setting from S-5 to S-17 with its production value, the web service, how requests flow, the hop check, business and owner creation, the Stripe webhook (`checkout.session.completed`, pinned API version), the reminder job every 15 minutes, and a go-live checklist.
+- Checks: hadolint (both Dockerfiles) and actionlint clean; backend ruff, ruff format, mypy and pytest green; frontend lint, format, unit tests and both builds green.
 **Next:** Owner approves the database host (`docs/decisions/database-host.md`), then creates the GCP project and works through `docs/deploy.md`.
 **Blockers:** Owner decision. Nothing paid is created and no `gcloud` or `neonctl` command that creates or changes a resource runs in this story until the owner approves it (S-18.AC-1).
-**Notes:** S-18 depends on S-10, S-13 and S-14, which are not built yet. This pass takes the story as far as it can go without a cloud account or money, so the rest is a checklist once those stories merge.
+**Notes:** The S-10 public rate limits (`ridedesk/rate_limit.py`, its `client_address` in `api/public_routes.py`) and `check-configs` are on the S-10 branch but not in this base. When S-10 is rebased under this branch, its `client_address` should call `ridedesk.client_ip.client_address` so the public limits read the same address.
 
 Decided now, built later:
-- Frontend Dockerfile and the deploy job for it: after S-5 creates `frontend/` (see Approach 5). Guessing at the Angular paths now would only be rewritten.
-- The widget's CORS headers and the API's CORS allowlist: S-10 (the widget) adds the setting, `docs/deploy.md` already has the step.
-- The reminder endpoint, its path and its secret header name: S-14. The Cloud Scheduler step in `docs/deploy.md` takes them as placeholders.
-- Stripe webhook URL and signing secret: S-13. The deploy guide has the step.
-- The production guard is S-11's (it refuses `mock` email and SMS when `RIDEDESK_ENV=production`). This story bakes `RIDEDESK_ENV=production` into `Dockerfile.prod` so the guard cannot fail open, and `docs/deploy.md` step 7 lists the production value of every provider (maps `google` and calendar `database` from the real-adapters branch, email `resend`, SMS `disabled`).
+- The public rate limits switching to `client_ip.client_address`: when S-10's newer commits are in the base.
+- Restricting API ingress so direct `run.app` calls cannot spoof the client address: a follow-up (`docs/deploy.md`, How requests flow).
+- Turnstile on the widget, AI call retention, and running `check-configs` inside the deploy: follow-ups listed in the go-live checklist.
 - Owner login throttling (S-5) counts failures per process, so the API runs with `--max-instances=1` in v1 until the counts move to the database.
-- AC-3 (live health and login proof) and AC-5 (scheduler has called the endpoint once) need a live deploy, so they close after the owner approves and S-5 and S-14 merge.
+- AC-3 (live health and login proof) and AC-5 (scheduler has called the endpoint once) need a live deploy, so they close after the owner approves.
 
 ## Approach
 

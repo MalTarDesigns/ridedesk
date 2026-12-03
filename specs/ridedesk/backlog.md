@@ -313,7 +313,7 @@ Acceptance criteria:
 - S-18.AC-5: The Cloud Scheduler job for reminders is set up and has called the reminder endpoint once.
 
 Subtasks:
-- [ ] Write production Dockerfiles for the backend and the frontend (backend done; frontend after S-5, design in `docs/deploy.md` step 12)
+- [x] Write production Dockerfiles for the backend and the frontend
 - [ ] Decide the database host and get approval (recommendation written in `docs/decisions/database-host.md`, awaiting approval)
 - [x] Add the deploy workflow with secrets from GitHub environments (switched off until `DEPLOY_ENABLED` is set)
 - [ ] Set up Cloud Run, the database, the scheduler and secrets (each behind approve-action)
