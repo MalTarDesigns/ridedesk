@@ -268,16 +268,23 @@ def record_provider_payment(
 
 
 def _online_line(
-    method: PaymentMethod, due: PaymentDue, booking: Booking, payments: PaymentProvider
+    config: BusinessConfig,
+    method: PaymentMethod,
+    due: PaymentDue,
+    booking: Booking,
+    payments: PaymentProvider,
 ) -> str | None:
     """The line for an online method, with a fresh link for the deposit or the total.
 
-    None while the booking has no price, or when the provider fails: the
-    confirmation still goes out with the manual methods, and the failure is logged.
+    The link charges the one deposit that holds the ride (`deposit_due`), so
+    paying it puts the booking at `deposit_paid`, or the total when no method
+    asks for a deposit. None while the booking has no price, or when the
+    provider fails: the confirmation still goes out with the manual methods,
+    and the failure is logged.
     """
     if due.total is None:
         return None
-    deposit = due.deposit(method.deposit_percent)
+    deposit = deposit_due(config, due.total)
     amount = deposit or due.total
     try:
         link = payments.create_link(
@@ -295,11 +302,7 @@ def _online_line(
     except Exception as error:
         logger.warning("payment link for booking %s failed: %s", booking.id, type(error).__name__)
         return None
-    if deposit is not None:
-        percent = f"{method.deposit_percent.normalize():f}"
-        what = f"the {percent}% deposit, {due.currency} {amount},"
-    else:
-        what = f"{due.currency} {amount}"
+    what = f"the deposit, {due.currency} {amount}," if deposit else f"{due.currency} {amount}"
     return f"{method.display_name}: {method.instructions.strip()} Pay {what} at {link.url}"
 
 
@@ -310,8 +313,8 @@ def payment_instructions(
 
     Lists the enabled manual methods, each worded by its adapter. With a
     payments provider, each enabled online (`automatic`) method also gets a
-    payment link. Without one (a preview), no link is created. Empty when no
-    method has a line.
+    payment link. Without one (a preview), no link is created and the line
+    says one is added when the message is sent. Empty when no method has a line.
     """
     due = PaymentDue(
         reference=booking_number(booking),
@@ -324,8 +327,12 @@ def payment_instructions(
             continue
         if method.kind == "manual":
             lines.append(manual_method(method.key).instructions(method, due))
-        elif payments is not None:
-            line = _online_line(method, due, booking, payments)
+        elif due.total is None:
+            continue  # nothing to charge yet, so no link
+        elif payments is None:
+            lines.append(f"{method.display_name}: a payment link is added when sent.")
+        else:
+            line = _online_line(config, method, due, booking, payments)
             if line is not None:
                 lines.append(line)
     if not lines:

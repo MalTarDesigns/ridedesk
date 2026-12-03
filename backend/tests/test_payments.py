@@ -209,8 +209,8 @@ def test_turning_a_method_on_or_off_changes_the_list(
 
     names = [line.split(":")[0] for line in payment_instructions(config, booking).splitlines()]
 
-    # Card is automatic: its link comes from Stripe (S-13), not from these lines.
-    assert names == ["Payment reference", "Venmo", "Check"]
+    # Card is online: without a provider (a preview) it says a link comes when sent.
+    assert names == ["Payment reference", "Venmo", "Check", "Card"]
 
 
 def test_no_enabled_manual_method_gives_no_payment_text(
@@ -310,22 +310,45 @@ def test_the_link_charges_the_owners_price_when_he_set_one(
     assert "Pay USD 95.00 at https://" in card
 
 
-def test_an_online_method_with_a_deposit_links_the_deposit(
+def test_the_link_charges_the_one_deposit_rule_so_paying_it_is_deposit_paid(
     session: Session, car_service: BusinessConfig
 ) -> None:
+    # Zelle asks 25% and card 10%: the deposit that holds the ride is the
+    # larger, and the card link charges exactly that.
     booking = make_booking(session, CUSTOMER, total="120.00")
     payments = RecordingPayments()
-    config = with_card(car_service, deposit_percent=Decimal(25))
+    methods = [
+        m.model_copy(
+            update={
+                "enabled": m.key in {"zelle", "card"},
+                "deposit_percent": Decimal(10) if m.key == "card" else m.deposit_percent,
+            }
+        )
+        for m in car_service.payment_methods
+    ]
+    config = car_service.model_copy(update={"payment_methods": methods})
 
     card = payment_instructions(config, booking, payments).splitlines()[-1]
 
     [(amount, _, _, metadata)] = payments.requests
-    assert amount == Decimal("30.00")
+    deposit = deposit_due(config, booking_total(booking))
+    assert amount == deposit == Decimal("30.00")
     assert metadata["amount"] == "30.00"
-    assert "Pay the 25% deposit, USD 30.00, at https://" in card
+    assert "Pay the deposit, USD 30.00, at https://" in card
+    assert record_provider_payment(
+        session,
+        config,
+        booking,
+        method="card",
+        amount=amount,
+        idempotency_key="stripe:checkout:cs_test_deposit",
+        note="",
+    )
+    rows = booking_payments(session, booking)
+    assert payment_status(rows, booking_total(booking), deposit) == PaymentStatus.DEPOSIT_PAID
 
 
-def test_no_link_without_a_price_without_a_provider_or_when_turned_off(
+def test_no_link_without_a_price_or_when_turned_off(
     session: Session, car_service: BusinessConfig
 ) -> None:
     unpriced = make_booking(session, CUSTOMER, total=None)
@@ -333,13 +356,22 @@ def test_no_link_without_a_price_without_a_provider_or_when_turned_off(
     payments = RecordingPayments()
 
     no_price = payment_instructions(with_card(car_service), unpriced, payments)
-    preview = payment_instructions(with_card(car_service), priced)
     card_off = payment_instructions(car_service, priced, payments)
 
     assert payments.requests == []
-    for text in (no_price, preview, card_off):
+    for text in (no_price, card_off):
         assert "Card:" not in text
         assert "Cash:" in text
+
+
+def test_a_preview_says_a_card_link_is_added_when_sent_and_creates_none(
+    session: Session, car_service: BusinessConfig
+) -> None:
+    booking = make_booking(session, CUSTOMER, total="120.00")
+
+    lines = payment_instructions(with_card(car_service), booking).splitlines()
+
+    assert lines[-1] == "Card: a payment link is added when sent."
 
 
 def test_a_provider_failure_leaves_the_link_out_and_keeps_the_rest(

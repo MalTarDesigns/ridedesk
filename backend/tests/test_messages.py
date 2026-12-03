@@ -490,4 +490,5 @@ def test_only_a_sent_confirmation_creates_a_payment_link(
     assert payments.links == 1  # the driver message and the preview made none
     assert "Card: Pay securely online" in confirmation.body
     assert "https://pay.example.test/mock-pay-" in confirmation.body
-    assert "Card:" not in preview
+    assert "Card: a payment link is added when sent." in preview
+    assert "pay.example.test" not in preview
