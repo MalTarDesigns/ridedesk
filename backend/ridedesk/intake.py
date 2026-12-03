@@ -27,6 +27,8 @@ LOW_CONFIDENCE = 0.6
 # owner is waiting, and the SDK already retries dropped connections.
 ATTEMPTS = 2
 NUMBER = re.compile(r"^\d+(\.\d+)?$")
+# A request tag inside the customer's text, which could close the fence early.
+FENCE_TAG = re.compile(r"<(\s*/?\s*request\b[^>]*)>", re.IGNORECASE)
 
 
 class ExtractedField(BaseModel):
@@ -99,6 +101,8 @@ Rules:
 
 def user_prompt(text: str, now: datetime, timezone: str) -> str:
     local = local_time(now, timezone)
+    # Escape any request tag in the text, so it reads as text and cannot end the fence.
+    text = FENCE_TAG.sub(r"&lt;\1&gt;", text)
     return (
         f"Current local time: {local:%A, %Y-%m-%d %H:%M} ({timezone})\n\n"
         f"<request>\n{text}\n</request>"
