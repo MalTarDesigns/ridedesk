@@ -1,11 +1,16 @@
+import logging
+import traceback
 import uuid
 from datetime import UTC, datetime
-from typing import Annotated, Any
+from decimal import Decimal
+from typing import Annotated, Any, Self
 
 from fastapi import APIRouter, HTTPException, Query, Request, status
-from pydantic import AwareDatetime, BaseModel, ConfigDict
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
+from ridedesk.adapters.registry import Adapters
 from ridedesk.api.deps import (
     AdaptersDep,
     BusinessDep,
@@ -21,13 +26,28 @@ from ridedesk.auth import (
 )
 from ridedesk.availability import hold_window, is_available, ride_window
 from ridedesk.booking_form import FormError, validate_fields
-from ridedesk.config.schema import PICKUP_AT
+from ridedesk.config.schema import PICKUP_AT, BusinessConfig, FormField
 from ridedesk.flags import Flag, FlagFacts, evaluate_flags
-from ridedesk.models import Booking, BookingSource, BookingStatus
+from ridedesk.messages import MessageError, send_booking_confirmation
+from ridedesk.models import (
+    HOLDS_CALENDAR,
+    Booking,
+    BookingSource,
+    BookingStatus,
+    Business,
+    MessageStatus,
+)
 from ridedesk.pricing import Quote, billed_hours
-from ridedesk.quoting import local_time, quote_trip, trip_details_from_fields
+from ridedesk.quoting import (
+    PricedTrip,
+    TripDetails,
+    local_time,
+    quote_trip,
+    trip_details_from_fields,
+)
 
 router = APIRouter(tags=["bookings"])
+logger = logging.getLogger(__name__)
 
 JsonScalar = str | int | float | bool | None
 
@@ -39,6 +59,10 @@ class BookingCreate(BaseModel):
     source: BookingSource = BookingSource.ONLINE
     # Keyed by the business's configured form fields.
     fields: dict[str, JsonScalar]
+    # Phone bookings only. The owner's own price wins over the calculated quote.
+    price: Decimal | None = Field(default=None, gt=0, lt=1_000_000, decimal_places=2)
+    # Phone bookings only. Whether to email the customer a confirmation once saved.
+    send_confirmation: bool = False
 
 
 class BookingOut(BaseModel):
@@ -51,17 +75,42 @@ class BookingOut(BaseModel):
     pickup_at: datetime
     fields: dict[str, Any]
     quote: Quote | None
+    # The business's currency, for the owner's price when there is no quote.
+    currency: str
+    owner_price: Decimal | None
+    send_confirmation: bool
     flags: list[Flag]
     driver_id: uuid.UUID | None
     created_at: datetime
     first_response_at: datetime | None
     approved_at: datetime | None
 
+    @classmethod
+    def of(cls, booking: Booking, currency: str) -> Self:
+        """The response for a booking. The currency is the business's, from its config."""
+        values = {
+            name: getattr(booking, name) for name in cls.model_fields if hasattr(booking, name)
+        }
+        return cls.model_validate({**values, "currency": currency})
+
+
+class ConfirmationResult(BaseModel):
+    """What happened to the confirmation the owner asked for on a phone booking."""
+
+    sent: bool
+    # Why it did not go out (no customer email, email turned off, a provider error).
+    problem: str | None
+
+
+class BookingCreated(BookingOut):
+    # Only when the owner asked for a confirmation. The booking is saved either way.
+    confirmation: ConfirmationResult | None = None
+
 
 @router.post(
     "/businesses/{business_id}/bookings",
     status_code=status.HTTP_201_CREATED,
-    response_model=BookingOut,
+    response_model=BookingCreated,
     responses={
         status.HTTP_401_UNAUTHORIZED: {"description": "A phone booking without the owner's login"},
         status.HTTP_403_FORBIDDEN: {"description": "A phone booking sent from another site"},
@@ -80,20 +129,28 @@ def create_booking(
     session: SessionDep,
     owner: MaybeOwnerDep,
     request: Request,
-) -> BookingOut:
-    """Save a booking request for the owner to review.
+) -> BookingCreated:
+    """Save a booking: an online request for the owner to review, or his phone booking.
 
     A request that cannot be priced is still saved, without a quote and with a
     `missing_info` flag, so the owner can follow up instead of losing it.
-    Online requests are public. A phone booking needs the owner logged in.
+    Online requests are public and saved as `requested`. A phone booking needs
+    the owner logged in and is saved as `confirmed`: he is the one approving.
+    Only he can set `price` and `send_confirmation`. A confirmation that cannot
+    go out does not undo the booking; `confirmation` says why it was not sent.
     """
-    if body.source == BookingSource.PHONE:
+    phone = body.source == BookingSource.PHONE
+    if phone:
         if owner is None:
             raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not logged in")
         ensure_owns_business(owner, business.id)
         # Only owner writes are checked: online requests come from the widget on
         # the business's own website, another origin by design.
         check_same_origin(request)
+    else:
+        owner_only = [key for key in ("price", "send_confirmation") if getattr(body, key)]
+        if owner_only:
+            raise unprocessable([(("body", key), "only for phone bookings") for key in owner_only])
     try:
         fields = validate_fields(config.form_fields, body.fields)
         details = trip_details_from_fields(fields)
@@ -109,11 +166,16 @@ def create_booking(
 
     priced = quote_trip(details, config, adapters.maps, business.timezone)
 
-    window = ride_window(
-        pickup_at,
-        priced.route.minutes if priced.route else None,
-        billed_hours(config.pricing, details.hours) if details.hours else None,
-    )
+    booking_status = BookingStatus.CONFIRMED if phone else BookingStatus.REQUESTED
+    # A booking that holds the calendar locks its business from the calendar
+    # check to the commit, so two saves for one slot cannot both see it free.
+    # A request waiting for the owner holds nothing, so it needs no lock and
+    # online requests never queue. Trade-off: a row lock on the business rather
+    # than an advisory lock, because it needs no key scheme and ends with the
+    # transaction; holding saves for one business queue, nothing at this load.
+    if booking_status in HOLDS_CALENDAR:
+        session.execute(select(Business.id).where(Business.id == business.id).with_for_update())
+    window = _window(pickup_at, priced, details, config)
     if not is_available(adapters.calendar, business.id, window):
         raise HTTPException(status.HTTP_409_CONFLICT, "That time is not available")
 
@@ -130,16 +192,151 @@ def create_booking(
     booking = Booking(
         business_id=business.id,
         source=body.source,
-        status=BookingStatus.REQUESTED,
+        status=booking_status,
+        approved_at=now if phone else None,
         fields=fields,
         quote=priced.quote.model_dump(mode="json") if priced.quote else None,
         quote_total=priced.quote.total if priced.quote else None,
+        owner_price=body.price,
+        send_confirmation=body.send_confirmation,
         flags=[flag.model_dump() for flag in flags],
     )
     hold_window(booking, window)
     session.add(booking)
     session.commit()
-    return BookingOut.model_validate(booking)
+    if body.price is not None:
+        _log_owner_price(booking)
+    created = BookingCreated.of(booking, config.pricing.currency)
+    if body.send_confirmation:
+        created.confirmation = _send_confirmation(session, adapters, config, booking)
+    return created
+
+
+# Fixed lines for the dashboard. The provider's own error stays in the
+# message row and the logs, where it cannot leak provider internals to a screen.
+EMAIL_FAILED = "the email service did not accept it"
+SEND_FAILED = "something went wrong while sending it"
+
+
+def _send_confirmation(
+    session: Session, adapters: Adapters, config: BusinessConfig, booking: Booking
+) -> ConfirmationResult:
+    """Email the customer, after the booking is committed, so a failure never loses it."""
+    booking_id, business_id = str(booking.id), str(booking.business_id)
+    try:
+        message = send_booking_confirmation(session, adapters, config, booking)
+    except MessageError as error:
+        # Our own wording (no email on the booking, email turned off), safe to show.
+        return ConfirmationResult(sent=False, problem=str(error))
+    except Exception as error:
+        session.rollback()
+        # The exception text may hold customer details, so log its type and the
+        # frames only, never the message.
+        logger.error(
+            "confirmation send failed on booking %s: %s",
+            booking_id,
+            type(error).__name__,
+            extra={
+                "booking_id": booking_id,
+                "business_id": business_id,
+                "error_type": type(error).__name__,
+                "trace": "".join(traceback.format_tb(error.__traceback__)),
+            },
+        )
+        return ConfirmationResult(sent=False, problem=SEND_FAILED)
+    if message.status != MessageStatus.SENT:
+        return ConfirmationResult(sent=False, problem=EMAIL_FAILED)
+    return ConfirmationResult(sent=True, problem=None)
+
+
+def _window(
+    pickup_at: datetime, priced: PricedTrip, details: TripDetails, config: BusinessConfig
+) -> tuple[datetime, datetime]:
+    """The time a ride holds the calendar, the same for the preview and for saving."""
+    return ride_window(
+        pickup_at,
+        priced.route.minutes if priced.route else None,
+        billed_hours(config.pricing, details.hours) if details.hours else None,
+    )
+
+
+def _log_owner_price(booking: Booking) -> None:
+    quoted = booking.quote_total
+    price = booking.owner_price
+    difference = price - quoted if price is not None and quoted is not None else None
+    logger.info(
+        "owner price %s on booking %s (quoted %s, difference %s)",
+        booking.owner_price,
+        booking.id,
+        quoted,
+        difference,
+        extra={
+            "booking_id": str(booking.id),
+            "business_id": str(booking.business_id),
+            "quoted": str(quoted) if quoted is not None else None,
+            "owner_price": str(booking.owner_price),
+            "difference": str(difference) if difference is not None else None,
+        },
+    )
+
+
+class BookingForm(BaseModel):
+    currency: str
+    fields: list[FormField]
+
+
+@router.get(
+    "/businesses/{business_id}/booking-form",
+    response_model=BookingForm,
+    responses={
+        status.HTTP_401_UNAUTHORIZED: {"description": "Not logged in"},
+        status.HTTP_404_NOT_FOUND: {"description": "Not the logged-in owner's business"},
+    },
+)
+def get_booking_form(_: OwnedBusinessIdDep, config: ConfigDep) -> BookingForm:
+    """The business's booking form fields, in order, so the dashboard draws them from config."""
+    return BookingForm(currency=config.pricing.currency, fields=config.form_fields)
+
+
+class BookingPreview(BaseModel):
+    # None when the trip cannot be priced yet; `missing` and `problem` say why.
+    quote: Quote | None
+    missing: list[str]
+    problem: str | None
+    available: bool
+
+
+@router.post(
+    "/businesses/{business_id}/bookings/preview",
+    response_model=BookingPreview,
+    responses={
+        status.HTTP_401_UNAUTHORIZED: {"description": "Not logged in"},
+        status.HTTP_404_NOT_FOUND: {"description": "Not the logged-in owner's business"},
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {"description": "A detail does not parse"},
+    },
+)
+def preview_booking(
+    details: TripDetails,
+    _: OwnedBusinessIdDep,
+    business: BusinessDep,
+    config: ConfigDep,
+    adapters: AdaptersDep,
+) -> BookingPreview:
+    """The quote and the calendar answer a booking with these details would get. Saves nothing."""
+    try:
+        pickup_at = local_time(details.pickup_at, business.timezone)
+    except FormError as error:
+        raise unprocessable(
+            [(("body", key), message) for key, message in error.problems]
+        ) from error
+    priced = quote_trip(details, config, adapters.maps, business.timezone)
+    window = _window(pickup_at, priced, details, config)
+    return BookingPreview(
+        quote=priced.quote,
+        missing=priced.missing,
+        problem=priced.problem,
+        available=is_available(adapters.calendar, business.id, window),
+    )
 
 
 @router.get(
@@ -152,6 +349,7 @@ def create_booking(
 )
 def list_bookings(
     business_id: OwnedBusinessIdDep,
+    config: ConfigDep,
     session: SessionDep,
     # Instants need a timezone; a naive time would be read differently by each server.
     start: AwareDatetime | None = None,
@@ -165,7 +363,7 @@ def list_bookings(
     if end is not None:
         query = query.where(Booking.pickup_at < end)
     rows = session.scalars(query.order_by(Booking.pickup_at, Booking.id).limit(limit))
-    return [BookingOut.model_validate(row) for row in rows]
+    return [BookingOut.of(row, config.pricing.currency) for row in rows]
 
 
 @router.get(
@@ -177,10 +375,10 @@ def list_bookings(
     },
 )
 def get_booking(
-    business_id: OwnedBusinessIdDep, booking_id: uuid.UUID, session: SessionDep
+    business_id: OwnedBusinessIdDep, booking_id: uuid.UUID, config: ConfigDep, session: SessionDep
 ) -> BookingOut:
     booking = session.get(Booking, booking_id)
     # Scoped by business too, so a booking id from another tenant is simply not found.
     if booking is None or booking.business_id != business_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No such booking")
-    return BookingOut.model_validate(booking)
+    return BookingOut.of(booking, config.pricing.currency)

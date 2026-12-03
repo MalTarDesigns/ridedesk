@@ -1,0 +1,272 @@
+"""What the owner's booking form needs: its config, a live preview, and phone bookings."""
+
+import logging
+import uuid
+from datetime import datetime, timedelta
+from decimal import Decimal
+from typing import Any
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from ridedesk.auth import SESSION_COOKIE
+from ridedesk.availability import calendar_id
+from tests.api_helpers import TIMEZONE, Api, local_noon
+from tests.test_bookings_api import FIELDS, book
+
+TRIP = {
+    "pickup_at": FIELDS["pickup_at"],
+    "pickup": "1 Main St",
+    "vehicle_class": "sedan",
+    "airport": "JFK",
+}
+
+
+def form_url(business: uuid.UUID) -> str:
+    return f"/v1/businesses/{business}/booking-form"
+
+
+def preview_url(business: uuid.UUID) -> str:
+    return f"/v1/businesses/{business}/bookings/preview"
+
+
+def phone_booking(api: Api, business: uuid.UUID, **extra: Any) -> Any:
+    return api.client.post(
+        f"/v1/businesses/{business}/bookings",
+        json={"source": "phone", "fields": FIELDS, **extra},
+    )
+
+
+# The form config
+
+
+def test_the_form_config_comes_from_the_business_config(api: Api) -> None:
+    business = api.business(
+        overrides={
+            "form_fields": [
+                {"key": "pickup_at", "label": "When", "type": "datetime", "required": True}
+            ]
+        }
+    )
+    api.log_in_as_owner(business)
+
+    response = api.client.get(form_url(business))
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "currency": "USD",
+        "fields": [
+            {
+                "key": "pickup_at",
+                "label": "When",
+                "type": "datetime",
+                "required": True,
+                "options": [],
+            }
+        ],
+    }
+
+
+def test_the_form_config_lists_fields_in_order_with_their_options(api: Api) -> None:
+    business = api.business()
+    api.log_in_as_owner(business)
+
+    fields = api.client.get(form_url(business)).json()["fields"]
+
+    assert [field["key"] for field in fields][:3] == ["name", "email", "pickup"]
+    vehicle = next(field for field in fields if field["key"] == "vehicle_class")
+    assert vehicle["options"] == ["sedan", "suv"]
+
+
+@pytest.mark.parametrize("method_and_url", ["get_form", "post_preview"])
+def test_the_form_routes_are_owner_only(api: Api, method_and_url: str) -> None:
+    mine, theirs = api.business(), api.business()
+
+    def call(business: uuid.UUID) -> Any:
+        if method_and_url == "get_form":
+            return api.client.get(form_url(business))
+        return api.client.post(preview_url(business), json=TRIP)
+
+    assert call(mine).status_code == 401
+    api.log_in_as_owner(mine)
+    # Another business's id is not found, so its existence is not confirmed.
+    assert call(theirs).status_code == 404
+    assert call(mine).status_code == 200
+
+
+# The preview
+
+
+def test_the_preview_shows_the_quote_and_that_the_time_is_free(api: Api) -> None:
+    business = api.business()
+    api.log_in_as_owner(business)
+
+    response = api.client.post(preview_url(business), json=TRIP)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["available"] is True
+    assert body["quote"]["total"] == "144.00"  # JFK sedan flat rate plus 20% gratuity
+    assert body["missing"] == []
+    assert body["problem"] is None
+    assert api.bookings(business) == []  # nothing saved
+
+
+def test_the_preview_says_when_the_time_is_taken(api: Api) -> None:
+    business = api.business()
+    api.log_in_as_owner(business)
+    start = datetime.fromisoformat(TRIP["pickup_at"]).replace(tzinfo=ZoneInfo(TIMEZONE))
+    api.app.state.adapters.calendar.add_event(
+        calendar_id(business), start + timedelta(minutes=30), start + timedelta(hours=2), "ride"
+    )
+
+    body = api.client.post(preview_url(business), json=TRIP).json()
+
+    assert body["available"] is False
+    assert body["quote"] is not None  # still priced, so he can decide
+
+
+def test_the_preview_says_what_pricing_still_needs(api: Api) -> None:
+    business = api.business()
+    api.log_in_as_owner(business)
+
+    body = api.client.post(
+        preview_url(business), json={"pickup_at": TRIP["pickup_at"], "pickup": "1 Main St"}
+    ).json()
+
+    assert body["quote"] is None
+    assert body["missing"] == ["vehicle_class", "dropoff"]
+    assert body["problem"]
+    assert body["available"] is True
+
+
+def test_the_preview_rejects_a_time_that_does_not_parse(api: Api) -> None:
+    business = api.business()
+    api.log_in_as_owner(business)
+
+    response = api.client.post(preview_url(business), json={"pickup_at": "Friday"})
+
+    assert response.status_code == 422
+
+
+# Phone bookings
+
+
+def test_a_phone_booking_is_confirmed_without_an_approval_step(api: Api) -> None:
+    business = api.business()
+    api.log_in_as_owner(business)
+
+    response = phone_booking(api, business)
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["status"] == "confirmed"
+    assert body["approved_at"] is not None
+    [saved] = api.bookings(business)
+    assert saved.status == "confirmed"
+    assert saved.approved_at is not None
+
+
+def test_an_online_request_still_waits_for_the_owner(api: Api) -> None:
+    business = api.business()
+
+    body = book(api, business).json()
+
+    assert body["status"] == "requested"
+    assert body["approved_at"] is None
+    assert body["owner_price"] is None
+    assert body["send_confirmation"] is False
+
+
+@pytest.mark.parametrize("choice", [True, False])
+def test_the_owners_confirmation_choice_is_stored(api: Api, choice: bool) -> None:
+    business = api.business()
+    api.log_in_as_owner(business)
+
+    body = phone_booking(api, business, send_confirmation=choice).json()
+
+    assert body["send_confirmation"] is choice
+    [saved] = api.bookings(business)
+    assert saved.send_confirmation is choice
+
+
+def test_the_owners_price_wins_and_the_quote_is_kept(
+    api: Api, caplog: pytest.LogCaptureFixture
+) -> None:
+    business = api.business()
+    api.log_in_as_owner(business)
+
+    with caplog.at_level(logging.INFO, logger="ridedesk.api.v1.bookings"):
+        body = phone_booking(api, business, price="160.00").json()
+
+    assert body["owner_price"] == "160.00"
+    assert body["quote"]["total"] == "144.00"
+    [saved] = api.bookings(business)
+    assert saved.owner_price == Decimal("160.00")
+    assert saved.quote_total == Decimal("144.00")
+    [record] = [r for r in caplog.records if r.message.startswith("owner price")]
+    assert record.__dict__["booking_id"] == body["id"]
+    assert record.__dict__["quoted"] == "144.00"
+    assert record.__dict__["owner_price"] == "160.00"
+    assert record.__dict__["difference"] == "16.00"
+
+
+def test_an_owners_price_is_kept_when_the_trip_cannot_be_priced(
+    api: Api, caplog: pytest.LogCaptureFixture
+) -> None:
+    business = api.business()
+    api.log_in_as_owner(business)
+    fields = {**FIELDS, "airport": None}  # no drop-off and no airport, so no distance
+
+    with caplog.at_level(logging.INFO, logger="ridedesk.api.v1.bookings"):
+        response = api.client.post(
+            f"/v1/businesses/{business}/bookings",
+            json={"source": "phone", "fields": fields, "price": "99.50"},
+        )
+
+    assert response.status_code == 201
+    assert response.json()["quote"] is None
+    assert response.json()["owner_price"] == "99.50"
+    [record] = [r for r in caplog.records if r.message.startswith("owner price")]
+    assert record.__dict__["quoted"] is None
+    assert record.__dict__["difference"] is None
+
+
+@pytest.mark.parametrize("price", ["0", "-5", "12.345", "1000000", "ten"])
+def test_an_owners_price_must_be_a_positive_amount_in_cents(api: Api, price: str) -> None:
+    business = api.business()
+    api.log_in_as_owner(business)
+
+    response = phone_booking(api, business, price=price)
+
+    assert response.status_code == 422
+    assert api.bookings(business) == []
+
+
+@pytest.mark.parametrize("extra", [{"price": "100.00"}, {"send_confirmation": True}])
+def test_a_customer_cannot_set_a_price_or_the_confirmation_choice(
+    api: Api, extra: dict[str, Any]
+) -> None:
+    business = api.business()
+    api.client.cookies.delete(SESSION_COOKIE)
+
+    response = api.client.post(
+        f"/v1/businesses/{business}/bookings", json={"fields": FIELDS, **extra}
+    )
+
+    assert response.status_code == 422
+    [problem] = response.json()["detail"]
+    assert problem["loc"] == ["body", next(iter(extra))]
+    assert api.bookings(business) == []
+
+
+def test_a_phone_booking_in_the_past_is_still_refused(api: Api) -> None:
+    business = api.business()
+    api.log_in_as_owner(business)
+
+    response = api.client.post(
+        f"/v1/businesses/{business}/bookings",
+        json={"source": "phone", "fields": {**FIELDS, "pickup_at": local_noon(days_ahead=-2)}},
+    )
+
+    assert response.status_code == 422
