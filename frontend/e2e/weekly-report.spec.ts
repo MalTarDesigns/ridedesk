@@ -57,27 +57,33 @@ test('the owner reads a week, moves between weeks, and the report survives a fai
   expect(login.status()).toBe(204);
   const { business_id: businessId } = await (await page.request.get('/v1/auth/me')).json();
 
-  // Two airport rides on Tuesday of that week, one paid by Zelle.
-  for (const hour of ['09:00', '15:00']) {
+  // Two airport rides on Tuesday of that week, the first paid by Zelle.
+  let hour = 8;
+  for (const paidByZelle of [true, false]) {
     const name = `Report ${hour} ${Date.now().toString(36)}`;
-    const booked = await page.request.post(`/v1/businesses/${businessId}/bookings`, {
-      data: {
-        fields: {
-          name,
-          phone: '+1 555 0142',
-          email: 'rider@example.com',
-          trip_type: 'airport',
-          pickup: '350 5th Ave, New York',
-          dropoff: 'JFK Terminal 4',
-          airport: 'JFK',
-          pickup_at: `${TUESDAY}T${hour}`,
-          passengers: 2,
-          vehicle_class: 'sedan',
+    let booked;
+    // Other specs book random days too: when one holds this hour, try a later one.
+    do {
+      booked = await page.request.post(`/v1/businesses/${businessId}/bookings`, {
+        data: {
+          fields: {
+            name,
+            phone: '+1 555 0142',
+            email: 'rider@example.com',
+            trip_type: 'airport',
+            pickup: '350 5th Ave, New York',
+            dropoff: 'JFK Terminal 4',
+            airport: 'JFK',
+            pickup_at: `${TUESDAY}T${String(hour).padStart(2, '0')}:00`,
+            passengers: 2,
+            vehicle_class: 'sedan',
+          },
         },
-      },
-    });
+      });
+      hour += 2;
+    } while (booked.status() === 409 && hour < 21);
     expect(booked.status(), await booked.text()).toBe(201);
-    if (hour === '09:00') {
+    if (paidByZelle) {
       // The customer gets only a receipt, so find the booking the way the owner does.
       const list = await page.request.get(`/v1/businesses/${businessId}/bookings`);
       const booking = (await list.json()).find(
