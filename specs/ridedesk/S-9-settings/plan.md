@@ -4,7 +4,7 @@
 
 **State:** done
 **Updated:** 2026-12-03
-**Now:** Rebased onto S-8 (`feat/s-8-inbox`, `80fc809`); the PR is open against it (link in the backlog).
+**Now:** Rebased onto S-8 (`feat/s-8-inbox`, `80fc809`); PR #10 is open against it: https://github.com/MalTarDesigns/ridedesk/pull/10
 **Done:** Tasks 1 to 7, and the rebase. Backend: ruff, ruff format, mypy strict, pytest 621 passed, 10 skipped (the real-adapter contract suites without keys); 33 of them are S-9 tests. Frontend: lint, format, 169 unit tests, build. Playwright: all 9 specs pass at 375px against a seeded backend, 2 of them S-9. Red run of the settings API tests before the implementation: 19 failed (`tmp/s9-red-settings-api.txt`). Migration upgrades from `s8_review`, downgrades and upgrades again. Screenshots: `tmp/s9-settings-{prices,payments,hours,messages}.png`, `tmp/s9-field-error.png`, `tmp/s9-conflict.png`.
 **Next:** Review and merge after S-8.
 **Blockers:** None.

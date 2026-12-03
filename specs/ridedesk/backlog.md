@@ -157,7 +157,7 @@ Subtasks:
 - [x] Add tests for the gate and for AI failure
 
 ### S-9: Settings page with validated overrides
-Tier: Standard · Depends on: S-5 · Status: built, waiting for the rebase and PR · Ticket: [Notion](https://app.notion.com/p/421cb0375bc881e59df9ca414fad787b) · PR: none
+Tier: Standard · Depends on: S-5 · Status: in review · Ticket: [Notion](https://app.notion.com/p/421cb0375bc881e59df9ca414fad787b) · PR: https://github.com/MalTarDesigns/ridedesk/pull/10
 Outcome: The owner changes his prices, payment handles, hours and message wording from his phone, and bad values are rejected with a clear message.
 
 Acceptance criteria:
