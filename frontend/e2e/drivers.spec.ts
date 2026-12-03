@@ -96,6 +96,7 @@ test('the owner adds a driver, finds the ride that needs one and assigns him in 
   // Then one more tap sends him the ride details (the mock SMS adapter in dev and CI).
   await page.getByRole('button', { name: 'Send by text' }).click();
   await expect(page.getByText(`Ride details sent to ${driver} by text.`)).toBeVisible();
+  await expect(page.getByText(/^Last sent .* by text\.$/)).toBeVisible();
   await snap(page, 'detail-assigned');
 
   // Nothing is wider than the phone.
@@ -114,5 +115,7 @@ test('the owner adds a driver, finds the ride that needs one and assigns him in 
   await page.goto('/settings/drivers');
   await page.getByRole('button', { name: `Deactivate ${driver}` }).click();
   await expect(page.getByRole('button', { name: `Reactivate ${driver}` })).toBeVisible();
+  // He is still on the ride above, so the page says it needs someone else.
+  await expect(page.getByText(`${driver} is still on 1 upcoming ride.`)).toBeVisible();
   await expect(drivers.getByText(driver)).toContainText('Inactive');
 });
