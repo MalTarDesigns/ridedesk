@@ -1,0 +1,88 @@
+# S-9 plan: Settings page with validated overrides
+
+## Status
+
+**State:** in progress
+**Updated:** 2026-12-03
+**Now:** Plan written. Building the backend endpoints test first.
+**Done:** Nothing yet.
+**Next:** Tasks 1 to 7.
+**Blockers:** None.
+**Notes:** Branches from S-5 (`77f82ce`) in the parallel wave with S-6, S-7, S-8 and S-10. S-7 adds `/settings/drivers` at the same time, so the route and the shell tab are added in small, separate edits that merge cleanly.
+
+Decided now, built later:
+- Checking the placeholders inside message templates (for example a misspelled `{customer_name}`): S-11, which renders them and knows the valid names.
+- Password reset and changing the owner's email (deferred here from S-5): not in S-9.AC-1, which limits v1 Settings to four sections. Left for a later story once the owner asks for it.
+- Adding or removing vehicle classes, payment methods or message types: not in v1. Settings edits the values of the ones the vertical defines.
+
+## Approach
+
+**1. Four sections, nothing else.** The owner edits only what S-9.AC-1 names:
+
+| Section | Editable | Read only |
+|---|---|---|
+| `pricing` | Every price: base fare and hourly rate per vehicle class, minimum hours, per mile, airport flat rates, the after-hours window and surcharge, gratuity | Currency (a change is rejected) |
+| `hours` | Which days are open, and the open and close times (the config's `profile.hours`) | |
+| `payment_methods` | Each method's `handle` and `enabled` | Key, display name, kind, instructions |
+| `templates` | Subject and body of each message type | The set of message types |
+
+- The request body is a Pydantic model with `extra="forbid"`, so any other section or field (`flags`, a payment method's `display_name`) is a 422 at its path.
+- Unknown keys are rejected at their path: a payment method or message type the business does not have, or the same payment method twice.
+- Strings from the form are trimmed and bounded (handle 100, subject 200, body 5000 characters). An empty handle is stored as no handle.
+
+**2. Endpoints, owner only.** `GET /v1/businesses/{id}/settings` and `PUT /v1/businesses/{id}/settings`, both behind `OwnedBusinessIdDep` (401 without a session, 404 for another tenant's id, as in S-5).
+
+- `GET` returns the four sections from the resolved config, the vehicle class labels and the currency (for the form), and a `version`.
+- `PUT` takes the four sections and the `version` the form was loaded with, and returns the saved settings with the new version.
+
+**3. Validation reuses S-2's `save_overrides`.** The settings are written into the business's stored overrides, then `save_overrides` validates the merged config before it writes anything (S-9.AC-2). On failure nothing is stored and the response is a 422 in FastAPI's own shape (`loc`, `msg`), so the form reads one error format whether the problem was a bad type or a cross-section rule. `ConfigError` gains the structured `(path, message)` list it was formatting into strings, and config paths are mapped back to the request (`profile.hours.2.open` becomes `hours.2.open`).
+
+**4. Optimistic concurrency with a version number.** `business_config_overrides` gains `version` (migration `s9_config_override_version`). No row means version 0.
+
+- `save_overrides(..., expected_version=n)` writes only if the stored version is still `n`, in one statement: an `UPDATE ... WHERE version = n` (or an insert that does nothing on conflict when `n` is 0). No rows written means another tab saved first, so it raises `StaleConfigError` and the API answers 409. Nothing is overwritten silently.
+- Without `expected_version` (seeding, tests) it saves unconditionally and still bumps the version.
+- `GET` reads the version and the overrides from the same row, so a form can never pair an old config with a newer version.
+- Trade-off: a version column rather than an ETag over the config. A counter is cheap to compare in SQL and easy to show in a test; an ETag would need hashing the merged config and an `If-Match` header the form has to carry. The version goes in the JSON body for the same reason.
+
+**5. Whole-list replacement, decided.** S-2 merges mappings by key and replaces lists whole. Payment methods and opening hours are lists, so a save stores the full list: the current methods with the owner's handle and enabled values applied, and every open day. Templates are stored in full too, for the same rule. Effect: once the owner saves Settings, these four sections are his, and later changes to the vertical's defaults for them no longer reach his business. Every other section still follows the vertical. Overrides outside the four sections are kept as they are.
+
+**6. The contact email format check (deferred from S-2).** `profile.contact.email` becomes Pydantic's `EmailStr`, which adds `email-validator`. Contact details are not editable in v1, but every config, including the vertical file, is now checked.
+
+**7. Settings page at `/settings`.** One page, mobile first, with a section per area (Prices, Payment methods, Business hours, Messages), each a `<section>` with its own heading, and one Save button.
+
+- Typed reactive forms. Money is kept as text with a decimal keypad and sent as strings, so no float rounding.
+- Hours show all seven days, each with an Open toggle and two time fields. Closed days are left out of the saved list.
+- The form checks only that a value is there and looks like a number. The backend owns every rule, and its field errors appear under the matching field (`mat-error`), with a summary at the top in an alert region. Focus moves to the first field with an error.
+- On a 422 the form keeps the owner's edits so he can fix them; the saved config is unchanged. On a 409 the page says the settings were changed elsewhere and offers Reload. On success it says "Settings saved" in a status region and takes the new version.
+- Additive with S-7: one route (`settings`) and one shell tab. S-7's `/settings/drivers` becomes one more link on this page when the branches meet.
+
+## Files
+
+| Path | What |
+|---|---|
+| `backend/ridedesk/owner_settings.py` | Settings models, `read_settings`, `save_settings`, path mapping |
+| `backend/ridedesk/api/v1/settings.py` | `GET` and `PUT` endpoints |
+| `backend/ridedesk/config/loader.py`, `errors.py` | Version-aware resolve and save, `StaleConfigError`, structured errors |
+| `backend/ridedesk/config/schema.py` | `EmailStr` for the contact email |
+| `backend/ridedesk/models/config_override.py`, `migrations/versions/s9_add_config_override_version.py` | `version` column |
+| `backend/ridedesk/api/deps.py` | `unprocessable` accepts list indexes in a path |
+| `backend/tests/test_settings_api.py`, `test_config_loader.py`, `test_config_schema.py` | Tests |
+| `frontend/src/app/settings/` | `SettingsApi`, `SettingsPage`, unit tests |
+| `frontend/src/app/app.routes.ts`, `shell/` | The `/settings` route and tab |
+| `frontend/e2e/settings.spec.ts` | Playwright at 375px |
+| `README.md` | The settings endpoints |
+
+## Tasks
+
+1. Version column, migration and the version-aware `save_overrides` with `StaleConfigError`, test first. Verify: `pytest tests/test_config_loader.py tests/test_migrations.py`.
+2. Structured errors on `ConfigError`, and `EmailStr` for the contact email. Verify: `pytest tests/test_config_schema.py`.
+3. `GET` and `PUT /settings`: owner only, allowed sections only, field errors, old config kept, 409 on a stale version, and a changed price changing the next quote (S-9.AC-3), test first. Verify: `pytest tests/test_settings_api.py`.
+4. `SettingsApi` and the Settings page with the four sections, unit tests over mocked HTTP for load, save, field errors and the conflict. Verify: `npm test`.
+5. Route and shell tab. Verify: `npm run lint`, `npm run build`.
+6. Playwright: change a price and a handle and save, see a backend field error under its field, and reload to see the old value kept. Screenshots at 375px. Verify: `npm run e2e`, `tmp/s9-*.png`.
+7. README API table, backlog status. Verify: every check in README "Checks" green.
+
+## Verify
+
+- Locally: ruff, ruff format, mypy strict, pytest, and the frontend lint, unit tests, build and Playwright all green.
+- 375px screenshots of the Settings page and of a field error (`tmp/s9-*.png`).
