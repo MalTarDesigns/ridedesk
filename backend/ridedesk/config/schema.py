@@ -28,6 +28,9 @@ Money = Annotated[Decimal, Field(ge=0, decimal_places=2)]
 Key = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]*$", max_length=64)]
 Weekday = Literal["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 
+# Every booking needs a time, so every form must ask for one under this key.
+PICKUP_AT = "pickup_at"
+
 
 def _quoted_clock_time(value: object) -> object:
     # YAML reads an unquoted 22:00 as the base-60 number 1320, which would
@@ -235,6 +238,12 @@ def reference_problems(config: BusinessConfig) -> list[tuple[FieldPath, str]]:
                 )
             )
 
+    if not any(
+        f.key == PICKUP_AT and f.type == "datetime" and f.required for f in config.form_fields
+    ):
+        problems.append(
+            (("form_fields",), f"needs a required datetime field with key {PICKUP_AT!r}")
+        )
     for index, form_field in enumerate(config.form_fields):
         if form_field.type == "select" and not form_field.options:
             problems.append((("form_fields", index, "options"), "a select field needs options"))
