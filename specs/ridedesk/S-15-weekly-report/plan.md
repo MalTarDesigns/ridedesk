@@ -2,11 +2,11 @@
 
 ## Status
 
-**State:** done, rebased onto S-14, waiting for the PR
+**State:** done, in review
 **Updated:** 2026-12-03
-**Now:** Branch `feat/s-15-weekly-report` is rebased onto `feat/s-14-reminders` (4d53084) and pushed, with no PR yet. S-12 to S-14 get one more rebase first.
-**Done:** Tasks 1 to 7, and the rebase work: rides per driver joins `drivers` for the name, card payments from the Stripe webhook (S-13) show under collected by method, estimated revenue carries S-6's owner price through `booking_total()`, and response time is tested with S-8 approvals and S-6 phone bookings, seeded and through the real endpoints. The Report tab joins the current nav (List, Calendar, Inbox, Report, Settings); the tabs are compact below the md breakpoint so all five fit at 375px. Verify green: ruff, ruff format, mypy strict, pytest 815 passed and 14 skipped (live provider runs that need keys), `tmp/s15-backend-checks.txt`. Frontend lint, format, 194 dashboard and 22 widget unit tests, both builds (`tmp/s15-frontend-checks.txt`). Playwright 16 passed against a seeded backend (`tmp/s15-e2e.txt`), screenshots `tmp/s15-report.png`, `s15-summary-unavailable.png` and `s15-this-week.png`. One Alembic head, `s14_reminders`: S-15 adds no migration.
-**Next:** Open the PR once S-12 to S-14 are rebased for the last time.
+**Now:** PR open against `feat/s-14-reminders` (e2d1ed6, PR #15).
+**Done:** Tasks 1 to 7, and the rebase work: rides per driver joins `drivers` for the name, card payments and Stripe refunds (S-13, seeded with their `idempotency_key` and `currency` as the webhook records them) net out under collected by method, estimated revenue carries S-6's owner price through `booking_total()`, and response time is tested with S-8 approvals and S-6 phone bookings, seeded and through the real endpoints. S-12's `part_paid` status and S-13's payment flags need no change: the report reads payments rows and booking statuses, not payment status or flags. The Report tab joins the nav (List, Calendar, Inbox, Report, Settings); the tabs are compact below the md breakpoint so all five fit at 375px. Verify green: ruff, ruff format, mypy strict, pytest 952 passed and 15 skipped (live provider runs that need keys), `tmp/s15-backend-checks.txt`. Frontend lint, format, unit tests (206 and 29) and both builds (`tmp/s15-frontend-checks.txt`). Playwright 17 passed on a fresh database and backend (`tmp/s15-e2e.txt`), screenshots `tmp/s15-report.png`, `s15-summary-unavailable.png` and `s15-this-week.png`. One Alembic head, `s14_reminders`: S-15 adds no migration.
+**Next:** Review and merge after PR #15.
 **Blockers:** None.
 **Notes:** No migration: the report reads tables that already exist. Estimated revenue is the one number summed in Python, over the rows of one plain query, because `booking_total()` decides what a booking is worth. The number check reads digits only, so the prompt asks for digits; a number written as a word would pass the check. Driver names reach the summary prompt; they are the business's own staff, not customer text.
 
