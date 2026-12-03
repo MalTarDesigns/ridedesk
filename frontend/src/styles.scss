@@ -1,6 +1,10 @@
 @use '@angular/material' as mat;
 @use 'tokens';
 
+:root {
+  @include tokens.properties;
+}
+
 html {
   color-scheme: light;
 

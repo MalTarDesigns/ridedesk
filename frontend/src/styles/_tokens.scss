@@ -3,15 +3,18 @@
 // styles.scss feeds the same properties into the Angular Material theme.
 //
 // Custom properties rather than Sass variables, because they can change at
-// runtime: the booking widget (S-10) sets the business's own colors and font
-// on these names, so one build serves every business.
+// runtime: the booking widget sets the business's own colors and font on these
+// names, so one build serves every business.
+//
+// A mixin, so each app chooses where they live: the dashboard on :root, the
+// widget on its own root element inside its shadow root.
 
 // Media queries cannot read custom properties, so the breakpoints are Sass.
 // Mobile first: styles start at 375px and add these with min-width only.
 $breakpoint-md: 40rem;
 $breakpoint-lg: 64rem;
 
-:root {
+@mixin properties {
   // Brand
   --rd-color-primary: #1f3a5f;
   --rd-color-on-primary: #ffffff;
