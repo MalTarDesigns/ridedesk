@@ -26,6 +26,7 @@ export function aBooking(overrides: Partial<Booking> = {}): Booking {
       ],
       total: '180.00',
     },
+    currency: 'USD',
     owner_price: null,
     send_confirmation: false,
     flags: [{ key: 'large_group', reason: '8 passengers (flagged at 7 or more)' }],

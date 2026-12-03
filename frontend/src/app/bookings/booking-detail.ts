@@ -45,6 +45,10 @@ export class BookingDetail {
   private readonly notices = inject(BookingNotice);
   /** A line from the screen that opened this one, such as the booking form. */
   protected readonly notice = computed(() => this.notices.for(this.id()));
+  /** Filled in once the booking shows, so the live region exists before its text. */
+  protected readonly shownNotice = computed(() =>
+    this.state().status === 'done' ? this.notice() : null,
+  );
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.notices.clear());
@@ -84,10 +88,8 @@ export class BookingDetail {
         })),
         total: formatMoney(booking.quote.total, booking.quote.currency),
       },
-      // The owner's own price wins over the quote. Without a quote there is no
-      // currency on the booking, so it falls back to US dollars.
-      ownerPrice:
-        booking.owner_price && formatMoney(booking.owner_price, booking.quote?.currency ?? 'USD'),
+      // The owner's own price wins over the quote.
+      ownerPrice: booking.owner_price && formatMoney(booking.owner_price, booking.currency),
       flags: booking.flags.map((flag) => ({ ...flag, label: readableKey(flag.key) })),
       timeline: [
         { label: 'Received', value: when(booking.created_at) },

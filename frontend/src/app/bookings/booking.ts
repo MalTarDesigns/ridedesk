@@ -30,6 +30,8 @@ export interface Booking {
   pickup_at: string;
   fields: Record<string, FieldValue>;
   quote: Quote | null;
+  /** The business's currency, for the owner's price when there is no quote. */
+  currency: string;
   /** The owner's own price on a phone booking. It wins over the quote's total. */
   owner_price: string | null;
   send_confirmation: boolean;

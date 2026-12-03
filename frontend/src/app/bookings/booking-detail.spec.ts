@@ -62,14 +62,27 @@ describe('BookingDetail', () => {
     );
   });
 
-  it('shows the line the booking form left for this booking, once', async () => {
+  it('shows the owner price in the business currency, with or without a quote', async () => {
+    const fixture = await render();
+    http
+      .expectOne('/v1/businesses/b-1/bookings/k-1')
+      .flush(aBooking({ quote: null, currency: 'CAD', owner_price: '200.00' }));
+    await fixture.whenStable();
+
+    expect(fixture.nativeElement.querySelector('.owner-price').textContent).toContain('CA$200.00');
+  });
+
+  it('announces the line from the booking form in a live region that was there first', async () => {
     const fixture = await render('k-1', ['k-1', 'Booked. Confirmation sent.']);
+    // Present and empty while loading, so screen readers hear it when it fills.
+    const region: HTMLElement = fixture.nativeElement.querySelector('[role="status"]');
+    expect(region.textContent!.trim()).toBe('');
+
     http.expectOne('/v1/businesses/b-1/bookings/k-1').flush(aBooking());
     await fixture.whenStable();
 
-    expect(fixture.nativeElement.querySelector('[role="status"]').textContent).toContain(
-      'Booked. Confirmation sent.',
-    );
+    expect(fixture.nativeElement.querySelector('[role="status"]')).toBe(region);
+    expect(region.textContent).toContain('Booked. Confirmation sent.');
     fixture.destroy();
     expect(TestBed.inject(BookingNotice).for('k-1')).toBeNull();
   });
@@ -79,7 +92,7 @@ describe('BookingDetail', () => {
     http.expectOne('/v1/businesses/b-1/bookings/k-1').flush(aBooking());
     await fixture.whenStable();
 
-    expect(fixture.nativeElement.querySelector('[role="status"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[role="status"]').textContent.trim()).toBe('');
   });
 
   it('says so when the booking cannot be loaded', async () => {

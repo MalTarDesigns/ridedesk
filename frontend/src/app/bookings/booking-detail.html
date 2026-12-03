@@ -1,5 +1,8 @@
 <a mat-button routerLink="/bookings" class="back">Back to bookings</a>
 
+<!-- Always present, so a screen reader announces the line when it fills in. -->
+<p class="booked" role="status" [class.rd-notice]="!!shownNotice()">{{ shownNotice() }}</p>
+
 @let s = state();
 @switch (s.status) {
   @case ('loading') {
@@ -11,9 +14,6 @@
     </div>
   }
   @case ('done') {
-    @if (notice(); as text) {
-      <p class="rd-notice booked" role="status">{{ text }}</p>
-    }
     @if (view(); as v) {
       <article>
         <header class="summary">
