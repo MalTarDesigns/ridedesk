@@ -23,8 +23,9 @@ from ridedesk.quoting import local_time
 PURPOSE = "intake_parse"
 # Below this the owner should check the value before booking.
 LOW_CONFIDENCE = 0.6
-# Bad output is tried once more. Timeouts and provider errors are not: the
-# owner is waiting, and the SDK already retries dropped connections.
+# Bad output is tried once more. Nothing else is: a cut-off reply or a
+# configuration error fails the same way twice, and the owner is waiting.
+# The SDK makes no retries of its own, so each attempt is one logged request.
 ATTEMPTS = 2
 NUMBER = re.compile(r"^\d+(\.\d+)?$")
 # A request tag inside the customer's text, which could close the fence early.

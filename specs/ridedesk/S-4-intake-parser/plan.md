@@ -12,8 +12,11 @@
 
 Decided now, built later:
 - Price and payment method are not parsed. Neither is a form field, AI never sets a price, and the owner types his own price in the form (S-6.AC-2). The payment method is chosen in S-12.
-- Server-side refusal fallbacks (a second model when the first declines) are not used. A refusal is logged and the form opens empty, like any other failure.
+- The server-side refusal fallback beta (a second model when the first declines) was considered and left out. A refusal is logged and the form opens empty, like any other failure, and the manual form already covers that case.
 - The AI call log screen and evals: S-17.
+- `ai_calls` holds customer PII (names, phone numbers, addresses in the prompts and replies). Retention: input and output are purged or redacted after a set number of days, built in a later story with the log viewer (S-17). Every endpoint that reads `ai_calls` must be scoped by `business_id`.
+- AC-3 is proven offline only up to the prompt and the conversion: the tests show the model is given the right local date and weekday, and that its answer is read in the business timezone. Whether the model itself resolves "next Fri" correctly is measured by the S-17 evals.
+- The parse endpoint is the owner's (a paid call): 403 until S-5 adds owner auth, which replaces `require_owner` with the owner session.
 
 ## Approach
 
@@ -22,7 +25,7 @@ Decided now, built later:
 - The model comes from `RIDEDESK_LLM_MODEL`, default `claude-sonnet-5-5`. The key comes from `RIDEDESK_ANTHROPIC_API_KEY`, and a missing key raises `ProviderNotConfiguredError`.
 - The request asks for JSON through structured outputs (`output_config.format` with the Pydantic schema), at low effort, with a timeout from `RIDEDESK_LLM_TIMEOUT_SECONDS` (default 20).
 - The reply is parsed and validated in our code, so a bad reply is caught the same way for every provider.
-- `LlmResult` gains `raw` (the reply text). `LlmError` carries a `status` (`invalid_output`, `timeout`, `refused`, `error`), the raw reply and the token counts, because a failed call still costs money and has to be logged (deferred from S-2).
+- `LlmResult` gains `raw` (the reply text). `LlmError` carries a `status` (`invalid_output`, `truncated`, `timeout`, `refused`, `config_error`, `bad_request`, `rate_limited`, `error`), the raw reply and the token counts (null when nothing came back), because a failed call still costs money and has to be logged (deferred from S-2).
 - The mock accepts a raw string (to script bad JSON) or an `LlmError` (to script a timeout), as well as a dict.
 
 **2. Every call is logged.** A new `ai_calls` table (via `TenantMixin`): `purpose`, `model`, `status`, `input` (JSONB with the system and user prompts), `output` (raw reply), `error`, `input_tokens`, `output_tokens`, `latency_ms`, `cost_usd`, timestamps. `ridedesk/ai_calls.py` has `complete_logged()`, which wraps `LlmClient.complete_json`, writes one row per attempt whether it succeeds or fails, and re-raises failures. Cost comes from a per-model price table in USD per million tokens. A model missing from the table logs a null cost rather than a wrong one.
@@ -34,7 +37,7 @@ Decided now, built later:
 - The response (`IntakeParse`) holds `fields` (key to value and confidence), `missing` (required fields with no value), `unclear` (flagged by the model, below 0.6 confidence, or not valid for the field) and `fallback`.
 - The system prompt is built from the vertical's `agent.instructions` and the form fields. It tells the model never to extract or suggest a price. The user's text is wrapped in tags and treated as data.
 
-**4. Retry once, then fall back.** An `invalid_output` failure is retried once. A timeout, refusal or provider error is not retried (the SDK already retries transient errors). When no attempt succeeds, the endpoint returns `fallback: true`, no fields, and every required field listed as missing, with status 200.
+**4. Retry once, then fall back.** An `invalid_output` failure is retried once. Nothing else is retried: a cut-off reply (`truncated`) or a configuration error fails the same way twice, and the owner is waiting. The SDK runs with `max_retries=0`, so each `ai_calls` row is one HTTP request. When no attempt succeeds, the endpoint returns `fallback: true`, no fields, and every required field listed as missing, with status 200.
 
 **5. Relative dates in the business timezone.** The user message carries the current local date, weekday and time in `businesses.timezone`. The model answers with a local datetime, which code reads in that timezone (or converts to it, if the model gave an offset). The clock is a FastAPI dependency, so tests pin it.
 
@@ -68,3 +71,16 @@ Decided now, built later:
 - Locally: ruff, ruff format, mypy strict and pytest all green against the `tmp/` Postgres cluster.
 - No test needs an API key: `RIDEDESK_ANTHROPIC_API_KEY` unset during the run.
 - On the PR: both CI jobs green.
+
+## Review changes
+
+Fixes from the review of PR #4:
+
+1. The parse endpoint is a paid call, so it answers 403 until owner auth exists (S-5), through a `require_owner` dependency. Tested.
+2. Request tags inside the customer's text are escaped, so the text cannot close its `<request>` fence. Tested with `</request>` and instructions in the text.
+3. A call with no reply (a timeout, say) logs null tokens and null cost instead of $0. The SDK runs with `max_retries=0`, so each `ai_calls` row is one HTTP request (noted on the model).
+4. Anthropic errors are handled most specific first, with distinct statuses (`config_error`, `bad_request`, `rate_limited`, `timeout`, `error`), the HTTP status and API error type in the logged error, and a `logger.warning` without the prompt.
+5. A NaN or infinite confidence is invalid output (`allow_inf_nan=False`), so it is retried and then falls back instead of a 500. The `ai_calls` rows are committed even when the request fails after the call.
+6. A reply cut off at `max_tokens` has its own status, `truncated`, and is not retried.
+7. The LLM contract suite runs the real intake prompt and `Extraction` schema (skipped without a key).
+8. Plan notes on `ai_calls` PII and retention, business scoping, how far AC-3 is proven offline, and the refusal fallback beta.
