@@ -23,6 +23,12 @@ class BookingStatus(StrEnum):
     CANCELLED = "cancelled"
 
 
+# The statuses in which a booking holds its time on the calendar. A request
+# waiting for the owner does not; once confirmed it does, until it is declined
+# or cancelled. A later status that still means the ride is on belongs here.
+HOLDS_CALENDAR: frozenset[BookingStatus] = frozenset({BookingStatus.CONFIRMED})
+
+
 def _one_of(column: str, values: type[StrEnum]) -> CheckConstraint:
     allowed = ", ".join(f"'{value}'" for value in values)
     return CheckConstraint(f"{column} IN ({allowed})", name=f"{column}_known")
@@ -45,6 +51,8 @@ class Booking(TenantMixin, TimestampMixin, Base):
     source: Mapped[str] = mapped_column(String(16))
     status: Mapped[str] = mapped_column(String(16), default=BookingStatus.REQUESTED)
     pickup_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # End of the ride window the booking holds on the calendar (see availability).
+    ride_ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     # The submitted form fields, validated against the business's form.
     fields: Mapped[dict[str, Any]] = mapped_column(JSONB)
     # The itemised quote, or null when the request lacked what pricing needs.

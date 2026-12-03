@@ -1,12 +1,13 @@
 """Importing this package registers every model on Base.metadata."""
 
 from ridedesk.models.ai_call import AiCall
-from ridedesk.models.booking import Booking, BookingSource, BookingStatus
+from ridedesk.models.booking import HOLDS_CALENDAR, Booking, BookingSource, BookingStatus
 from ridedesk.models.business import Business
 from ridedesk.models.config_override import BusinessConfigOverride
 from ridedesk.models.owner import Owner, OwnerSession
 
 __all__ = [
+    "HOLDS_CALENDAR",
     "AiCall",
     "Booking",
     "BookingSource",

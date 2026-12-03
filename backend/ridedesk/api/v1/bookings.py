@@ -132,6 +132,7 @@ def create_booking(
         source=body.source,
         status=BookingStatus.REQUESTED,
         pickup_at=pickup_at,
+        ride_ends_at=window[1],
         fields=fields,
         quote=priced.quote.model_dump(mode="json") if priced.quote else None,
         quote_total=priced.quote.total if priced.quote else None,

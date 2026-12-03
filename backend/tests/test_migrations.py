@@ -61,8 +61,9 @@ def test_bookings_only_store_known_sources_and_statuses(
             conn.execute(
                 text(
                     "INSERT INTO bookings"
-                    " (id, business_id, source, status, pickup_at, fields, flags) VALUES"
-                    " (gen_random_uuid(), :business, :source, :status, now(), '{}', '[]')"
+                    " (id, business_id, source, status, pickup_at, ride_ends_at, fields, flags)"
+                    " VALUES (gen_random_uuid(), :business, :source, :status, now(),"
+                    " now() + interval '1 hour', '{}', '[]')"
                 ),
                 {"business": business, **values},
             )
