@@ -31,8 +31,9 @@ def create_quote(
     try:
         priced = quote_trip(details, config, adapters.maps, business.timezone)
     except FormError as error:
-        problems = [(("body", key), message) for key, message in error.problems]
-        raise unprocessable(problems) from error
+        raise unprocessable(
+            [(("body", key), message) for key, message in error.problems]
+        ) from error
     if priced.quote is None:
         raise unprocessable([(("body", key), priced.problem or "") for key in priced.missing])
     return QuoteOut(**priced.quote.model_dump(), miles=priced.route.miles if priced.route else None)
