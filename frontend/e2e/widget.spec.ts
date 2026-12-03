@@ -135,6 +135,7 @@ test('a customer books through the widget embedded with one script tag', async (
 
   await form.getByRole('button', { name: 'Request booking' }).click();
   await expect(form.getByRole('heading', { name: 'Request received' })).toBeFocused();
+  const receipt = await form.getByText(/^Your booking number is [0-9A-F]{8}\.$/).textContent();
   await snap(page, 'plain-received', testInfo.project.name);
 
   // The owner has the request, waiting for approval.
@@ -143,6 +144,7 @@ test('a customer books through the widget embedded with one script tag', async (
     (b: { fields: { name: string } }) => b.fields.name === name,
   );
   expect(booked).toMatchObject({ source: 'online', status: 'requested' });
+  expect(receipt).toContain(booked.id.replaceAll('-', '').slice(0, 8).toUpperCase());
   expect(booked.quote.total).toBe('180.00');
 });
 
