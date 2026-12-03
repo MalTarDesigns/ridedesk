@@ -1,48 +1,51 @@
-"""S-8.AC-4: nothing goes out to a customer until the owner approves the request.
+"""S-8.AC-4: no outbound message is created for a request until the owner approves it.
 
-Every outbound message passes through `ridedesk.inbox.send_confirmation` (S-11
-wires it to the messages table and the email adapter). This test walks a
-request through every other path, an AI draft included, and checks that the
-hook is never called and the mock email and SMS outboxes stay empty. Then it
-approves, and the hook runs once, for that booking, after it is committed.
+The test walks a request through every other path, an AI draft included, and
+checks three places a message could show up: the `messages` table, and the
+mock email and SMS outboxes. All stay empty. Then it approves: exactly one
+confirmation is stored and emailed, sent only once the booking was committed
+as confirmed, and a second tap sends nothing more.
 """
 
 import uuid
 from datetime import timedelta
+from typing import Any
 
 import pytest
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ridedesk import inbox
+from ridedesk import messages
+from ridedesk.api.v1 import bookings
 from ridedesk.availability import calendar_id
-from ridedesk.models import Booking
+from ridedesk.models import Booking, Message
 from tests.api_helpers import Api, local_noon
 from tests.test_bookings_api import FIELDS
 from tests.test_inbox_api import act, pickup, request_booking
 from tests.test_suggestions import DRAFT, UNUSUAL, llm
 
 
-class Spy:
-    def __init__(self, api: Api) -> None:
-        self.api = api
-        # (booking id, its status in the database when the hook ran)
-        self.calls: list[tuple[uuid.UUID, str]] = []
-
-    def __call__(self, session: Session, booking: Booking) -> None:
-        with Session(self.api.engine) as fresh:
-            self.calls.append((booking.id, fresh.get_one(Booking, booking.id).status))
-
-
-def outbound(api: Api, spy: Spy) -> list[object]:
+def outbound(api: Api, business: uuid.UUID) -> list[Any]:
+    """Every message stored for the business, and everything the mock senders received."""
     adapters = api.app.state.adapters
-    return [*spy.calls, *adapters.email.outbox, *adapters.sms.outbox]
+    with Session(api.engine) as session:
+        rows = list(session.scalars(select(Message).where(Message.business_id == business)))
+    return [*rows, *adapters.email.outbox, *adapters.sms.outbox]
 
 
 def test_no_message_goes_out_for_a_request_until_it_is_approved(
     api: Api, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    spy = Spy(api)
-    monkeypatch.setattr(inbox, "send_confirmation", spy)
+    # Record the booking's committed status each time a confirmation is sent.
+    committed: list[str] = []
+    real_send = messages.send_booking_confirmation
+
+    def send(session: Session, adapters: Any, config: Any, booking: Booking) -> Any:
+        with Session(api.engine) as fresh:
+            committed.append(fresh.get_one(Booking, booking.id).status)
+        return real_send(session, adapters, config, booking)
+
+    monkeypatch.setattr(bookings, "send_booking_confirmation", send)
     business = api.business(overrides=UNUSUAL)
 
     # A customer sends an unusual request, and the AI drafts a reply for it.
@@ -64,12 +67,23 @@ def test_no_message_goes_out_for_a_request_until_it_is_approved(
     assert act(api, business, declined, "decline").status_code == 200
     assert act(api, business, clashing, "approve").status_code == 409
 
-    assert outbound(api, spy) == []
+    assert outbound(api, business) == []
+    assert committed == []
 
-    # Approval is the gate: the hook runs once, for this booking, already confirmed.
-    assert act(api, business, request, "approve").status_code == 200
-    assert spy.calls == [(uuid.UUID(request), "confirmed")]
+    # Approval is the gate: one confirmation, stored and emailed, after the commit.
+    response = act(api, business, request, "approve")
+    assert response.status_code == 200
+    assert response.json()["confirmation"] == {"sent": True, "problem": None}
+    assert committed == ["confirmed"]
+    [message, email] = outbound(api, business)
+    assert (message.booking_id, message.type, message.status) == (
+        uuid.UUID(request),
+        "confirmation",
+        "sent",
+    )
+    assert email.to == FIELDS["email"]
 
-    # A second tap does not send again.
+    # A second tap sends nothing more.
     assert act(api, business, request, "approve").status_code == 409
-    assert len(spy.calls) == 1
+    assert len(outbound(api, business)) == 2
+    assert committed == ["confirmed"]

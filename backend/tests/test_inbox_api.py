@@ -2,7 +2,9 @@
 
 import time
 import uuid
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -10,13 +12,17 @@ from zoneinfo import ZoneInfo
 
 import pytest
 import yaml
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from ridedesk.availability import calendar_id
 from ridedesk.config.loader import resolve_config
 from ridedesk.inbox import SlotTakenError, approve, booking_for_update
-from ridedesk.models import Booking, Business
+from ridedesk.main import create_app
+from ridedesk.models import Booking, Business, Message
 from tests.api_helpers import TIMEZONE, Api, api_config, local_noon
+from tests.factories import suite_settings
 from tests.test_bookings_api import FIELDS, book
 
 
@@ -335,15 +341,14 @@ def test_the_inbox_carries_the_form_for_edits(api: Api) -> None:
     }
 
 
-def test_the_inbox_shows_the_confirmation_the_customer_would_get(api: Api) -> None:
+def test_the_inbox_preview_is_the_confirmation_approval_sends(api: Api) -> None:
     business = api.business(
         overrides={
             "templates": {
                 "confirmation": {
-                    "subject": "Your ride on {pickup_at} is confirmed",
-                    "body": "Hi {customer_name}, your {vehicle_label} from {pickup} is "
-                    "booked with {business_name}. Total: {quote_total}. {payment_instructions} "
-                    "Ref {booking_number}. {unknown_placeholder}",
+                    "subject": "Your ride {booking_number} is confirmed",
+                    "body": "Hi {name}, your {vehicle_label} from {pickup} is booked with "
+                    "{business_name}. Total: {quote_total}.",
                 }
             }
         }
@@ -352,13 +357,15 @@ def test_the_inbox_shows_the_confirmation_the_customer_would_get(api: Api) -> No
     api.log_in_as_owner(business)
 
     [item] = inbox(api, business)
+    act(api, business, booking_id, "approve")
 
-    when = pickup().strftime("%a, %b %-d at %-I:%M %p")
-    assert item["confirmation"]["subject"] == f"Your ride on {when} is confirmed"
     assert item["confirmation"]["body"] == (
-        "Hi Ada Lovelace, your Sedan from 1 Main St is booked with Test Rides. "
-        "Total: USD 144.00. Cash: Pay the driver. "
-        f"Ref {booking_id[:8].upper()}. {{unknown_placeholder}}"
+        "Hi Ada Lovelace, your Sedan from 1 Main St is booked with Test Rides. Total: USD 144.00."
+    )
+    [sent] = api.client.get(f"/v1/businesses/{business}/bookings/{booking_id}/messages").json()
+    assert (sent["subject"], sent["body"]) == (
+        item["confirmation"]["subject"],
+        item["confirmation"]["body"],
     )
 
 
@@ -422,3 +429,136 @@ def test_concurrent_approvals_for_one_slot_cannot_both_confirm(
     assert results == ["confirmed", "refused"]
     statuses = sorted(booking.status for booking in api.bookings(business))
     assert statuses == ["confirmed", "requested"]
+
+
+# The confirmation sent on approval
+
+
+def test_a_confirmation_that_fails_to_send_does_not_undo_the_approval(
+    api: Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    business = api.business()
+    booking_id = request_booking(api, business)
+    api.log_in_as_owner(business)
+
+    def refuse(message: Any) -> Any:
+        raise RuntimeError("provider down")
+
+    monkeypatch.setattr(api.app.state.adapters.email, "send", refuse)
+    response = act(api, business, booking_id, "approve")
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "confirmed"
+    assert response.json()["confirmation"] == {
+        "sent": False,
+        "problem": "the email service did not accept it",
+    }
+    assert saved(api, business).status == "confirmed"
+
+
+def test_a_request_without_an_email_is_approved_and_says_why_nothing_went(api: Api) -> None:
+    form = api_config()["form_fields"]
+    for field in form:
+        if field["key"] == "email":
+            field["required"] = False
+    business = api.business(overrides={"form_fields": form})
+    booking_id = request_booking(api, business, email=None)
+    api.log_in_as_owner(business)
+
+    response = act(api, business, booking_id, "approve")
+
+    assert response.json()["status"] == "confirmed"
+    assert response.json()["confirmation"] == {
+        "sent": False,
+        "problem": "the booking has no customer email",
+    }
+
+
+def test_a_confirmation_is_never_sent_twice(api: Api) -> None:
+    business = api.business()
+    booking_id = request_booking(api, business)
+    with Session(api.engine) as session:
+        session.add(
+            Message(
+                business_id=business,
+                booking_id=uuid.UUID(booking_id),
+                channel="email",
+                recipient=FIELDS["email"],
+                recipient_kind="customer",
+                type="confirmation",
+                body="sent before",
+                status="sent",
+            )
+        )
+        session.commit()
+    api.log_in_as_owner(business)
+
+    response = act(api, business, booking_id, "approve")
+
+    assert response.json()["status"] == "confirmed"
+    assert response.json()["confirmation"] == {
+        "sent": False,
+        "problem": "a confirmation for this booking was already sent",
+    }
+    assert api.app.state.adapters.email.outbox == []
+
+
+# The hold, with the database calendar (the production default)
+
+
+@pytest.fixture
+def db_api(api: Api) -> Iterator[Api]:
+    """The same database and verticals, served by an app on the database calendar."""
+    settings = suite_settings(
+        database_url=api.engine.url.render_as_string(hide_password=False),
+        verticals_dir=api.verticals_dir,
+        calendar_provider="database",
+    )
+    with TestClient(create_app(settings), base_url="https://testserver") as client:
+        app = client.app
+        assert isinstance(app, FastAPI)
+        yield Api(client, app, api.engine, api.verticals_dir)
+
+
+def test_an_edited_pickup_moves_the_hold_in_the_database_calendar(db_api: Api) -> None:
+    business = db_api.business()
+    booking_id = request_booking(db_api, business)
+    db_api.log_in_as_owner(business)
+
+    response = act(
+        db_api, business, booking_id, "approve", {"fields": {**FIELDS, "pickup_at": local_noon(31)}}
+    )
+
+    assert response.status_code == 200, response.text
+    booking = saved(db_api, business)
+    assert booking.pickup_at == pickup(31)
+    assert booking.ride_ends_at == pickup(31) + timedelta(hours=1)
+    assert booking.calendar_event_id is None  # the booking row is the hold
+    assert not is_free(db_api, business, pickup(31))
+    assert is_free(db_api, business, pickup(30))
+
+
+def test_a_request_saved_during_a_maps_outage_gets_its_real_window_on_approval(
+    db_api: Api,
+) -> None:
+    # Find two addresses the mock maps puts more than an hour apart.
+    maps = db_api.app.state.adapters.maps
+    dropoff = next(
+        f"{n} Far Rd"
+        for n in range(1, 500)
+        if maps.distance("1 Main St", f"{n} Far Rd").minutes > 60
+    )
+    minutes = maps.distance("1 Main St", dropoff).minutes
+    business = db_api.business()
+    db_api.without_routes()
+    booking_id = request_booking(db_api, business, airport=None, dropoff=dropoff)
+    saved_during_outage = saved(db_api, business)
+    assert saved_during_outage.ride_ends_at - saved_during_outage.pickup_at == timedelta(hours=1)
+    db_api.app.state.adapters = replace(db_api.app.state.adapters, maps=maps)  # maps is back
+    db_api.log_in_as_owner(business)
+
+    assert act(db_api, business, booking_id, "approve").status_code == 200
+
+    booking = saved(db_api, business)
+    assert booking.ride_ends_at - booking.pickup_at == timedelta(minutes=minutes)
+    assert not is_free(db_api, business, pickup() + timedelta(minutes=minutes - 5))

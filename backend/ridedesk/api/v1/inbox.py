@@ -9,7 +9,14 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
 
 from ridedesk.api.deps import AdaptersDep, BusinessDep, ConfigDep, SessionDep, unprocessable
-from ridedesk.api.v1.bookings import BookingOut, JsonScalar
+from ridedesk.api.v1.bookings import (
+    BookingOut,
+    ConfirmationResult,
+    JsonScalar,
+    booking_out,
+    inactive_driver_ids,
+    send_confirmation_email,
+)
 from ridedesk.auth import OwnedBusinessIdDep
 from ridedesk.booking_form import FormError
 from ridedesk.config.schema import FormField
@@ -19,6 +26,7 @@ from ridedesk.inbox import (
     SlotTakenError,
     approve,
     booking_for_update,
+    confirmation_already_sent,
     confirmation_preview,
     decline,
 )
@@ -52,6 +60,16 @@ class Inbox(BaseModel):
     requests: list[InboxItem]
 
 
+class BookingApproved(BookingOut):
+    # The customer's confirmation, sent after the approval was saved. A send
+    # that fails does not undo the approval; `problem` says why it did not go.
+    confirmation: ConfirmationResult
+
+
+# Fixed text, like the phone booking's, for an approval whose confirmation exists already.
+ALREADY_SENT = "a confirmation for this booking was already sent"
+
+
 class ApproveBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -62,7 +80,6 @@ class ApproveBody(BaseModel):
 @router.get("/businesses/{business_id}/inbox", response_model=Inbox, responses=OWNER_ONLY)
 def list_inbox(
     business_id: OwnedBusinessIdDep,
-    business: BusinessDep,
     config: ConfigDep,
     session: SessionDep,
 ) -> Inbox:
@@ -72,11 +89,13 @@ def list_inbox(
         .where(Booking.business_id == business_id, Booking.status == BookingStatus.REQUESTED)
         .order_by(Booking.pickup_at, Booking.id)
     )
+    inactive = inactive_driver_ids(session, business_id)
+    now = datetime.now(UTC)
     requests = [
         InboxItem.model_validate(
             {
-                **BookingOut.model_validate(row).model_dump(),
-                "confirmation": confirmation_preview(config, row, business.timezone),
+                **booking_out(row, config, now, inactive).model_dump(),
+                "confirmation": confirmation_preview(session, config, row),
                 "ai_suggestion": row.ai_suggestion,
             }
         )
@@ -94,7 +113,7 @@ def _owned_booking(session: SessionDep, business_id: uuid.UUID, booking_id: uuid
 
 @router.post(
     "/businesses/{business_id}/bookings/{booking_id}/approve",
-    response_model=BookingOut,
+    response_model=BookingApproved,
     responses={
         **ACTION_RESPONSES,
         status.HTTP_422_UNPROCESSABLE_CONTENT: {
@@ -110,10 +129,12 @@ def approve_booking(
     adapters: AdaptersDep,
     session: SessionDep,
     body: Annotated[ApproveBody | None, Body()] = None,
-) -> BookingOut:
-    """Confirm a request, optionally with the owner's edits, and hold its time.
+) -> BookingApproved:
+    """Confirm a request, optionally with the owner's edits, hold its time, then
+    email the customer's confirmation.
 
-    This is the only action that lets a confirmation go to the customer.
+    This is the only action that lets a message about a request go to the
+    customer, and it sends at most one confirmation per booking.
     """
     booking = _owned_booking(session, business_id, booking_id)
     try:
@@ -134,7 +155,14 @@ def approve_booking(
         raise unprocessable(
             [(("body", "fields", key), message) for key, message in error.problems]
         ) from error
-    return BookingOut.model_validate(booking)
+
+    # Only after the commit: the message row refers to the confirmed booking.
+    if confirmation_already_sent(session, booking):
+        confirmation = ConfirmationResult(sent=False, problem=ALREADY_SENT)
+    else:
+        confirmation = send_confirmation_email(session, adapters, config, booking)
+    approved = booking_out(booking, config, datetime.now(UTC))
+    return BookingApproved.model_validate({**approved.model_dump(), "confirmation": confirmation})
 
 
 @router.post(
@@ -143,7 +171,7 @@ def approve_booking(
     responses=ACTION_RESPONSES,
 )
 def decline_booking(
-    business_id: OwnedBusinessIdDep, booking_id: uuid.UUID, session: SessionDep
+    business_id: OwnedBusinessIdDep, booking_id: uuid.UUID, config: ConfigDep, session: SessionDep
 ) -> BookingOut:
     """Decline a request. Nothing is sent to the customer."""
     booking = _owned_booking(session, business_id, booking_id)
@@ -151,4 +179,4 @@ def decline_booking(
         decline(session, booking, datetime.now(UTC))
     except NotRequestedError as error:
         raise HTTPException(status.HTTP_409_CONFLICT, str(error)) from error
-    return BookingOut.model_validate(booking)
+    return booking_out(booking, config, datetime.now(UTC))

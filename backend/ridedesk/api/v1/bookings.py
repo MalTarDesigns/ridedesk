@@ -229,7 +229,7 @@ def create_booking(
         update={"needs_driver": needs_driver(booking, config.drivers.warning_hours, now)}
     )
     if body.send_confirmation:
-        created.confirmation = _send_confirmation(session, adapters, config, booking)
+        created.confirmation = send_confirmation_email(session, adapters, config, booking)
     return created
 
 
@@ -239,7 +239,7 @@ EMAIL_FAILED = "the email service did not accept it"
 SEND_FAILED = "something went wrong while sending it"
 
 
-def _send_confirmation(
+def send_confirmation_email(
     session: Session, adapters: Adapters, config: BusinessConfig, booking: Booking
 ) -> ConfirmationResult:
     """Email the customer, after the booking is committed, so a failure never loses it."""
