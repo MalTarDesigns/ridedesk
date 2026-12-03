@@ -13,6 +13,8 @@ export interface AiSuggestion {
   // `unavailable` means the AI call failed; the owner replies from the template.
   status: 'ready' | 'unavailable';
   reply: string | null;
+  /** Why a reply the model wrote is not shown: it named a price. */
+  reply_withheld: 'price' | null;
   flags: { key: string; reason: string }[];
 }
 

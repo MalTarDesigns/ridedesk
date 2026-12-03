@@ -65,6 +65,7 @@ describe('RequestCard', () => {
         ai_suggestion: {
           status: 'ready',
           reply: 'Happy to help. Will you bring golf bags?',
+          reply_withheld: null,
           flags: [{ key: 'special_request', reason: 'Mentions golf bags' }],
         },
       }),
@@ -86,7 +87,11 @@ describe('RequestCard', () => {
   });
 
   it('says when the AI draft is not available', async () => {
-    await render(anInboxItem({ ai_suggestion: { status: 'unavailable', reply: null, flags: [] } }));
+    await render(
+      anInboxItem({
+        ai_suggestion: { status: 'unavailable', reply: null, reply_withheld: null, flags: [] },
+      }),
+    );
 
     expect(text()).toContain('No AI draft this time');
     expect(() => button('Copy draft')).toThrow();
@@ -98,5 +103,16 @@ describe('RequestCard', () => {
     expect(button('Approve')).toBeTruthy();
     expect(button('Edit').disabled).toBe(false);
     expect(button('Decline')).toBeTruthy();
+  });
+
+  it('says when the draft was held back for naming a price', async () => {
+    await render(
+      anInboxItem({
+        ai_suggestion: { status: 'ready', reply: null, reply_withheld: 'price', flags: [] },
+      }),
+    );
+
+    expect(text()).toContain('The draft mentioned a price, so it was held back.');
+    expect(() => button('Copy draft')).toThrow();
   });
 });

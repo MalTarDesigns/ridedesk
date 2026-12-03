@@ -41,6 +41,11 @@
         <p class="muted">No AI draft this time. Reply from the confirmation above.</p>
       } @else {
         <p class="muted">Not sent. Read it, change it, and send it yourself if it helps.</p>
+        @if (suggestion.reply_withheld === 'price') {
+          <p class="muted">
+            The draft mentioned a price, so it was held back. Reply from the confirmation above.
+          </p>
+        }
         @if (suggestion.reply; as reply) {
           <p class="message">{{ reply }}</p>
           <button mat-stroked-button type="button" (click)="copyDraft(reply)">Copy draft</button>
