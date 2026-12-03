@@ -82,7 +82,7 @@ def test_the_owner_reads_the_week_he_asks_for(api: Api, llm: MockLlm) -> None:
     assert body["week"] == "2026-W49"
     assert body["bookings"]["total"] == 5
     assert body["revenue"] == {"estimated": "605.50", "unpriced_bookings": 1}
-    assert body["collected"]["total"] == "525.50"
+    assert body["collected"]["total"] == "505.50"
     assert body["response_time"]["average_seconds"] == 1200
     # The report never waits on the model.
     assert llm.calls == []
@@ -114,7 +114,7 @@ def test_a_bad_week_is_a_422_on_week(api: Api, llm: MockLlm, week: str) -> None:
 def test_a_faithful_summary_is_returned_and_logged(api: Api, llm: MockLlm) -> None:
     business_id = seeded_owner(api)
     text = (
-        "A busy week: 5 bookings worth an estimated 605.50 USD, and 525.50 collected. "
+        "A busy week: 5 bookings worth an estimated 605.50 USD, and 505.50 collected. "
         "Tuesday 2026-12-01 was the busiest day with 3 rides."
     )
     llm.queue({"summary": text})

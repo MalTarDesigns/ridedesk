@@ -109,7 +109,7 @@ def pay(
     amount: str,
     at: str,
     kind: str = "payment",
-    provider_event_id: str | None = None,
+    idempotency_key: str | None = None,
 ) -> None:
     session.add(
         Payment(
@@ -119,7 +119,8 @@ def pay(
             method=method,
             amount=Decimal(amount),
             created_at=local(at),
-            provider_event_id=provider_event_id,
+            currency="USD",
+            idempotency_key=idempotency_key,
         )
     )
 
@@ -217,9 +218,25 @@ def seed_week(session: Session) -> Business:
     pay(session, hourly, "zelle", "100.00", "2026-12-02T09:00")
     pay(session, hourly, "cash", "200.00", "2026-12-05T10:00")
     pay(session, by_phone, "cash", "95.50", "2026-12-06T23:59")
-    # Paid online by card, recorded from the Stripe webhook (S-13).
-    event = f"evt_{uuid.uuid4().hex}"
-    pay(session, early, "card", "60.00", "2026-12-03T15:00", provider_event_id=event)
+    # Paid online by card and partly refunded through Stripe, both recorded by
+    # the webhook (S-13).
+    pay(
+        session,
+        early,
+        "card",
+        "60.00",
+        "2026-12-03T15:00",
+        idempotency_key="stripe:checkout:cs_test_123",
+    )
+    pay(
+        session,
+        early,
+        "card",
+        "20.00",
+        "2026-12-04T09:00",
+        kind=PaymentKind.REFUND,
+        idempotency_key="stripe:refund:re_test_123",
+    )
     pay(session, cancelled, "venmo", "50.00", "2026-11-28T10:00")
     pay(session, cancelled, "venmo", "50.00", "2026-12-03T10:00", kind=PaymentKind.REFUND)
     pay(session, next_week, "cash", "80.00", "2026-12-07T00:01")
@@ -287,11 +304,11 @@ def test_every_number_in_a_seeded_week(session: Session, config: BusinessConfig)
         # 120 + 300 + 95.50, plus the owner's 90.00 over the 80.00 quote.
         "revenue": {"estimated": "605.50", "unpriced_bookings": 1},
         "collected": {
-            "total": "525.50",
+            "total": "505.50",
             "by_method": [
                 {"method": "cash", "name": "Cash", "amount": "295.50"},
                 {"method": "zelle", "name": "Zelle", "amount": "220.00"},
-                {"method": "card", "name": "Card", "amount": "60.00"},
+                {"method": "card", "name": "Card", "amount": "40.00"},
                 {"method": "venmo", "name": "Venmo", "amount": "-50.00"},
             ],
         },
