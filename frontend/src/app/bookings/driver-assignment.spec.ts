@@ -1,6 +1,6 @@
 import { HttpTestingController } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { Booking } from './booking';
+import { Booking, BookingMessage } from './booking';
 import { aBooking, aDriver } from '../testing/fixtures';
 import { dashboardProviders } from '../testing/providers';
 import { DriverAssignment } from './driver-assignment';
@@ -12,7 +12,28 @@ describe('DriverAssignment', () => {
   const alex = aDriver({ id: 'd-2', name: 'Alex Kim' });
   const gone = aDriver({ id: 'd-3', name: 'Lee Old', active: false });
 
-  async function render(booking = aBooking(), drivers = [alex, sam, gone]) {
+  const messagesUrl = (id = 'k-1') => `/v1/businesses/b-1/bookings/${id}/messages`;
+
+  function aMessage(overrides: Partial<BookingMessage> = {}): BookingMessage {
+    return {
+      id: 'm-1',
+      channel: 'sms',
+      recipient: '+1 555 0101',
+      recipient_kind: 'driver',
+      type: 'driver_assignment',
+      status: 'sent',
+      // 9:00 in New York
+      sent_at: '2026-12-03T14:00:00Z',
+      created_at: '2026-12-03T14:00:00Z',
+      ...overrides,
+    };
+  }
+
+  async function render(
+    booking = aBooking(),
+    drivers = [alex, sam, gone],
+    messages: BookingMessage[] = [],
+  ) {
     TestBed.configureTestingModule({ providers: dashboardProviders() });
     http = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(DriverAssignment);
@@ -24,6 +45,7 @@ describe('DriverAssignment', () => {
     });
     await fixture.whenStable();
     http.expectOne('/v1/businesses/b-1/drivers').flush(drivers);
+    http.expectOne(messagesUrl(booking.id)).flush(messages);
     await fixture.whenStable();
     return { fixture, saved };
   }
@@ -166,11 +188,11 @@ describe('DriverAssignment', () => {
       sendButton(el, 'Send by text')!.click();
       http.expectOne(detailsUrl).flush({
         sent: false,
-        problem: 'sms is turned off for this deployment',
+        problem: 'Sending texts is turned off.',
       });
       await fixture.whenStable();
 
-      expect(result(el)).toBe('Not sent: sms is turned off for this deployment.');
+      expect(result(el)).toBe('Not sent. Sending texts is turned off.');
       expect(el.querySelector('.send [role="status"]')!.classList).toContain('error');
       expect(saved).toEqual([]);
       expect(pressed(el)).toEqual(['Sam Rivera']);
@@ -186,5 +208,94 @@ describe('DriverAssignment', () => {
 
       expect(result(el)).toContain('Could not reach RideDesk');
     });
+
+    it('says when the details last went to this driver, from the messages', async () => {
+      const { fixture } = await render(
+        aBooking({ driver_id: 'd-1' }),
+        [sam],
+        [
+          // Newest first, as the API lists them: a failed try, a customer email, then the send.
+          aMessage({ id: 'm-3', status: 'failed', sent_at: null }),
+          aMessage({
+            id: 'm-2',
+            channel: 'email',
+            recipient_kind: 'customer',
+            type: 'confirmation',
+          }),
+          aMessage(),
+          aMessage({ id: 'm-0', recipient: '+1 555 0999', sent_at: '2026-12-02T14:00:00Z' }),
+        ],
+      );
+
+      expect(fixture.nativeElement.querySelector('.last-sent').textContent.trim()).toBe(
+        'Last sent Thu, Dec 3, 9:00 AM by text.',
+      );
+    });
+
+    it('does not count details sent to someone else', async () => {
+      const { fixture } = await render(
+        aBooking({ driver_id: 'd-1' }),
+        [sam],
+        [aMessage({ recipient: '+1 555 0999' })],
+      );
+
+      expect(fixture.nativeElement.querySelector('.last-sent')).toBeNull();
+    });
+
+    it('asks before sending the details again', async () => {
+      const { fixture } = await render(aBooking({ driver_id: 'd-1' }), [sam], [aMessage()]);
+      const el: HTMLElement = fixture.nativeElement;
+
+      sendButton(el, 'Send by text')!.click();
+      await fixture.whenStable();
+      // Nothing is sent yet; afterEach would catch a request.
+      expect(el.querySelector('.confirm')!.textContent).toContain(
+        'Send the ride details again by text?',
+      );
+      expect(document.activeElement!.textContent!.trim()).toBe('Send again');
+
+      sendButton(el, 'Cancel')!.click();
+      await fixture.whenStable();
+      expect(el.querySelector('.confirm')).toBeNull();
+
+      sendButton(el, 'Send by text')!.click();
+      await fixture.whenStable();
+      sendButton(el, 'Send again')!.click();
+      http.expectOne(detailsUrl).flush({ sent: true, problem: null });
+      await fixture.whenStable();
+
+      expect(result(el)).toBe('Ride details sent to Sam Rivera by text.');
+    });
+
+    it('asks before a second send in the same visit', async () => {
+      const { fixture } = await render(aBooking({ driver_id: 'd-1' }));
+      const el: HTMLElement = fixture.nativeElement;
+
+      sendButton(el, 'Send by email')!.click();
+      http.expectOne(detailsUrl).flush({ sent: true, problem: null });
+      await fixture.whenStable();
+      expect(el.querySelector('.last-sent')!.textContent).toContain('by email.');
+
+      sendButton(el, 'Send by email')!.click();
+      await fixture.whenStable();
+
+      expect(el.querySelector('.confirm')).not.toBeNull();
+    });
+  });
+
+  it('ignores a saved driver that arrives after the screen moved to another booking', async () => {
+    const { fixture, saved } = await render();
+    const el: HTMLElement = fixture.nativeElement;
+
+    toggles(el)[1].click();
+    const late = http.expectOne(assignUrl);
+    fixture.componentRef.setInput('booking', aBooking({ id: 'k-2' }));
+    await fixture.whenStable();
+    http.expectOne(messagesUrl('k-2')).flush([]);
+    late.flush(aBooking({ driver_id: 'd-1' }));
+    await fixture.whenStable();
+
+    expect(saved).toEqual([]);
+    expect(pressed(el)).toEqual([]);
   });
 });

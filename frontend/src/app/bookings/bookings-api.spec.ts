@@ -104,4 +104,11 @@ describe('BookingsApi', () => {
 
     expect(await result).toEqual({ sent: true, problem: null });
   });
+
+  it('lists what went out about a booking', async () => {
+    const result = firstValueFrom(api.messages('b-1', 'k-1'));
+    http.expectOne({ method: 'GET', url: '/v1/businesses/b-1/bookings/k-1/messages' }).flush([]);
+
+    expect(await result).toEqual([]);
+  });
 });

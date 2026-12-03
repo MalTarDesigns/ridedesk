@@ -2,7 +2,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { PhoneBooking } from '../booking-form/booking-form-api';
-import { Booking, BookingCreated } from './booking';
+import { Booking, BookingCreated, BookingMessage } from './booking';
 
 export type MessageChannel = 'sms' | 'email';
 
@@ -51,6 +51,13 @@ export class BookingsApi {
       source: 'phone',
       ...booking,
     });
+  }
+
+  /** Every email and SMS sent about a booking, newest first. */
+  messages(businessId: string, bookingId: string): Observable<BookingMessage[]> {
+    return this.http.get<BookingMessage[]>(
+      `/v1/businesses/${businessId}/bookings/${bookingId}/messages`,
+    );
   }
 
   /** Sends the assigned driver the ride details. Not sending is an answer, not an error. */

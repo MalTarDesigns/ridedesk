@@ -116,3 +116,15 @@ export function localDateKey(iso: string, timeZone: string): string {
     day: '2-digit',
   }).format(new Date(iso));
 }
+
+/** One email or SMS sent about a booking (`MessageOut` in backend/ridedesk/api/v1/messages.py). */
+export interface BookingMessage {
+  id: string;
+  channel: 'email' | 'sms';
+  recipient: string;
+  recipient_kind: 'customer' | 'driver';
+  type: string;
+  status: 'sent' | 'failed';
+  sent_at: string | null;
+  created_at: string;
+}

@@ -42,35 +42,54 @@
         </button>
       }
       @if (assigned(); as driver) {
-        <div class="send" role="group" aria-labelledby="send-title">
-          <h3 id="send-title">Send ride details to {{ driver.name }}</h3>
-          <div class="send-actions">
-            <!-- A channel shows only when the driver has a contact for it. -->
-            @if (driver.phone) {
-              <button
-                mat-stroked-button
-                type="button"
-                [disabled]="sending() !== null"
-                (click)="sendDetails('sms')"
-              >
-                Send by text
-              </button>
+        @if (!driver.active) {
+          <p class="muted">{{ driver.name }} is no longer active. Choose another driver.</p>
+        } @else if (comingUp()) {
+          <div class="send" role="group" aria-labelledby="send-title">
+            <h3 id="send-title">Send ride details to {{ driver.name }}</h3>
+            @if (lastSent(); as last) {
+              <p class="last-sent">{{ last }}</p>
             }
-            @if (driver.email) {
-              <button
-                mat-stroked-button
-                type="button"
-                [disabled]="sending() !== null"
-                (click)="sendDetails('email')"
-              >
-                Send by email
-              </button>
+            @if (confirming(); as channel) {
+              <div class="confirm">
+                <p>Send the ride details again {{ channelWords[channel] }}?</p>
+                <div class="send-actions">
+                  <button #sendAgain mat-flat-button type="button" (click)="confirmSend()">
+                    Send again
+                  </button>
+                  <button mat-button type="button" (click)="cancelSend()">Cancel</button>
+                </div>
+              </div>
+            } @else {
+              <div class="send-actions">
+                <!-- A channel shows only when the driver has a contact for it. -->
+                @if (driver.phone) {
+                  <button
+                    mat-stroked-button
+                    type="button"
+                    [disabled]="sending() !== null"
+                    (click)="requestSend('sms')"
+                  >
+                    Send by text
+                  </button>
+                }
+                @if (driver.email) {
+                  <button
+                    mat-stroked-button
+                    type="button"
+                    [disabled]="sending() !== null"
+                    (click)="requestSend('email')"
+                  >
+                    Send by email
+                  </button>
+                }
+              </div>
             }
+            <p class="send-result" role="status" [class.error]="sendResult()?.sent === false">
+              {{ sendResult()?.text }}
+            </p>
           </div>
-          <p class="send-result" role="status" [class.error]="sendResult()?.sent === false">
-            {{ sendResult()?.text }}
-          </p>
-        </div>
+        }
       }
     } @else {
       <p class="muted">

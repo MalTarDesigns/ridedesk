@@ -19,8 +19,9 @@ describe('BookingDetail', () => {
   }
 
   afterEach(() => {
-    // The driver section loads its own list (covered in driver-assignment.spec.ts).
-    for (const request of http.match('/v1/businesses/b-1/drivers')) {
+    // The driver section loads its own drivers and messages (driver-assignment.spec.ts).
+    const own = (url: string) => url.endsWith('/drivers') || url.endsWith('/messages');
+    for (const request of http.match((r) => own(r.url))) {
       if (!request.cancelled) request.flush([]);
     }
     http.verify();
