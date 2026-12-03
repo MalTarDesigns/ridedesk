@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+import stripe as stripe_sdk
 from pydantic import SecretStr
 
 from ridedesk.adapters import registry
@@ -109,3 +110,32 @@ def test_a_live_key_is_refused_outside_production(key: str) -> None:
         stripe_secret_key=SecretStr(key),
     )
     assert production.stripe_secret_key is not None
+
+
+@pytest.mark.parametrize("currency", ["JPY", "KRW", "BHD", "KWD"])
+def test_a_currency_without_two_decimals_is_refused_before_stripe(currency: str) -> None:
+    stripe, links = fake_stripe()
+
+    with pytest.raises(ValueError, match=f"{currency} is not a two-decimal currency"):
+        stripe.create_link(Decimal("100.00"), currency, "AB12CD34")
+    assert links.sent == []
+
+
+def test_the_stripe_client_times_out_after_ten_seconds_and_retries_twice(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    built: dict[str, Any] = {}
+
+    def client(key: str, **options: Any) -> SimpleNamespace:
+        built.update(options, key=key)
+        return SimpleNamespace()
+
+    monkeypatch.setattr(stripe_sdk, "StripeClient", client)
+
+    registry.PAYMENTS["stripe"](
+        suite_settings(payments_provider="stripe", stripe_secret_key=SecretStr("sk_test_x"))
+    )
+
+    assert built["key"] == "sk_test_x"
+    assert built["max_network_retries"] == 2
+    assert built["http_client"]._timeout == 10

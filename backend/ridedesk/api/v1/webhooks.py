@@ -90,7 +90,7 @@ def _record_checkout(
         business_id = uuid.UUID(meta.get(LINK_BUSINESS_ID, ""))
         booking_id = uuid.UUID(meta.get(LINK_BOOKING_ID, ""))
         expected = Decimal(meta.get(LINK_AMOUNT, ""))
-        expected_cents = minor_units(expected)
+        expected_cents = minor_units(expected, meta.get(LINK_CURRENCY, ""))
     except (ValueError, InvalidOperation):
         return _ignored(event_id, "metadata not from a RideDesk link")
     currency = meta.get(LINK_CURRENCY, "")

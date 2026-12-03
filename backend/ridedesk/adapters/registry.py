@@ -86,12 +86,26 @@ SMS: dict[str, Callable[[Settings], SmsSender]] = {
 }
 
 
+STRIPE_TIMEOUT_SECONDS = 10
+STRIPE_RETRIES = 2
+
+
 def stripe_payments(settings: Settings) -> StripePayments:
     # An empty value (a copied .env.example) counts as unset.
     key = settings.stripe_secret_key.get_secret_value() if settings.stripe_secret_key else ""
     if not key:
         raise ProviderNotConfiguredError("set RIDEDESK_STRIPE_SECRET_KEY")
-    return StripePayments(stripe.StripeClient(key))
+    return StripePayments(
+        stripe.StripeClient(
+            key,
+            # A confirmation waits on this call, so it fails fast and the
+            # message goes without its card line rather than hanging. The SDK
+            # retries network errors with an idempotency key, so a retry never
+            # makes a second link.
+            http_client=stripe.RequestsClient(timeout=STRIPE_TIMEOUT_SECONDS),
+            max_network_retries=STRIPE_RETRIES,
+        )
+    )
 
 
 PAYMENTS: dict[str, Callable[[Settings], PaymentProvider]] = {

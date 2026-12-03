@@ -6,9 +6,11 @@ from collections.abc import Iterator, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
+import stripe
 from pydantic import ValidationError
 from sqlalchemy import create_engine, select
 from sqlalchemy.exc import IntegrityError
@@ -16,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from ridedesk import payments as payments_module
 from ridedesk.adapters.manual import PaymentDue, StandardManualMethod
-from ridedesk.adapters.payments import MockPayments, PaymentLink
+from ridedesk.adapters.payments import MockPayments, PaymentLink, StripePayments
 from ridedesk.config.loader import load_vertical
 from ridedesk.config.schema import BusinessConfig, PaymentMethod
 from ridedesk.models import Booking, BookingStatus, Payment, PaymentKind
@@ -349,6 +351,25 @@ def test_a_provider_failure_leaves_the_link_out_and_keeps_the_rest(
 
     assert [line.split(":")[0] for line in text.splitlines()] == ["Payment reference", "Cash"]
     assert "ConnectionError" in caplog.text
+
+
+def test_a_stripe_timeout_leaves_the_card_line_out_and_the_rest_intact(
+    session: Session, car_service: BusinessConfig
+) -> None:
+    booking = make_booking(session, CUSTOMER, total="120.00")
+
+    def timed_out(params: dict[str, object]) -> object:
+        raise stripe.APIConnectionError("Request timed out")  # type: ignore[no-untyped-call]
+
+    client: Any = SimpleNamespace(
+        v1=SimpleNamespace(payment_links=SimpleNamespace(create=timed_out))
+    )
+    text = payment_instructions(with_card(car_service), booking, StripePayments(client))
+
+    assert text.splitlines() == [
+        f"Payment reference: {booking_number(booking)} (put it in the memo or note)",
+        "Cash: Pay your driver at the end of the ride.",
+    ]
 
 
 # ---- recording payments (S-12.AC-3) ----

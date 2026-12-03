@@ -59,8 +59,27 @@ class MockPayments:
         )
 
 
-def minor_units(amount: Decimal) -> int:
-    """The amount in cents, as Stripe takes it. Refuses a fraction of a cent."""
+# Stripe takes these in whole units (zero-decimal) or thousandths (three-decimal),
+# not cents (https://docs.stripe.com/currencies). RideDesk prices to the cent,
+# so a business in one of them cannot take card payments until that is handled.
+NOT_TWO_DECIMAL = frozenset(
+    {
+        # Zero-decimal
+        *("BIF", "CLP", "DJF", "GNF", "JPY", "KMF", "KRW", "MGA"),
+        *("PYG", "RWF", "UGX", "VND", "VUV", "XAF", "XOF", "XPF"),
+        # Three-decimal
+        *("BHD", "JOD", "KWD", "OMR", "TND"),
+    }
+)
+
+
+def minor_units(amount: Decimal, currency: str) -> int:
+    """The amount in cents, as Stripe takes a two-decimal currency.
+
+    Refuses a fraction of a cent, and a currency that is not two-decimal.
+    """
+    if currency.upper() in NOT_TWO_DECIMAL:
+        raise ValueError(f"{currency.upper()} is not a two-decimal currency")
     cents = amount * 100
     if not cents.is_finite() or cents != cents.to_integral_value():
         raise ValueError(f"{amount} is not a whole number of cents")
@@ -96,7 +115,7 @@ class StripePayments:
                     {
                         "price_data": {
                             "currency": currency.lower(),
-                            "unit_amount": minor_units(amount),
+                            "unit_amount": minor_units(amount, currency),
                             "product_data": {"name": f"Booking {reference}"},
                         },
                         "quantity": 1,
