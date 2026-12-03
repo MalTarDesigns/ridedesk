@@ -52,16 +52,27 @@ def test_source_and_response_timestamps_are_recorded(api: Api) -> None:
     business = api.business()
     before = datetime.now(UTC)
 
-    response = book(api, business, source="phone")
+    response = book(api, business, source="online")
 
     [saved] = api.bookings(business)
-    assert saved.source == "phone"
+    assert saved.source == "online"
     assert before - timedelta(seconds=5) <= saved.created_at <= datetime.now(UTC)
     # Set when the owner first acts and when he approves (S-8).
     assert saved.first_response_at is None
     assert saved.approved_at is None
     body = response.json()
     assert {"created_at", "first_response_at", "approved_at"} <= body.keys()
+
+
+def test_a_phone_booking_needs_the_owner(api: Api) -> None:
+    # Phone bookings are the owner's. Until owner auth exists (S-5), nobody may
+    # make one through the API.
+    business = api.business()
+
+    response = book(api, business, source="phone")
+
+    assert response.status_code == 403
+    assert api.bookings(business) == []
 
 
 def test_an_unknown_source_is_rejected(api: Api) -> None:

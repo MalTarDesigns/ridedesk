@@ -28,7 +28,7 @@ JsonScalar = str | int | float | bool | None
 class BookingCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    # Phone bookings are the owner's. S-6 limits them to the logged-in owner.
+    # Phone bookings are the owner's: refused until owner auth exists (S-5).
     source: BookingSource = BookingSource.ONLINE
     # Keyed by the business's configured form fields.
     fields: dict[str, JsonScalar]
@@ -56,6 +56,7 @@ class BookingOut(BaseModel):
     status_code=status.HTTP_201_CREATED,
     response_model=BookingOut,
     responses={
+        status.HTTP_403_FORBIDDEN: {"description": "Only the owner may enter a phone booking"},
         status.HTTP_404_NOT_FOUND: {"description": "No business with that id"},
         status.HTTP_409_CONFLICT: {"description": "The business is not free at that time"},
         status.HTTP_422_UNPROCESSABLE_CONTENT: {
@@ -75,6 +76,10 @@ def create_booking(
     A request that cannot be priced is still saved, without a quote and with a
     `missing_info` flag, so the owner can follow up instead of losing it.
     """
+    if body.source == BookingSource.PHONE:
+        # S-5 adds owner auth and lets the logged-in owner through.
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the owner may enter a phone booking")
+
     try:
         fields = validate_fields(config.form_fields, body.fields)
         details = trip_details_from_fields(fields)
