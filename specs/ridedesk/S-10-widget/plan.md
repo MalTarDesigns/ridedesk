@@ -2,13 +2,13 @@
 
 ## Status
 
-**State:** in progress
+**State:** done
 **Updated:** 2026-12-03
-**Now:** Plan written. Building on S-5's `77f82ce` in the parallel wave (S-6 to S-10).
-**Done:** Nothing yet.
-**Next:** Tasks 1 to 8.
+**Now:** Built and green on `feat/s-10-widget` (from S-5's `77f82ce`). Waiting for the coordinator's rebase target, then the PR.
+**Done:** Tasks 1 to 8. Verify green: ruff, ruff format, mypy strict, pytest 254 passed; frontend lint, format, unit tests (dashboard 39, widget 21), both builds; Playwright 5 passed (the widget booking and isolation tests at 375px and 1280px, plus S-5's login test). The widget is one file, `main.js`, 163 kB raw, 54 kB gzipped. Evidence: `tmp/s10-frontend-checks.txt`, `tmp/s10-e2e.txt`, `tmp/s10-*.png`.
+**Next:** Rebase onto the branch the coordinator names, then open the PR.
 **Blockers:** None.
-**Notes:** Runs in parallel with S-6 to S-9 and rebases once onto the branch the coordinator names before its PR. No migration: the allowed origins live in the business config, which already has per-business overrides.
+**Notes:** The hostile page caught a real leak on its first run: the tokens were in `rem`, so the page's `html { font-size: 24px }` scaled the whole widget by 1.5. The tokens mixin now takes a `$unit`; the dashboard keeps `rem` and the widget uses `em`, relative to the host's reset `medium` size, which still follows the visitor's browser font setting. The widget's breakpoint is a container query (`min-width`), because the widget's width is the column the website gives it, not the viewport. Runs in parallel with S-6 to S-9 and rebases once onto the branch the coordinator names before its PR. No migration: the allowed origins live in the business config, which already has per-business overrides.
 
 Decided now, built later:
 - Who hosts the bundle in production (the API, a CDN or the website itself): S-18 and S-19. The widget calls the API on the origin it was loaded from unless `api-url` says otherwise, so either works.

@@ -172,7 +172,7 @@ Subtasks:
 - [x] Add tests
 
 ### S-10: Embeddable booking widget
-Tier: Full · Depends on: S-3 · Status: todo · Ticket: [Notion](https://app.notion.com/p/421cb0375bc88125bae6fd876236255f) · PR: none
+Tier: Full · Depends on: S-3 · Status: in review · Ticket: [Notion](https://app.notion.com/p/421cb0375bc88125bae6fd876236255f) · PR: none yet (ready on `feat/s-10-widget`, opened after the wave rebase)
 Outcome: Any website can add a script tag and get a booking widget that takes its branding and fields from the API, shows an instant quote, and confirms the request.
 
 Acceptance criteria:
@@ -183,12 +183,12 @@ Acceptance criteria:
 - S-10.AC-5: A Playwright test books through the embedded widget end to end.
 
 Subtasks:
-- [ ] Add a public config endpoint (branding and fields only, no secrets)
-- [ ] Create the widget project and the Angular Element build
-- [ ] Build the config-driven form, the quote display and the confirmation
-- [ ] Isolate styles (Shadow DOM or scoped CSS) and test on a hostile page
-- [ ] Add CORS settings per business and the Playwright test
-- [ ] Document the embed snippet
+- [x] Add a public config endpoint (branding and fields only, no secrets)
+- [x] Create the widget project and the Angular Element build
+- [x] Build the config-driven form, the quote display and the confirmation
+- [x] Isolate styles (Shadow DOM or scoped CSS) and test on a hostile page
+- [x] Add CORS settings per business and the Playwright test
+- [x] Document the embed snippet
 
 ### S-11: Confirmations, notifications and templates
 Tier: Standard · Depends on: S-8 · Status: in progress (PR open for the backend core and the owner-only messages endpoint, wiring waits for S-6, S-7 and S-8, see the plan) · Ticket: [Notion](https://app.notion.com/p/421cb0375bc8810988aede05fbb3b35a) · PR: https://github.com/MalTarDesigns/ridedesk/pull/6
