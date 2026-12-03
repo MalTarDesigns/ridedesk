@@ -223,7 +223,7 @@ def compose(
     if len(recipient) > MAX_EMAIL:
         # No real address or number is this long; refuse rather than truncate.
         raise MessageError(f"the recipient is longer than {MAX_EMAIL} characters")
-    _check_channel(adapters, channel)
+    check_channel(adapters, channel)
     business = session.get_one(Business, booking.business_id)
     # Keeps a row for each payment link the message carries, stored with it.
     links = LinkLog(adapters.payments)
@@ -275,7 +275,7 @@ def deliver(adapters: Adapters, config: BusinessConfig, message: Message) -> Non
     raised. A channel turned off since the message was composed raises
     MessageError. The caller saves the row.
     """
-    _check_channel(adapters, Channel(message.channel))
+    check_channel(adapters, Channel(message.channel))
     try:
         result: SendResult
         if message.channel == Channel.EMAIL:
@@ -299,7 +299,8 @@ def deliver(adapters: Adapters, config: BusinessConfig, message: Message) -> Non
         message.sent_at = datetime.now(UTC)
 
 
-def _check_channel(adapters: Adapters, channel: Channel) -> None:
+def check_channel(adapters: Adapters, channel: Channel) -> None:
+    """Raise MessageError when the deployment has turned the channel off."""
     sender = adapters.email if channel == Channel.EMAIL else adapters.sms
     if isinstance(sender, Disabled):
         raise MessageError(f"{channel} is turned off for this deployment")

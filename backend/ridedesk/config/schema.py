@@ -207,8 +207,13 @@ class Agent(Strict):
     unusual: Unusual = Unusual()
 
 
+# The longest reminder window, a week. It bounds the reminder job's first scan
+# over every business's rides.
+MAX_REMINDER_HOURS = 168
+
+
 class Reminders(Strict):
-    hours_before: StrictInt = Field(gt=0)
+    hours_before: StrictInt = Field(gt=0, le=MAX_REMINDER_HOURS)
     auto_send: StrictBool = False
 
 

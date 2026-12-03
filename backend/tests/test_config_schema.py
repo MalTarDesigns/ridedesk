@@ -365,3 +365,16 @@ def test_a_font_family_that_is_not_a_plain_font_list_is_rejected(font: str) -> N
         validate_config(data, source="test")
 
     assert "profile.branding.font_family" in str(caught.value)
+
+
+@pytest.mark.parametrize(("hours", "valid"), [(168, True), (169, False), (0, False)])
+def test_the_reminder_window_is_at_most_a_week(hours: int, valid: bool) -> None:
+    # The reminder job's first scan reads rides up to the longest window only.
+    data = minimal_config()
+    data["reminders"]["hours_before"] = hours
+
+    if valid:
+        assert validate_config(data, source="test").reminders.hours_before == hours
+    else:
+        with pytest.raises(ConfigError, match="reminders.hours_before"):
+            validate_config(data, source="test")
