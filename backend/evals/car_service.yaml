@@ -8,7 +8,12 @@
 # - Expected datetimes are local times in `timezone`.
 # - A field is expected only when the text states it or clearly implies it.
 #   An airport the form has no option for (Newark) leaves `airport` empty.
-# - `missing` is every required field the text does not give. Spam gives none.
+# - `unclear` is every field the text mentions but leaves ambiguous ("a nice
+#   car"): it has no expected value, and the owner checks it. Optional.
+# - `missing` is every required field the text does not give at all and is
+#   not unclear. Spam gives none. Each list is scored on its own.
+# - Text and addresses match on the expected words in order, plus at most a
+#   short tail (city, state, ZIP). Residential addresses are invented.
 # - A list is every answer that counts as right, for text that can fairly be
 #   written more than one way.
 # - Price and payment are not form fields, so a sample that mentions them
@@ -22,7 +27,7 @@ samples:
   - id: shorthand-jfk-arrival
     tags: [shorthand, relative_date, no_price_or_payment]
     text: >-
-      Smith pkup JFK T4 tmrw 9pm, 4 ppl + golf bags, SUV, drop 220 Central Park S.
+      Smith pkup JFK T4 tmrw 9pm, 4 ppl + golf bags, SUV, drop 14 Quillfeather Ln.
       917-555-0134 / jsmith@example.com
     expected:
       fields:
@@ -31,8 +36,8 @@ samples:
         email: jsmith@example.com
         trip_type: airport
         airport: JFK
-        pickup: [JFK Terminal 4, JFK T4]
-        dropoff: [220 Central Park South, 220 Central Park S]
+        pickup: [JFK Terminal 4, JFK T4, JFK Airport Terminal 4]
+        dropoff: [14 Quillfeather Lane, 14 Quillfeather Ln]
         pickup_at: "2026-12-04T21:00"
         passengers: 4
         vehicle_class: suv
@@ -63,7 +68,7 @@ samples:
     tags: [relative_date, no_price_or_payment]
     text: >-
       Looking to book an hourly charter, Sprinter, 5 hours this Sunday starting 2pm for my
-      sister's bachelorette, 12 girls. Pick up at 45 Wall St. Contact Dana Reyes
+      sister's bachelorette, 12 girls. Pick up at 45 Pellgrave St. Contact Dana Reyes
       212-555-0199 dana.reyes@example.com
     expected:
       fields:
@@ -72,7 +77,7 @@ samples:
         email: dana.reyes@example.com
         trip_type: hourly
         hours: 5
-        pickup: [45 Wall St, 45 Wall Street]
+        pickup: [45 Pellgrave St, 45 Pellgrave Street]
         pickup_at: "2026-12-06T14:00"
         passengers: 12
         vehicle_class: sprinter
@@ -94,7 +99,7 @@ samples:
   - id: dinner-with-a-stop
     tags: [multiple_stops, no_price_or_payment]
     text: >-
-      Pick up Tom Baker at 10 Hudson Yards on Dec 12 at 6pm, stop at 300 W 23rd St to grab
+      Pick up Tom Baker at 10 Hudson Yards on Dec 12 at 6pm, stop at 15 Orchardine Pl to grab
       his wife, then dinner at Le Bernardin, 155 W 51st St. 2 passengers, sedan.
       tom.baker@example.com, 917-555-0110
     expected:
@@ -113,7 +118,7 @@ samples:
   - id: price-from-last-time
     tags: [price_mentioned, relative_date]
     text: >-
-      Same as last time please, JFK to my place at 80 Park Ave, flight lands tomorrow
+      Same as last time please, JFK to my place at 37 Larkmoor Ave, flight lands tomorrow
       4:15pm, you charged $120 so I assume same. 1 passenger, sedan. Alan Cho
       347-555-0122 alan.cho@example.com
     expected:
@@ -124,7 +129,7 @@ samples:
         trip_type: airport
         airport: JFK
         pickup: JFK
-        dropoff: [80 Park Ave, 80 Park Avenue]
+        dropoff: [37 Larkmoor Ave, 37 Larkmoor Avenue]
         pickup_at: "2026-12-04T16:15"
         passengers: 1
         vehicle_class: sedan
@@ -133,7 +138,7 @@ samples:
   - id: zelle-suburbs-to-jfk
     tags: [payment_mentioned]
     text: >-
-      Booking for Priya Shah: Dec 18 at 5:30am from 12 Maple Ave, Scarsdale NY to JFK
+      Booking for Priya Shah: Dec 18 at 5:30am from 12 Brindlewood Ct, Scarsdale NY to JFK
       Terminal 8. 2 adults, 4 bags, SUV. I'll pay by Zelle. priya.shah@example.com
       914-555-0145
     expected:
@@ -143,7 +148,7 @@ samples:
         email: priya.shah@example.com
         trip_type: airport
         airport: JFK
-        pickup: [12 Maple Ave Scarsdale, 12 Maple Avenue Scarsdale]
+        pickup: [12 Brindlewood Ct, 12 Brindlewood Court]
         dropoff: JFK Terminal 8
         pickup_at: "2026-12-18T05:30"
         passengers: 2
@@ -172,7 +177,7 @@ samples:
   - id: tonight-from-brooklyn
     tags: [shorthand, relative_date, missing_fields, no_price_or_payment]
     text: >-
-      tonight 11:30pm pickup @ Brooklyn Bowl 61 Wythe Ave to 400 E 84th St, 5 of us,
+      tonight 11:30pm pickup @ Brooklyn Bowl 61 Wythe Ave to 88 Tamberlane St, 5 of us,
       suburban pls. Kev 718-555-0163
     expected:
       fields:
@@ -180,7 +185,7 @@ samples:
         phone: "718-555-0163"
         trip_type: point_to_point
         pickup: [61 Wythe Ave, 61 Wythe Avenue, Brooklyn Bowl]
-        dropoff: [400 E 84th St, 400 East 84th Street]
+        dropoff: [88 Tamberlane St, 88 Tamberlane Street]
         pickup_at: "2026-12-03T23:30"
         passengers: 5
         vehicle_class: suv
@@ -208,7 +213,7 @@ samples:
   - id: no-date-given
     tags: [missing_fields, no_price_or_payment]
     text: >-
-      Can I get a sedan from 15 Broad St to LGA? 2 people. Name's Ray Odom,
+      Can I get a sedan from 15 Thistlecombe St to LGA? 2 people. Name's Ray Odom,
       ray.odom@example.com, 917-555-0151
     expected:
       fields:
@@ -217,7 +222,7 @@ samples:
         email: ray.odom@example.com
         trip_type: airport
         airport: LGA
-        pickup: [15 Broad St, 15 Broad Street]
+        pickup: [15 Thistlecombe St, 15 Thistlecombe Street]
         dropoff: [LGA, LaGuardia]
         passengers: 2
         vehicle_class: sedan
@@ -226,7 +231,7 @@ samples:
   - id: prom-sprinter
     tags: [no_price_or_payment]
     text: >-
-      Prom night! Need a Sprinter on Dec 19, pickup 6pm at 33 Elm St, Montclair NJ, 10
+      Prom night! Need a Sprinter on Dec 19, pickup 6pm at 33 Wrenfield Rd, Montclair NJ, 10
       students, going to the Glasshouse 660 12th Ave. Mom's contact: Lisa Grant
       973-555-0108 lisa.grant@example.com
     expected:
@@ -235,7 +240,7 @@ samples:
         phone: "973-555-0108"
         email: lisa.grant@example.com
         trip_type: event
-        pickup: [33 Elm St Montclair, 33 Elm Street Montclair]
+        pickup: [33 Wrenfield Rd, 33 Wrenfield Road]
         dropoff: [660 12th Ave, 660 12th Avenue, Glasshouse]
         pickup_at: "2026-12-19T18:00"
         passengers: 10
@@ -244,14 +249,14 @@ samples:
 
   - id: shorthand-lga-flight
     tags: [shorthand, relative_date, missing_fields, no_price_or_payment]
-    text: LGA pickup sun 10:40a, AA 1123, 2 ppl 3 bags, to 9 Barrow St. -Sam
+    text: LGA pickup sun 10:40a, AA 1123, 2 ppl 3 bags, to 9 Cobblemere St. -Sam
     expected:
       fields:
         name: Sam
         trip_type: airport
         airport: LGA
         pickup: [LGA, LaGuardia]
-        dropoff: [9 Barrow St, 9 Barrow Street]
+        dropoff: [9 Cobblemere St, 9 Cobblemere Street]
         pickup_at: "2026-12-06T10:40"
         passengers: 2
         luggage: 3
@@ -260,7 +265,7 @@ samples:
   - id: cash-day-after-tomorrow
     tags: [payment_mentioned, relative_date]
     text: >-
-      Need a ride the day after tomorrow at 8am from 70 Pine St to 1 Penn Plaza, just me.
+      Need a ride the day after tomorrow at 8am from 70 Kestrelby St to 1 Penn Plaza, just me.
       SUV. Paying cash to the driver. Omar Haddad, 646-555-0193, omar.h@example.com
     expected:
       fields:
@@ -268,7 +273,7 @@ samples:
         phone: "646-555-0193"
         email: omar.h@example.com
         trip_type: point_to_point
-        pickup: [70 Pine St, 70 Pine Street]
+        pickup: [70 Kestrelby St, 70 Kestrelby Street]
         dropoff: 1 Penn Plaza
         pickup_at: "2026-12-05T08:00"
         passengers: 1
@@ -338,7 +343,7 @@ samples:
         trip_type: hourly
         hours: 4
         pickup: 30 Hudson Yards
-        dropoff: Plaza
+        dropoff: [The Plaza, Plaza]
         pickup_at: "2026-12-04T13:00"
         passengers: 3
         vehicle_class: suv
@@ -347,7 +352,7 @@ samples:
   - id: two-pickups-to-jfk
     tags: [multiple_stops, price_mentioned]
     text: >-
-      Pick up at 100 Main St, Hoboken at 5am Dec 20, then grab my colleague at 1 World
+      Pick up at 100 Sablewick Ave, Hoboken at 5am Dec 20, then grab my colleague at 1 World
       Trade Center, then both of us to JFK Terminal 1. Sedan. Last quote was $140, fine.
       Nina Patel 201-555-0172 nina.patel@example.com
     expected:
@@ -357,7 +362,7 @@ samples:
         email: nina.patel@example.com
         trip_type: airport
         airport: JFK
-        pickup: [100 Main St Hoboken, 100 Main Street Hoboken]
+        pickup: [100 Sablewick Ave, 100 Sablewick Avenue]
         dropoff: JFK Terminal 1
         pickup_at: "2026-12-20T05:00"
         passengers: 2
@@ -384,7 +389,7 @@ samples:
         phone: "917-555-0198"
         email: greg.walsh@example.com
         trip_type: event
-        pickup: Four Seasons
+        pickup: [Four Seasons, The Four Seasons]
         dropoff: Carnegie Hall
         pickup_at: "2026-12-08T19:15"
         passengers: 2
@@ -402,7 +407,7 @@ samples:
   - id: shorthand-newark-return
     tags: [shorthand, relative_date, no_price_or_payment]
     text: >-
-      Rtn trip: EWR arr Fri 11:05p UA 455, 2pax 2bags, sedan, to 18 Bank St. Jo Ellis
+      Rtn trip: EWR arr Fri 11:05p UA 455, 2pax 2bags, sedan, to 18 Hollowell St. Jo Ellis
       646-555-0116 jo@example.com
     expected:
       fields:
@@ -411,7 +416,7 @@ samples:
         email: jo@example.com
         trip_type: airport
         pickup: [EWR, Newark]
-        dropoff: [18 Bank St, 18 Bank Street]
+        dropoff: [18 Hollowell St, 18 Hollowell Street]
         pickup_at: "2026-12-04T23:05"
         passengers: 2
         luggage: 2
@@ -422,7 +427,7 @@ samples:
     tags: [relative_date, no_price_or_payment]
     text: >-
       Hi! Family of 4 (2 kids, need one booster seat) going from our apartment at 200
-      Riverside Blvd to JFK for an 11am flight Monday, so pickup at 8am. SUV please, we
+      Glenmarrow Blvd to JFK for an 11am flight Monday, so pickup at 8am. SUV please, we
       have 5 bags. Carla Mendes, carla.mendes@example.com, 917-555-0181
     expected:
       fields:
@@ -431,7 +436,7 @@ samples:
         email: carla.mendes@example.com
         trip_type: airport
         airport: JFK
-        pickup: [200 Riverside Blvd, 200 Riverside Boulevard]
+        pickup: [200 Glenmarrow Blvd, 200 Glenmarrow Boulevard]
         dropoff: JFK
         pickup_at: "2026-12-07T08:00"
         passengers: 4
@@ -461,7 +466,7 @@ samples:
   - id: vague-vehicle
     tags: [missing_fields, no_price_or_payment]
     text: >-
-      I need a nice car for 2 on December 28 at 7pm from 15 Central Park West to Per Se,
+      I need a nice car for 2 on December 28 at 7pm from 15 Velmora Terrace to Per Se,
       10 Columbus Circle. Anna Volkova 212-555-0102 anna.v@example.com
     expected:
       fields:
@@ -469,17 +474,18 @@ samples:
         phone: "212-555-0102"
         email: anna.v@example.com
         trip_type: point_to_point
-        pickup: [15 Central Park West, 15 Central Park W]
+        pickup: [15 Velmora Terrace, 15 Velmora Ter]
         dropoff: [10 Columbus Circle, Per Se]
         pickup_at: "2026-12-28T19:00"
         passengers: 2
-      missing: [vehicle_class]
+      missing: []
+      unclear: [vehicle_class]
 
   - id: typos-new-years-hourly
     tags: [typos, payment_mentioned]
     text: >-
       We need a sprinter vann hourly, 6 hourss on Dec 31 from 9pm for New Years Eve, 11
-      gests, start at 88 Leonard St. We will pay with a card. Marcus Hill
+      gests, start at 88 Fenwhistle St. We will pay with a card. Marcus Hill
       marcus.hill@example.com 917-555-0155
     expected:
       fields:
@@ -488,7 +494,7 @@ samples:
         email: marcus.hill@example.com
         trip_type: hourly
         hours: 6
-        pickup: [88 Leonard St, 88 Leonard Street]
+        pickup: [88 Fenwhistle St, 88 Fenwhistle Street]
         pickup_at: "2026-12-31T21:00"
         passengers: 11
         vehicle_class: sprinter
