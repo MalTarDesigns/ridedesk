@@ -216,3 +216,22 @@ def test_a_malformed_template_is_rejected_by_its_path() -> None:
     assert caught.value.problems == [
         "templates.confirmation.body: {quote_total:>10} is not a plain variable name"
     ]
+
+
+@pytest.mark.parametrize("key", ["booking_number", "quote_total", "business_name"])
+def test_a_form_field_may_not_take_a_standard_template_variables_name(key: str) -> None:
+    # Its value would be silently replaced in every message.
+    data = minimal_config()
+    data["form_fields"].append({"key": key, "label": "Clash", "type": "text"})
+
+    with pytest.raises(ConfigError) as caught:
+        validate_config(data, source="test")
+
+    assert caught.value.problems == [
+        f"form_fields.3.key: {key!r} is a standard template variable; choose another key"
+    ]
+
+
+def test_pickup_at_is_both_a_form_field_and_a_standard_variable() -> None:
+    # Allowed on purpose: templates get the pickup time formatted in the business timezone.
+    validate_config(minimal_config(), source="test")

@@ -23,6 +23,10 @@ STANDARD_VARIABLES = frozenset(
     }
 )
 
+# Standard variables a form field may also be named after. The standard value
+# wins: `pickup_at` is the submitted time, shown formatted in the business timezone.
+FORM_FIELDS_SHADOWED = frozenset({"pickup_at"})
+
 
 class TemplateError(ValueError):
     """A malformed template, or one asking for a variable that has no value."""
