@@ -2,13 +2,13 @@
 
 ## Status
 
-**State:** in progress
+**State:** done
 **Updated:** 2026-12-03
-**Now:** Plan written, implementation starting on `feat/s-3-booking-api` (stacked on S-2's branch).
-**Done:** Nothing yet.
-**Next:** Tasks 1 to 8.
+**Now:** PR #3 is open, stacked on PR #2, and waiting for merge: https://github.com/MalTarDesigns/ridedesk/pull/3
+**Done:** Tasks 1 to 8. Verify green: ruff, ruff format, mypy strict, pytest 166 passed (58 before S-3). Migration `0003` round-trips to `0002` and back (`tmp/s3-migration.txt`). Live smoke run: quotes, bookings, 422, 404 and the stored rows (`tmp/s3-smoke.txt`). With the calendar check and flag storage removed, four booking API tests fail, so they test the real behaviour.
+**Next:** Merge PR #2, then PR #3. Then S-4.
 **Blockers:** None.
-**Notes:** Prices in `car_service.yaml` are still placeholders, so the pricing tests use their own small config and only one smoke test touches the vertical file.
+**Notes:** Prices in `car_service.yaml` are still placeholders, so the pricing tests use their own small config and only one smoke test touches the vertical file. In that placeholder config a Sprinter has no JFK flat rate, so a Sprinter airport request without a drop-off is saved with `missing_info`.
 
 Decided now, built later:
 - `bookings.driver_id` is a nullable UUID column with no foreign key. S-7 creates `drivers` and adds the foreign key in its migration.
@@ -94,5 +94,5 @@ Unknown business ids return 404. Both appear in `/v1/docs` with request and resp
 ## Verify
 
 - Locally: ruff, ruff format, mypy strict and pytest all green.
-- A smoke run against a live server: a quote, a booking, a 409 and a 422 (`tmp/s3-smoke.txt`).
+- A smoke run against a live server: quotes, bookings, a 422 and a 404 (`tmp/s3-smoke.txt`). The 409 is proven by `test_a_taken_time_is_refused_through_the_calendar`, because a `requested` booking does not hold the calendar and the mock calendar has no HTTP way to add an event.
 - On the PR: both CI jobs green.
