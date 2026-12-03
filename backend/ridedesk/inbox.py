@@ -19,7 +19,7 @@ from ridedesk.adapters.registry import Adapters
 from ridedesk.assessment import assess_request
 from ridedesk.availability import calendar_id, is_available
 from ridedesk.config.schema import BusinessConfig
-from ridedesk.models import Booking, BookingStatus
+from ridedesk.models import Booking, BookingStatus, Business
 
 PLACEHOLDER = re.compile(r"\{([a-z_]+)\}")
 
@@ -56,6 +56,16 @@ def booking_for_update(
     return session.scalars(query).one_or_none()
 
 
+def lock_business(session: Session, business_id: uuid.UUID) -> None:
+    """Hold the business row until commit, so its approvals run one at a time.
+
+    Two approvals for overlapping times would otherwise both find the calendar
+    free and both confirm. Locking the business row serialises the re-check and
+    the confirm per business, and leaves other businesses untouched.
+    """
+    session.execute(select(Business.id).where(Business.id == business_id).with_for_update())
+
+
 def _ensure_requested(booking: Booking) -> None:
     if booking.status != BookingStatus.REQUESTED:
         raise NotRequestedError(booking.status)
@@ -78,6 +88,7 @@ def approve(
     each before anything changes.
     """
     _ensure_requested(booking)
+    lock_business(session, booking.business_id)
     assessed = assess_request(
         edited_fields if edited_fields is not None else booking.fields,
         config,

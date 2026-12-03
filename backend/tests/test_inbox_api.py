@@ -1,6 +1,8 @@
 """The owner's inbox: approve, edit then approve, and decline online requests."""
 
+import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -8,9 +10,12 @@ from zoneinfo import ZoneInfo
 
 import pytest
 import yaml
+from sqlalchemy.orm import Session
 
 from ridedesk.availability import calendar_id
-from ridedesk.models import Booking
+from ridedesk.config.loader import resolve_config
+from ridedesk.inbox import SlotTakenError, approve, booking_for_update
+from ridedesk.models import Booking, Business
 from tests.api_helpers import TIMEZONE, Api, api_config, local_noon
 from tests.test_bookings_api import FIELDS, book
 
@@ -378,3 +383,42 @@ def test_the_inbox_is_the_owners_only(api: Api) -> None:
     api.log_in_as_owner(other)
     assert api.client.get(f"/v1/businesses/{business}/inbox").status_code == 404
     assert inbox(api, other) == []
+
+
+def test_concurrent_approvals_for_one_slot_cannot_both_confirm(
+    api: Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Two requests for the same time, approved at the same moment from two phones.
+    business = api.business()
+    first = request_booking(api, business)
+    second = request_booking(api, business, name="Grace Hopper")
+    calendar = api.app.state.adapters.calendar
+    real_is_free = calendar.is_free
+
+    def slow_is_free(*args: Any) -> bool:
+        free = bool(real_is_free(*args))
+        time.sleep(0.3)  # wide enough for the other approval to check too, without the lock
+        return free
+
+    monkeypatch.setattr(calendar, "is_free", slow_is_free)
+    with Session(api.engine) as session:
+        config = resolve_config(session, session.get_one(Business, business), api.verticals_dir)
+
+    def approve_in_own_session(booking_id: str) -> str:
+        with Session(api.engine) as session:
+            booking = booking_for_update(session, business, uuid.UUID(booking_id))
+            assert booking is not None
+            try:
+                approve(
+                    session, booking, config, api.app.state.adapters, TIMEZONE, datetime.now(UTC)
+                )
+            except SlotTakenError:
+                return "refused"
+            return "confirmed"
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = sorted(pool.map(approve_in_own_session, [first, second]))
+
+    assert results == ["confirmed", "refused"]
+    statuses = sorted(booking.status for booking in api.bookings(business))
+    assert statuses == ["confirmed", "requested"]
