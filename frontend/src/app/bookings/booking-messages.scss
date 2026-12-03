@@ -1,0 +1,41 @@
+.messages {
+  display: grid;
+  gap: var(--rd-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: grid;
+    gap: var(--rd-space-1);
+    padding: var(--rd-space-2) 0;
+    border-bottom: var(--rd-border-width) solid var(--rd-color-border);
+  }
+
+  li:last-child {
+    border-bottom: 0;
+  }
+}
+
+.top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--rd-space-2);
+}
+
+.detail {
+  color: var(--rd-color-text-muted);
+  font-size: var(--rd-font-size-sm);
+  overflow-wrap: anywhere;
+}
+
+.rd-tag[data-tone='success'] {
+  background: var(--rd-color-success-surface);
+  color: var(--rd-color-on-success-surface);
+}
+
+.muted {
+  margin: 0;
+  color: var(--rd-color-text-muted);
+}

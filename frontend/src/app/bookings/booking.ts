@@ -123,6 +123,7 @@ export interface BookingMessage {
   channel: 'email' | 'sms';
   recipient: string;
   recipient_kind: 'customer' | 'driver';
+  /** The template key, for example `confirmation` or `driver_assignment`. */
   type: string;
   status: 'sent' | 'failed';
   sent_at: string | null;

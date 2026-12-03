@@ -6,12 +6,15 @@ import {
   inject,
   input,
   linkedSignal,
+  signal,
 } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { RouterLink } from '@angular/router';
-import { switchMap } from 'rxjs';
+import { catchError, map, of, switchMap } from 'rxjs';
+import { BookingFormApi } from '../booking-form/booking-form-api';
+import { Outcome, RequestActions, outcomeMessage } from '../inbox/request-actions';
 import { AuthService } from '../core/auth.service';
 import {
   Booking,
@@ -24,6 +27,7 @@ import {
   formatMoney,
   readableKey,
 } from './booking';
+import { BookingMessages } from './booking-messages';
 import { BookingNotice } from './booking-notice';
 import { BookingsApi } from './bookings-api';
 import { DriverAssignment } from './driver-assignment';
@@ -32,14 +36,22 @@ import { toViewState } from './load-state';
 /** Everything about one booking: what the customer sent, the quote, flags, driver and timestamps. */
 @Component({
   selector: 'app-booking-detail',
-  imports: [RouterLink, MatButtonModule, MatProgressSpinnerModule, DriverAssignment],
+  imports: [
+    RouterLink,
+    MatButtonModule,
+    MatProgressSpinnerModule,
+    DriverAssignment,
+    BookingMessages,
+    RequestActions,
+  ],
   templateUrl: './booking-detail.html',
   styleUrl: './booking-detail.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class BookingDetail {
   private readonly api = inject(BookingsApi);
-  private readonly owner = inject(AuthService).owner;
+  private readonly forms = inject(BookingFormApi);
+  protected readonly owner = inject(AuthService).owner;
 
   /** The booking id, from the route. */
   readonly id = input.required<string>();
@@ -47,10 +59,14 @@ export class BookingDetail {
   private readonly notices = inject(BookingNotice);
   /** A line from the screen that opened this one, such as the booking form. */
   protected readonly notice = computed(() => this.notices.for(this.id()));
+  /** A line from an approve or decline on this screen. */
+  private readonly actionNotice = signal<string | null>(null);
   /** Filled in once the booking shows, so the live region exists before its text. */
   protected readonly shownNotice = computed(() =>
-    this.state().status === 'done' ? this.notice() : null,
+    this.state().status === 'done' ? (this.actionNotice() ?? this.notice()) : null,
   );
+  /** Bumped after an approval, so the messages list shows the confirmation it sent. */
+  protected readonly messagesVersion = signal(0);
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.notices.clear());
@@ -104,8 +120,34 @@ export class BookingDetail {
     };
   });
 
+  private readonly requested = computed(() => {
+    const state = this.state();
+    return state.status === 'done' && state.value.status === 'requested';
+  });
+
+  /** The booking form, for editing a request before approval. Loaded only for requests. */
+  protected readonly formFields = toSignal(
+    toObservable(this.requested).pipe(
+      switchMap((requested) =>
+        requested
+          ? this.forms.form(this.owner()!.business_id).pipe(
+              map((form) => form.fields),
+              catchError(() => of(null)),
+            )
+          : of(null),
+      ),
+    ),
+    { initialValue: null },
+  );
+
   protected driverChanged(booking: Booking): void {
     this.state.set({ status: 'done', value: booking });
+  }
+
+  protected requestHandled(outcome: Outcome): void {
+    this.state.set({ status: 'done', value: outcome.booking });
+    this.actionNotice.set(outcomeMessage(customerName(outcome.booking), outcome));
+    this.messagesVersion.update((n) => n + 1);
   }
 }
 
