@@ -4,11 +4,21 @@
 
 **State:** done
 **Updated:** 2026-12-03
-**Now:** Rebased onto S-8 (`feat/s-8-inbox`, `80fc809`); PR #10 is open against it: https://github.com/MalTarDesigns/ridedesk/pull/10
-**Done:** Tasks 1 to 7, and the rebase. Backend: ruff, ruff format, mypy strict, pytest 621 passed, 10 skipped (the real-adapter contract suites without keys); 33 of them are S-9 tests. Frontend: lint, format, 169 unit tests, build. Playwright: all 9 specs pass at 375px against a seeded backend, 2 of them S-9. Red run of the settings API tests before the implementation: 19 failed (`tmp/s9-red-settings-api.txt`). Migration upgrades from `s8_review`, downgrades and upgrades again. Screenshots: `tmp/s9-settings-{prices,payments,hours,messages}.png`, `tmp/s9-field-error.png`, `tmp/s9-conflict.png`.
+**Now:** Review fixed and rebased onto the final S-8 (`feat/s-8-inbox`, `5469105`). PR #10 is open against it: https://github.com/MalTarDesigns/ridedesk/pull/10
+**Done:** Tasks 1 to 7, the rebase, and the review changes below. Backend: ruff, ruff format, mypy strict, pytest 668 passed, 10 skipped (the real-adapter contract suites without keys). Frontend: lint, format, 177 unit tests, build. Playwright: all 10 specs pass at 375px against a seeded backend, 3 of them S-9. `check-configs` exits 0 on the seeded database. Red runs were kept for the settings API (19 failed before the implementation) and for each review fix. Migration upgrades from `s8_review`, downgrades and upgrades again.
 **Next:** Review and merge after S-8.
 **Blockers:** None.
 **Notes:** Branches from S-5 (`77f82ce`) in the parallel wave with S-6, S-7, S-8 and S-10. S-7 adds `/settings/drivers` at the same time, so the route and the shell tab are added in small, separate edits that merge cleanly.
+
+Review changes (PR #10):
+- Prices are bounded and plain. `Money` takes a plain amount (`65`, `65.50`) below 100,000, with at most 2 decimal places, and rejects exponent text such as `1E+12`. Below 100,000 a price times hours or miles stays inside a booking's `Numeric(10, 2)` total for any real trip; an absurd distance at a huge per-mile rate could still overflow, which the quote path does not guard today.
+- Save checks only the section on screen. The other sections are as loaded, and the API judges the whole config.
+- A problem the form cannot put under a field is described in the owner's words ("Business hours, Friday closes: ..."), and one on another section's page links there.
+- A save from a stale version is a 409 before any validation, so a stale tab is told to reload rather than to fix values that may have changed. The compare-and-swap in SQL still covers a save landing in between.
+- A message subject must be one line, since a line break could add an email header.
+- The out-of-bounds API tests assert exact error locations.
+- `python -m ridedesk.cli check-configs` validates every business's merged config and names each failure. The README's Configuration section says to run it against production before deploying a stricter rule (the contact email check and the price bounds are the first).
+- Leaving a section page with unsaved edits asks first (`canDeactivate`), in a unit test and in Playwright.
 
 Decided now, built later:
 - Checking the placeholders inside message templates (for example a misspelled `{customer_name}`): S-11, which renders them and knows the valid names.
