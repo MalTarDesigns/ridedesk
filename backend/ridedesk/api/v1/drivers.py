@@ -1,0 +1,137 @@
+"""The owner's drivers, and assigning one to a ride. Owner only."""
+
+import uuid
+from datetime import UTC, datetime
+from typing import Annotated, Any
+
+from fastapi import APIRouter, HTTPException, status
+from pydantic import BaseModel, BeforeValidator, ConfigDict, StringConstraints
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ridedesk.api.deps import ConfigDep, SessionDep, unprocessable
+from ridedesk.api.v1.bookings import BookingOut, booking_out, owned_booking
+from ridedesk.auth import OwnedBusinessIdDep
+from ridedesk.models import Driver
+
+router = APIRouter(tags=["drivers"])
+
+
+def _blank_is_none(value: object) -> object:
+    if isinstance(value, str) and not value.strip():
+        return None
+    return value
+
+
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+Phone = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
+# A light check only: the owner types it in, and S-11 sends to it.
+EmailText = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, max_length=320, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$"),
+]
+Email = Annotated[EmailText | None, BeforeValidator(_blank_is_none)]
+
+
+class DriverIn(BaseModel):
+    """A driver as the owner writes it. Editing sends the whole driver back."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: Name
+    phone: Phone
+    email: Email = None
+    # Deactivating, never deleting, keeps past rides pointing at their driver.
+    active: bool = True
+
+
+class DriverOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    name: str
+    phone: str
+    email: str | None
+    active: bool
+
+
+class Assignment(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # Null takes the driver off the ride.
+    driver_id: uuid.UUID | None
+
+
+_OWNER_ONLY: dict[int | str, dict[str, Any]] = {
+    status.HTTP_401_UNAUTHORIZED: {"description": "Not logged in"},
+    status.HTTP_404_NOT_FOUND: {"description": "Not the logged-in owner's business, or no such id"},
+}
+
+
+def _owned_driver(session: Session, business_id: uuid.UUID, driver_id: uuid.UUID) -> Driver:
+    driver = session.get(Driver, driver_id)
+    if driver is None or driver.business_id != business_id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such driver")
+    return driver
+
+
+@router.get("/businesses/{business_id}/drivers", responses=_OWNER_ONLY)
+def list_drivers(business_id: OwnedBusinessIdDep, session: SessionDep) -> list[DriverOut]:
+    """Every driver, deactivated ones included, active first and then by name."""
+    rows = session.scalars(
+        select(Driver)
+        .where(Driver.business_id == business_id)
+        .order_by(Driver.active.desc(), Driver.name, Driver.id)
+    )
+    return [DriverOut.model_validate(row) for row in rows]
+
+
+@router.post(
+    "/businesses/{business_id}/drivers",
+    status_code=status.HTTP_201_CREATED,
+    responses=_OWNER_ONLY,
+)
+def add_driver(body: DriverIn, business_id: OwnedBusinessIdDep, session: SessionDep) -> DriverOut:
+    driver = Driver(business_id=business_id, **body.model_dump())
+    session.add(driver)
+    session.commit()
+    return DriverOut.model_validate(driver)
+
+
+@router.put("/businesses/{business_id}/drivers/{driver_id}", responses=_OWNER_ONLY)
+def update_driver(
+    body: DriverIn, business_id: OwnedBusinessIdDep, driver_id: uuid.UUID, session: SessionDep
+) -> DriverOut:
+    """Edit a driver, or deactivate or reactivate one with `active`."""
+    driver = _owned_driver(session, business_id, driver_id)
+    for key, value in body.model_dump().items():
+        setattr(driver, key, value)
+    session.commit()
+    return DriverOut.model_validate(driver)
+
+
+@router.put(
+    "/businesses/{business_id}/bookings/{booking_id}/driver",
+    responses={
+        **_OWNER_ONLY,
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {
+            "description": "The driver is not one of this business's active drivers"
+        },
+    },
+)
+def assign_driver(
+    body: Assignment,
+    business_id: OwnedBusinessIdDep,
+    booking_id: uuid.UUID,
+    config: ConfigDep,
+    session: SessionDep,
+) -> BookingOut:
+    """Put a driver on a ride, change him, or take him off with `null`."""
+    booking = owned_booking(session, business_id, booking_id)
+    if body.driver_id is not None:
+        driver = session.get(Driver, body.driver_id)
+        if driver is None or driver.business_id != business_id or not driver.active:
+            raise unprocessable([(("body", "driver_id"), "choose one of your active drivers")])
+    booking.driver_id = body.driver_id
+    session.commit()
+    return booking_out(booking, config, datetime.now(UTC))

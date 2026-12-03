@@ -1,0 +1,287 @@
+"""The owner's drivers, assigning them to rides, and the no-driver warning."""
+
+import uuid
+from datetime import datetime, timedelta
+from typing import Any
+from zoneinfo import ZoneInfo
+
+import pytest
+from sqlalchemy.orm import Session
+
+from ridedesk.models import Booking, BookingSource, BookingStatus
+from tests.api_helpers import TIMEZONE, Api
+from tests.test_bookings_api import book
+
+LOCAL = ZoneInfo(TIMEZONE)
+
+
+def drivers_url(business_id: uuid.UUID) -> str:
+    return f"/v1/businesses/{business_id}/drivers"
+
+
+def assign_url(business_id: uuid.UUID, booking_id: object) -> str:
+    return f"/v1/businesses/{business_id}/bookings/{booking_id}/driver"
+
+
+def add_driver(api: Api, business_id: uuid.UUID, **changes: Any) -> Any:
+    body = {"name": "Sam Rivera", "phone": "+1 555 0101", "email": None, **changes}
+    response = api.client.post(drivers_url(business_id), json=body)
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def stored_booking(
+    api: Api,
+    business_id: uuid.UUID,
+    pickup_at: datetime,
+    status: BookingStatus = BookingStatus.CONFIRMED,
+    driver_id: str | None = None,
+) -> str:
+    """A booking written straight to the database, at a pickup time relative to now."""
+    with Session(api.engine) as session:
+        booking = Booking(
+            business_id=business_id,
+            source=BookingSource.PHONE,
+            status=status,
+            pickup_at=pickup_at,
+            fields={"name": "Rider"},
+            flags=[],
+            driver_id=uuid.UUID(driver_id) if driver_id else None,
+        )
+        session.add(booking)
+        session.commit()
+        return str(booking.id)
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("GET", "/drivers"),
+        ("POST", "/drivers"),
+        ("PUT", f"/drivers/{uuid.uuid4()}"),
+        ("PUT", f"/bookings/{uuid.uuid4()}/driver"),
+    ],
+)
+def test_every_driver_route_rejects_a_request_that_is_not_logged_in(
+    api: Api, method: str, path: str
+) -> None:
+    business = api.business()
+
+    response = api.client.request(
+        method,
+        f"/v1/businesses/{business}{path}",
+        json={"name": "Sam", "phone": "1", "driver_id": None},
+    )
+
+    assert response.status_code == 401
+
+
+def test_the_owner_adds_a_driver_and_sees_him_listed(api: Api) -> None:
+    business = api.business()
+    api.log_in_as_owner(business)
+
+    created = add_driver(api, business, name="  Sam Rivera ", email="sam@example.com")
+
+    assert created["name"] == "Sam Rivera"
+    assert created["phone"] == "+1 555 0101"
+    assert created["email"] == "sam@example.com"
+    assert created["active"] is True
+    assert api.client.get(drivers_url(business)).json() == [created]
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("name", "   "), ("phone", ""), ("email", "not an email"), ("name", "x" * 121)],
+)
+def test_a_driver_needs_a_name_a_phone_and_a_valid_email(api: Api, field: str, value: str) -> None:
+    business = api.business()
+    api.log_in_as_owner(business)
+
+    response = api.client.post(
+        drivers_url(business), json={"name": "Sam", "phone": "+1 555 0101", field: value}
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == ["body", field]
+
+
+def test_a_blank_email_is_stored_as_none(api: Api) -> None:
+    business = api.business()
+    api.log_in_as_owner(business)
+
+    assert add_driver(api, business, email=" ")["email"] is None
+
+
+def test_the_owner_edits_and_deactivates_a_driver_who_stays_on_the_list(api: Api) -> None:
+    business = api.business()
+    api.log_in_as_owner(business)
+    sam = add_driver(api, business, name="Sam Rivera")
+    add_driver(api, business, name="Alex Kim")
+
+    edited = api.client.put(
+        f"{drivers_url(business)}/{sam['id']}",
+        json={"name": "Sam Rivera", "phone": "+1 555 0199", "email": None, "active": False},
+    )
+
+    assert edited.status_code == 200
+    assert edited.json()["phone"] == "+1 555 0199"
+    assert edited.json()["active"] is False
+    # Never deleted: active drivers first, then the deactivated ones.
+    listed = api.client.get(drivers_url(business)).json()
+    assert [(d["name"], d["active"]) for d in listed] == [
+        ("Alex Kim", True),
+        ("Sam Rivera", False),
+    ]
+
+
+def test_a_driver_cannot_be_deleted(api: Api) -> None:
+    business = api.business()
+    api.log_in_as_owner(business)
+    sam = add_driver(api, business)
+
+    response = api.client.delete(f"{drivers_url(business)}/{sam['id']}")
+
+    assert response.status_code == 405
+    assert len(api.client.get(drivers_url(business)).json()) == 1
+
+
+def test_an_owner_cannot_see_or_change_another_businesss_drivers(api: Api) -> None:
+    mine, theirs = api.business(), api.business()
+    api.log_in_as_owner(theirs)
+    their_driver = add_driver(api, theirs)
+    api.log_in_as_owner(mine)
+    edit = {"name": "Taken", "phone": "1", "email": None, "active": True}
+
+    listing = api.client.get(drivers_url(theirs))
+    adding = api.client.post(drivers_url(theirs), json={"name": "X", "phone": "1"})
+    # Their driver's id under my own business id is not found either.
+    crossed = api.client.put(f"{drivers_url(mine)}/{their_driver['id']}", json=edit)
+
+    assert (listing.status_code, adding.status_code, crossed.status_code) == (404, 404, 404)
+
+
+def test_the_owner_assigns_changes_and_clears_a_rides_driver(api: Api) -> None:
+    business = api.business()
+    booking = book(api, business).json()
+    api.log_in_as_owner(business)
+    sam, alex = add_driver(api, business), add_driver(api, business, name="Alex Kim")
+
+    assigned = api.client.put(assign_url(business, booking["id"]), json={"driver_id": sam["id"]})
+    changed = api.client.put(assign_url(business, booking["id"]), json={"driver_id": alex["id"]})
+
+    assert assigned.status_code == 200
+    assert assigned.json()["driver_id"] == sam["id"]
+    assert changed.json()["driver_id"] == alex["id"]
+    [saved] = api.bookings(business)
+    assert str(saved.driver_id) == alex["id"]
+
+    cleared = api.client.put(assign_url(business, booking["id"]), json={"driver_id": None})
+
+    assert cleared.json()["driver_id"] is None
+    assert api.bookings(business)[0].driver_id is None
+
+
+def test_an_inactive_driver_cannot_be_assigned(api: Api) -> None:
+    business = api.business()
+    booking = book(api, business).json()
+    api.log_in_as_owner(business)
+    sam = add_driver(api, business)
+    api.client.put(
+        f"{drivers_url(business)}/{sam['id']}",
+        json={"name": sam["name"], "phone": sam["phone"], "email": None, "active": False},
+    )
+
+    response = api.client.put(assign_url(business, booking["id"]), json={"driver_id": sam["id"]})
+
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == ["body", "driver_id"]
+    assert api.bookings(business)[0].driver_id is None
+
+
+def test_another_businesss_driver_cannot_be_assigned(api: Api) -> None:
+    mine, theirs = api.business(), api.business()
+    api.log_in_as_owner(theirs)
+    their_driver = add_driver(api, theirs)
+    booking = book(api, mine).json()
+    api.log_in_as_owner(mine)
+
+    response = api.client.put(
+        assign_url(mine, booking["id"]), json={"driver_id": their_driver["id"]}
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == ["body", "driver_id"]
+
+
+def test_assigning_on_another_businesss_booking_is_404(api: Api) -> None:
+    mine, theirs = api.business(), api.business()
+    their_booking = book(api, theirs).json()
+    api.log_in_as_owner(mine)
+    my_driver = add_driver(api, mine)
+
+    response = api.client.put(
+        assign_url(mine, their_booking["id"]), json={"driver_id": my_driver["id"]}
+    )
+
+    assert response.status_code == 404
+    assert api.bookings(theirs)[0].driver_id is None
+
+
+def test_the_list_can_show_only_unassigned_rides(api: Api) -> None:
+    business = api.business()
+    api.log_in_as_owner(business)
+    sam = add_driver(api, business)
+    soon = datetime.now(LOCAL) + timedelta(days=2)
+    open_ride = stored_booking(api, business, soon)
+    stored_booking(api, business, soon + timedelta(hours=1), driver_id=sam["id"])
+
+    everything = api.client.get(f"/v1/businesses/{business}/bookings")
+    unassigned = api.client.get(
+        f"/v1/businesses/{business}/bookings", params={"unassigned": "true"}
+    )
+
+    assert len(everything.json()) == 2
+    assert [b["id"] for b in unassigned.json()] == [open_ride]
+
+
+def test_rides_inside_the_window_without_a_driver_are_warned_about(api: Api) -> None:
+    # Pickup times are written in the business's timezone, a minute either side
+    # of the 24 hour edge (the exact edge is covered in test_drivers.py).
+    business = api.business()
+    api.log_in_as_owner(business)
+    sam = add_driver(api, business)
+    now = datetime.now(LOCAL)
+    inside = stored_booking(api, business, now + timedelta(hours=23, minutes=59))
+    outside = stored_booking(api, business, now + timedelta(hours=24, minutes=1))
+    assigned = stored_booking(api, business, now + timedelta(hours=2), driver_id=sam["id"])
+    cancelled = stored_booking(
+        api, business, now + timedelta(hours=3), status=BookingStatus.CANCELLED
+    )
+
+    listed = api.client.get(f"/v1/businesses/{business}/bookings").json()
+    detail = api.client.get(f"/v1/businesses/{business}/bookings/{inside}").json()
+
+    warned = {b["id"]: b["needs_driver"] for b in listed}
+    assert warned == {inside: True, outside: False, assigned: False, cancelled: False}
+    assert detail["needs_driver"] is True
+
+
+def test_the_warning_window_comes_from_the_business_config(api: Api) -> None:
+    business = api.business(overrides={"drivers": {"warning_hours": 48}})
+    api.log_in_as_owner(business)
+    in_30_hours = stored_booking(api, business, datetime.now(LOCAL) + timedelta(hours=30))
+
+    detail = api.client.get(f"/v1/businesses/{business}/bookings/{in_30_hours}").json()
+
+    assert detail["needs_driver"] is True
+
+
+def test_assigning_a_driver_clears_the_warning(api: Api) -> None:
+    business = api.business()
+    api.log_in_as_owner(business)
+    sam = add_driver(api, business)
+    ride = stored_booking(api, business, datetime.now(LOCAL) + timedelta(hours=5))
+
+    response = api.client.put(assign_url(business, ride), json={"driver_id": sam["id"]})
+
+    assert response.json()["needs_driver"] is False

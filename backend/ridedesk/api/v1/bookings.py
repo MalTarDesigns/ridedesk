@@ -27,6 +27,7 @@ from ridedesk.auth import (
 from ridedesk.availability import hold_window, is_available, ride_window
 from ridedesk.booking_form import FormError, validate_fields
 from ridedesk.config.schema import PICKUP_AT, BusinessConfig, FormField
+from ridedesk.drivers import needs_driver
 from ridedesk.flags import Flag, FlagFacts, evaluate_flags
 from ridedesk.messages import MessageError, send_booking_confirmation
 from ridedesk.models import (
@@ -84,6 +85,9 @@ class BookingOut(BaseModel):
     created_at: datetime
     first_response_at: datetime | None
     approved_at: datetime | None
+    # Computed when read: a live ride with no driver, inside the warning window.
+    needs_driver: bool = False
+
 
     @classmethod
     def of(cls, booking: Booking, currency: str) -> Self:
@@ -92,6 +96,13 @@ class BookingOut(BaseModel):
             name: getattr(booking, name) for name in cls.model_fields if hasattr(booking, name)
         }
         return cls.model_validate({**values, "currency": currency})
+
+
+def booking_out(booking: Booking, config: BusinessConfig, now: datetime) -> BookingOut:
+    """The API shape of a booking, with the no-driver warning worked out for `now`."""
+    return BookingOut.of(booking, config.pricing.currency).model_copy(
+        update={"needs_driver": needs_driver(booking, config.drivers.warning_hours, now)}
+    )
 
 
 class ConfirmationResult(BaseModel):
@@ -206,7 +217,9 @@ def create_booking(
     session.commit()
     if body.price is not None:
         _log_owner_price(booking)
-    created = BookingCreated.of(booking, config.pricing.currency)
+    created = BookingCreated.of(booking, config.pricing.currency).model_copy(
+        update={"needs_driver": needs_driver(booking, config.drivers.warning_hours, now)}
+    )
     if body.send_confirmation:
         created.confirmation = _send_confirmation(session, adapters, config, booking)
     return created
@@ -354,16 +367,21 @@ def list_bookings(
     # Instants need a timezone; a naive time would be read differently by each server.
     start: AwareDatetime | None = None,
     end: AwareDatetime | None = None,
+    unassigned: bool = False,
     limit: Annotated[int, Query(ge=1, le=500)] = 200,
 ) -> list[BookingOut]:
-    """The owner's bookings by pickup time, optionally within [start, end)."""
+    """The owner's bookings by pickup time, optionally within [start, end) or
+    only those with no driver yet."""
     query = select(Booking).where(Booking.business_id == business_id)
     if start is not None:
         query = query.where(Booking.pickup_at >= start)
     if end is not None:
         query = query.where(Booking.pickup_at < end)
+    if unassigned:
+        query = query.where(Booking.driver_id.is_(None))
     rows = session.scalars(query.order_by(Booking.pickup_at, Booking.id).limit(limit))
-    return [BookingOut.of(row, config.pricing.currency) for row in rows]
+    now = datetime.now(UTC)
+    return [booking_out(row, config, now) for row in rows]
 
 
 @router.get(
@@ -375,10 +393,17 @@ def list_bookings(
     },
 )
 def get_booking(
-    business_id: OwnedBusinessIdDep, booking_id: uuid.UUID, config: ConfigDep, session: SessionDep
+    business_id: OwnedBusinessIdDep,
+    booking_id: uuid.UUID,
+    config: ConfigDep,
+    session: SessionDep,
 ) -> BookingOut:
+    return booking_out(owned_booking(session, business_id, booking_id), config, datetime.now(UTC))
+
+
+def owned_booking(session: Session, business_id: uuid.UUID, booking_id: uuid.UUID) -> Booking:
     booking = session.get(Booking, booking_id)
     # Scoped by business too, so a booking id from another tenant is simply not found.
     if booking is None or booking.business_id != business_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No such booking")
-    return BookingOut.of(booking, config.pricing.currency)
+    return booking
