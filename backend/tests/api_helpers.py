@@ -1,7 +1,7 @@
 """An app wired to a test vertical, with helpers to set up and inspect businesses."""
 
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
+from ridedesk.adapters.maps import MapsError, Route
 from ridedesk.auth import create_owner
 from ridedesk.config.loader import save_overrides
 from ridedesk.models import Booking, Business
@@ -57,6 +58,13 @@ def local_noon(days_ahead: int = 30, hour: int = 12, minute: int = 0) -> str:
     return f"{day.isoformat()}T{hour:02d}:{minute:02d}:00"
 
 
+class NoRouteMaps:
+    """A maps provider that never finds a route, as when the service is down."""
+
+    def distance(self, origin: str, destination: str) -> Route:
+        raise MapsError("no driving route found between those addresses")
+
+
 @dataclass
 class Api:
     client: TestClient
@@ -91,6 +99,9 @@ class Api:
             "/v1/auth/login", json={"email": email, "password": OWNER_PASSWORD}
         )
         assert response.status_code == 204
+
+    def without_routes(self) -> None:
+        self.app.state.adapters = replace(self.app.state.adapters, maps=NoRouteMaps())
 
     def bookings(self, business_id: uuid.UUID) -> list[Booking]:
         with Session(self.engine) as session:

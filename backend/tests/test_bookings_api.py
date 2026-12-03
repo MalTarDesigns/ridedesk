@@ -271,6 +271,19 @@ def test_a_request_that_cannot_be_priced_is_saved_with_missing_info(api: Api) ->
     assert saved.flags == [{"key": "missing_info", "reason": "cannot quote without: dropoff"}]
 
 
+def test_a_request_without_a_route_is_saved_with_missing_info(api: Api) -> None:
+    api.without_routes()
+    business = api.business()
+
+    response = book(api, business, airport=None, dropoff="500 Park Ave")
+
+    assert response.status_code == 201
+    [saved] = api.bookings(business)
+    assert saved.quote is None
+    assert saved.flags == [{"key": "missing_info", "reason": "cannot quote without: distance"}]
+    assert saved.ride_ends_at == saved.pickup_at + timedelta(hours=1)
+
+
 def test_an_unknown_business_is_404(api: Api) -> None:
     assert book(api, uuid.uuid4()).status_code == 404
 

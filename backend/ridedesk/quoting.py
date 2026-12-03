@@ -1,5 +1,6 @@
 """Turn request details into a priced trip, using the maps adapter for distance."""
 
+import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -8,10 +9,12 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
-from ridedesk.adapters.maps import MapsProvider, Route
+from ridedesk.adapters.maps import MapsError, MapsProvider, Route
 from ridedesk.booking_form import FormError
 from ridedesk.config.schema import PICKUP_AT, BusinessConfig
 from ridedesk.pricing import PricingError, Quote, Trip, price
+
+logger = logging.getLogger(__name__)
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
 
@@ -81,11 +84,15 @@ def trip_details_from_fields(fields: dict[str, Any]) -> TripDetails:
 def quote_trip(
     details: TripDetails, config: BusinessConfig, maps: MapsProvider, timezone: str
 ) -> PricedTrip:
-    route = (
-        maps.distance(details.pickup, details.dropoff)
-        if details.pickup and details.dropoff
-        else None
-    )
+    route, route_problem = None, None
+    if details.pickup and details.dropoff:
+        try:
+            route = maps.distance(details.pickup, details.dropoff)
+        except MapsError as error:
+            # Carry on without a distance: an hourly or flat-rate trip still
+            # prices, and a distance trip is saved for the owner to follow up.
+            logger.warning("no route for a quote: %s", error)
+            route_problem = str(error)
     trip = Trip(
         vehicle_class=details.vehicle_class,
         pickup_at=local_time(details.pickup_at, timezone),
@@ -98,5 +105,8 @@ def quote_trip(
     try:
         quote = price(trip, config.pricing)
     except PricingError as error:
-        return PricedTrip(trip, route, None, error.missing, str(error))
+        problem = str(error)
+        if route_problem and "distance" in error.missing:
+            problem += f" ({route_problem})"
+        return PricedTrip(trip, route, None, error.missing, problem)
     return PricedTrip(trip, route, quote, [], None)

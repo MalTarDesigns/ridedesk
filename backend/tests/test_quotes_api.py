@@ -78,6 +78,32 @@ def test_a_trip_that_cannot_be_priced_names_what_is_missing(api: Api) -> None:
     ]
 
 
+def test_without_a_route_a_distance_trip_names_the_distance(api: Api) -> None:
+    api.without_routes()
+
+    response = quote(api, api.business(), dropoff=DROPOFF)
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == [
+        {
+            "loc": ["body", "distance"],
+            "msg": "not enough to price this trip: distance "
+            "(no driving route found between those addresses)",
+            "type": "value_error",
+        }
+    ]
+
+
+def test_without_a_route_an_hourly_trip_is_still_quoted(api: Api) -> None:
+    api.without_routes()
+
+    response = quote(api, api.business(), dropoff=DROPOFF, hours="3")
+
+    assert response.status_code == 200
+    assert rules(response) == ["hourly", "gratuity"]
+    assert response.json()["miles"] is None
+
+
 def test_an_unknown_vehicle_class_is_rejected(api: Api) -> None:
     response = quote(api, api.business(), vehicle_class="limo", dropoff=DROPOFF)
 

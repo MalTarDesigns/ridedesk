@@ -234,6 +234,8 @@ def test_after_hours_uses_the_local_pickup_time() -> None:
         ({"miles": None, "pickup": "1 Main St"}, ["dropoff"]),
         ({"miles": None, "dropoff": "500 Park Ave"}, ["pickup"]),
         ({"miles": None}, ["pickup", "dropoff"]),
+        # Both addresses, but no distance between them (the maps lookup failed).
+        ({"miles": None, "pickup": "1 Main St", "dropoff": "500 Park Ave"}, ["distance"]),
         ({"vehicle_class": None}, ["vehicle_class"]),
         ({"vehicle_class": None, "miles": None}, ["vehicle_class", "pickup", "dropoff"]),
     ],

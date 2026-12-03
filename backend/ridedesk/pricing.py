@@ -156,7 +156,9 @@ def fare_lines(trip: Trip, pricing: Pricing) -> list[QuoteLine]:
         missing.append("vehicle_class")
     if trip.hours is None and trip.miles is None:
         # A distance needs both addresses, so name whichever the request left out.
-        missing += [key for key in ("pickup", "dropoff") if not getattr(trip, key)]
+        # With both given, the distance itself is missing (no route was found).
+        addresses = [key for key in ("pickup", "dropoff") if not getattr(trip, key)]
+        missing += addresses or ["distance"]
     raise PricingError("not enough to price this trip: " + ", ".join(missing), missing)
 
 
