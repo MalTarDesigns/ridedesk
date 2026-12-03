@@ -5,7 +5,7 @@
 **State:** backend core done, rebased onto the real adapters branch; wiring waits for S-6, S-7 and S-8
 **Updated:** 2026-12-03
 **Now:** PR #6 is open, stacked on `feat/real-adapters` (which sits on S-5, PR #5): https://github.com/MalTarDesigns/ridedesk/pull/6
-**Done:** Tasks 1 to 7. Verify green: ruff, ruff format, mypy strict, pytest 400 passed and 10 skipped on top of the real adapters (the S-11 skips are the live Resend contract run, which needs a key, and the two `disabled` senders, which send nothing by design; the rest are other providers' live runs). Frontend lint, format, 47 unit tests and build green. Migration `s11_messages` downgrades to `real_adapters_ride_ends_at` and upgrades again (`tmp/s11-migration.txt`).
+**Done:** Tasks 1 to 7. Verify green: ruff, ruff format, mypy strict, pytest 432 passed and 10 skipped on top of the final real adapters branch (`e518ee4`), after the review changes (the S-11 skips are the live Resend contract run, which needs a key, and the two `disabled` senders, which send nothing by design; the rest are other providers' live runs). Frontend lint, format, 47 unit tests and build green. Migration `s11_messages` downgrades to `real_adapters_ride_ends_at` and upgrades again (`tmp/s11-migration.txt`).
 **Next:** The list under "Left for after S-6, S-7 and S-8".
 **Blockers:** S-8 (approval inbox), S-6 (phone booking form) and S-7 (drivers) are not in this branch's base.
 **Notes:** The Alembic revision id is `s11_messages`, chained after the real adapters revision `real_adapters_ride_ends_at`. When another branch lands between them it is re-pointed after whichever revision is then the head.
@@ -96,6 +96,7 @@ Review of PR #6 (0 high, 4 medium and smaller items), all fixed test first:
 - Resend: each email carries its message id as the `Idempotency-Key` (the id is set before sending), and a 2xx reply whose body cannot be read is stored as `sent` with no provider id instead of `failed`. Tests: `test_the_idempotency_key_is_sent_when_given`, `test_an_accepted_email_with_an_unreadable_body_counts_as_sent`, `test_an_email_carries_its_message_id_as_the_idempotency_key`, `test_a_send_the_provider_accepted_without_an_id_is_stored_as_sent`.
 - Subjects: every run of whitespace in a rendered subject, CR and LF included, collapses to one space, so customer text cannot add an email header. Test: `test_a_rendered_subject_is_one_line`.
 - Index: the composite index is now `(booking_id, business_id)`, so the cascade from a deleted booking uses it. The unmerged migration was edited in place. Test: `test_messages_have_one_index_for_a_booking`.
+- After the rebase onto the final real adapters branch, `ResendEmail` gained `close()`, so `Adapters.close()` releases its HTTP client like the Google maps client. Test: `test_closing_resend_closes_its_http_client`.
 - Form field keys may not reuse a standard template variable's name, except `pickup_at` (`FORM_FIELDS_SHADOWED`), whose formatted value is wanted. Tests: `test_a_form_field_may_not_take_a_standard_template_variables_name`, `test_pickup_at_is_both_a_form_field_and_a_standard_variable`.
 
 ## Tasks
