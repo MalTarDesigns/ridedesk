@@ -66,6 +66,18 @@ Every external service (maps, calendar, email, SMS, payments, the LLM) sits behi
 - **Maps failures.** When there is no route, or the maps service errors or times out (3 seconds to connect, 10 to answer), the request is not lost. An hourly or airport flat-rate trip is priced as usual. A distance trip has no per-mile price: the quote endpoint answers 422 naming `distance` with a plain message for the customer ("We could not work out the distance. You can still send your request."), and a booking is saved without a quote and with a `missing_info` flag (`cannot quote without: distance`) for the owner to follow up. The reason goes to the log only: at ERROR for a refused key or spent quota (HTTP 401, 403, 429), at WARNING otherwise.
 - **Keys.** A real provider whose key is missing stops the app at startup, and its live contract test is skipped. No test needs a key: the Google adapter's unit tests use a fake HTTP transport.
 
+Email has one real provider, [Resend](https://resend.com/docs/api-reference/emails/send-email), called over plain HTTP with `httpx`. Set `RIDEDESK_EMAIL_PROVIDER=resend`, `RIDEDESK_RESEND_API_KEY` and `RIDEDESK_EMAIL_FROM` (a sender on a domain verified in Resend). Without the key the email contract tests skip Resend; with it they send to Resend's test inbox only. `RIDEDESK_ENV=production` refuses to start while email or SMS is still `mock`, so a customer never gets a confirmation that silently went nowhere.
+
+## Messages
+
+Confirmations and driver notifications are built from the business's config `templates` section: a subject and a body per message type, with `{name}` placeholders.
+
+- A template may use any form field key (`{pickup}`, `{notes}`) and the standard variables: `business_name`, `business_phone`, `business_email`, `booking_number`, `pickup_at` and `pickup_time` (in the business timezone), `vehicle_label`, `quote_total` and `payment_instructions`. An optional field the customer left out is empty.
+- An unknown variable is a config error, reported by path (`templates.confirmation.subject: unknown variable 'customer'`) when the vertical loads or an override is saved. Placeholders must be plain names: `{a.b}`, `{a[0]}` and format specs are refused.
+- `backend/ridedesk/messages.py` renders, sends through the email or SMS adapter and stores every attempt in `messages` (channel, recipient, type, subject, body, `sent` or `failed`, the provider's id, `sent_at` and the error). A provider failure is stored and logged, never raised, because the booking change that asked for the message has already happened.
+
+The owner-only endpoint that lists a booking's messages arrives with owner auth (S-5). Wiring approval, phone bookings and driver assignment to these sends is listed in `specs/ridedesk/S-11-messages/plan.md`.
+
 ## API
 
 Every endpoint lives under a version prefix, and each business's resources sit under its id:
