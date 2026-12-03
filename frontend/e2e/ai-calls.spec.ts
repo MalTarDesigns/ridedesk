@@ -30,10 +30,15 @@ test('the owner finds a logged AI call, filters by status and reads its prompt',
   expect(parsed.status(), await parsed.text()).toBe(200);
   expect((await parsed.json()).fallback).toBe(true);
 
+  // The AI log is an owner tool under Settings, not a sixth top-level tab.
   await page.goto('/bookings');
-  await page.getByRole('tab', { name: 'AI log' }).click();
-  await expect(page).toHaveURL(/\/ai-calls$/);
-  await expect(page.getByRole('heading', { name: 'AI calls' })).toBeVisible();
+  await page.getByRole('tab', { name: 'Settings' }).click();
+  await page
+    .getByRole('navigation', { name: 'Settings sections' })
+    .getByRole('link', { name: 'AI log' })
+    .click();
+  await expect(page).toHaveURL(/\/settings\/ai-log$/);
+  await expect(page.getByRole('heading', { name: 'AI log' })).toBeVisible();
 
   const newest = page.getByRole('list', { name: 'AI calls' }).getByRole('link').first();
   await expect(newest).toContainText('Read a request');
