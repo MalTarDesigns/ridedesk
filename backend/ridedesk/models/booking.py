@@ -77,7 +77,8 @@ class Booking(TenantMixin, TimestampMixin, Base):
     # The owner's own price for a phone booking. It wins over quote_total, which
     # is kept so the difference can be reported.
     owner_price: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
-    # The owner's choice on a phone booking. S-11 sends the confirmation.
+    # The owner's choice on a phone booking: the confirmation is sent right after
+    # the booking is saved, and its outcome is in the messages table.
     send_confirmation: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     # Assigned later. The drivers table and this column's foreign key arrive in S-7.
     driver_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
