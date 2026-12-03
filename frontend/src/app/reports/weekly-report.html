@@ -23,6 +23,7 @@
       Next
     </a>
   </nav>
+  <a mat-stroked-button class="export" [href]="n.pdfUrl" download>Download PDF</a>
   @if (week()) {
     <a mat-button class="this-week" routerLink="/reports">Back to this week</a>
   }

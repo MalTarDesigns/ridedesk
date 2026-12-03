@@ -18,10 +18,10 @@ h1 {
   a {
     min-height: var(--rd-touch-target);
   }
+}
 
-  .export {
-    grid-column: 1 / -1;
-  }
+.export {
+  min-height: var(--rd-touch-target);
 }
 
 .range {

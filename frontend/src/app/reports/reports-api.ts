@@ -19,7 +19,7 @@ export class ReportsApi {
    * so the browser sends the owner cookie and saves the file itself.
    */
   pdfUrl(businessId: string, week: string): string {
-    return `${url(businessId)}.pdf?week=${encodeURIComponent(week)}`;
+    return `${url(businessId)}/pdf?week=${encodeURIComponent(week)}`;
   }
 
   /** Asks the AI for a plain-English summary of the week. Never fails the report. */
