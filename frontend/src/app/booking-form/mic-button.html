@@ -4,7 +4,7 @@
     type="button"
     class="mic"
     [attr.aria-pressed]="listening()"
-    [attr.aria-label]="listening() ? 'Stop dictating' : 'Dictate the booking'"
+    aria-label="Dictate"
     (click)="toggle()"
   >
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">

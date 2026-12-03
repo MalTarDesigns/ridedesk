@@ -11,6 +11,7 @@ export interface SpeechRecognizer {
   onend: (() => void) | null;
   start(): void;
   stop(): void;
+  abort(): void;
 }
 
 export interface SpeechRecognizedEvent {

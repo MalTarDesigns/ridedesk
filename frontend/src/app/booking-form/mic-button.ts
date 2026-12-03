@@ -23,7 +23,13 @@ import { SPEECH_RECOGNITION, SpeechRecognizer } from './speech';
 })
 export class MicButton {
   private readonly Recognizer = inject(SPEECH_RECOGNITION);
-  private readonly lang = inject(DOCUMENT).documentElement.lang || 'en-US';
+  private readonly document = inject(DOCUMENT);
+  private readonly lang = this.document.documentElement.lang || 'en-US';
+  // Android Chrome repeats earlier final phrases in continuous mode, so there
+  // it hears one phrase per tap. Elsewhere it keeps listening until stopped.
+  private readonly continuous = !/android/i.test(
+    this.document.defaultView?.navigator.userAgent ?? '',
+  );
   private recognizer: SpeechRecognizer | null = null;
 
   /** Each finished phrase, as the browser heard it. */
@@ -34,7 +40,13 @@ export class MicButton {
   protected readonly error = signal<string | null>(null);
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.recognizer?.stop());
+    inject(DestroyRef).onDestroy(() => {
+      const recognizer = this.recognizer;
+      if (!recognizer) return;
+      // Nothing may call back into a destroyed component.
+      recognizer.onresult = recognizer.onerror = recognizer.onend = null;
+      recognizer.abort();
+    });
   }
 
   protected toggle(): void {
@@ -44,14 +56,20 @@ export class MicButton {
     }
     this.error.set(null);
     this.recognizer ??= this.create();
-    this.recognizer.start();
+    try {
+      this.recognizer.start();
+    } catch {
+      // For example, the browser is already listening in another tab.
+      this.error.set('Could not start listening. Try again, or type instead.');
+      return;
+    }
     this.listening.set(true);
   }
 
   private create(): SpeechRecognizer {
     const recognizer = new this.Recognizer!();
     recognizer.lang = this.lang;
-    recognizer.continuous = true;
+    recognizer.continuous = this.continuous;
     recognizer.interimResults = false;
     recognizer.onresult = (event) => {
       for (let i = event.resultIndex; i < event.results.length; i++) {

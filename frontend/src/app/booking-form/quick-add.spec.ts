@@ -67,6 +67,7 @@ describe('QuickAdd', () => {
       onend = null;
       start = vi.fn();
       stop = vi.fn();
+      abort = vi.fn();
       constructor() {
         // eslint-disable-next-line @typescript-eslint/no-this-alias
         recognizer = this;
