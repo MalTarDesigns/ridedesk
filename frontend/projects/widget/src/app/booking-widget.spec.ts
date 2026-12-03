@@ -109,7 +109,7 @@ describe('BookingWidget', () => {
 
     expect(api.config).toHaveBeenCalledWith('https://api.example', 'b-1', expect.any(AbortSignal));
     expect(query('h2')?.textContent).toContain('Book a ride with Justified Transport');
-    const labels = [...root().querySelectorAll('label')].map((l) => l.textContent?.trim());
+    const labels = [...root().querySelectorAll('.rd-label')].map((l) => l.textContent?.trim());
     expect(labels).toEqual([
       'Your name *',
       'Email *',
@@ -209,7 +209,11 @@ describe('BookingWidget', () => {
     api.quote.mockRejectedValue(new ApiError(422, { dropoff: 'needs a drop-off' }));
     await create();
 
-    await fillTrip();
+    fill('pickup', '1 Main St');
+    fill('pickup_at', '2027-01-15T10:00');
+    fill('passengers', '2');
+    fill('vehicle_class', 'sedan');
+    await settle();
 
     expect(text()).toContain('To see an estimate, add: Drop-off.');
   });
@@ -233,15 +237,20 @@ describe('BookingWidget', () => {
     query<HTMLFormElement>('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
     await settle();
 
-    expect(api.book).toHaveBeenCalledWith('https://api.example', 'b-1', {
-      name: 'Ada Lovelace',
-      email: 'ada@example.com',
-      pickup: '1 Main St',
-      dropoff: 'JFK Terminal 4',
-      pickup_at: '2027-01-15T10:00',
-      passengers: 2,
-      vehicle_class: 'sedan',
-    });
+    expect(api.book).toHaveBeenCalledWith(
+      'https://api.example',
+      'b-1',
+      {
+        name: 'Ada Lovelace',
+        email: 'ada@example.com',
+        pickup: '1 Main St',
+        dropoff: 'JFK Terminal 4',
+        pickup_at: '2027-01-15T10:00',
+        passengers: 2,
+        vehicle_class: 'sedan',
+      },
+      '',
+    );
     const heading = query<HTMLElement>('.rd-confirmation-title');
     expect(heading?.textContent).toBe('Request received');
     expect(text()).toContain('Your booking number is AB12CD34.');
@@ -274,5 +283,84 @@ describe('BookingWidget', () => {
     await settle();
 
     expect(query('[role="alert"]')?.textContent).toContain('That time is not available');
+  });
+
+  function send(): Promise<void> {
+    query<HTMLFormElement>('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    return settle();
+  }
+
+  it('moves focus to the first field the API rejected', async () => {
+    api.book.mockRejectedValue(
+      new ApiError(422, { pickup_at: 'choose a time in the future', passengers: 'too many' }),
+    );
+    await create();
+    await fillTrip();
+
+    await send();
+
+    expect(root().activeElement).toBe(query('#rd-pickup_at'));
+  });
+
+  it('shows the messages when a rejection names no field on the form', async () => {
+    api.book.mockRejectedValue(new ApiError(422, { fields: 'unknown field: colour' }));
+    await create();
+    await fillTrip();
+
+    await send();
+
+    const alert = query('[role="alert"]')?.textContent ?? '';
+    expect(alert).toContain('unknown field: colour');
+    expect(alert).not.toContain('highlighted');
+  });
+
+  it('asks to check a filled-in detail the quote rejected, not to add it', async () => {
+    api.quote.mockRejectedValue(new ApiError(422, { passengers: 'must be at least 1' }));
+    await create();
+
+    await fillTrip();
+
+    expect(text()).toContain('To see an estimate, check Passengers: must be at least 1.');
+    expect(text()).not.toContain('add:');
+  });
+
+  it('says when there have been too many requests', async () => {
+    api.book.mockRejectedValue(new ApiError(429, {}, 'Not taking more online requests today.'));
+    await create();
+    await fillTrip();
+
+    await send();
+
+    expect(query('[role="alert"]')?.textContent).toContain(
+      'Not taking more online requests today.',
+    );
+  });
+
+  it('sends the hidden honeypot field, which people never see', async () => {
+    await create();
+    await fillTrip();
+    const trap = query<HTMLInputElement>('#rd-website')!;
+    expect(trap.closest('[aria-hidden="true"]')).not.toBeNull();
+    expect(trap.tabIndex).toBe(-1);
+
+    fill('website', 'https://spam.example');
+    await send();
+
+    expect(api.book.mock.calls[0][3]).toBe('https://spam.example');
+  });
+
+  it('names the region by its heading only once the heading exists', async () => {
+    let resolve: (config: PublicConfig) => void = () => undefined;
+    api.config.mockReturnValue(new Promise<PublicConfig>((r) => (resolve = r)));
+    await create();
+
+    const region = query('section')!;
+    expect(region.getAttribute('aria-labelledby')).toBeNull();
+    expect(region.getAttribute('aria-label')).toBe('Booking form');
+
+    resolve(CONFIG);
+    await settle();
+    expect(region.getAttribute('aria-labelledby')).toBe('rd-title');
+    expect(region.getAttribute('aria-label')).toBeNull();
   });
 });

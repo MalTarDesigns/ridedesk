@@ -3,7 +3,9 @@ import {
   Component,
   ElementRef,
   InjectionToken,
+  Injector,
   ViewEncapsulation,
+  afterNextRender,
   computed,
   effect,
   inject,
@@ -98,17 +100,22 @@ export class BookingWidget {
     },
   });
   /**
-   * Why there is no estimate. Details the form still needs are named by their
-   * labels; anything else (the distance could not be worked out) uses the
-   * API's own wording, which is written for customers.
+   * Why there is no estimate. An empty detail the quote needs is asked for, a
+   * filled-in one it rejected is named with the API's reason, and anything
+   * else (the distance could not be worked out) uses the API's own wording,
+   * which is written for customers.
    */
   protected readonly quoteNotice = computed(() => {
     const error = this.quote.error();
     if (!error) return null;
     if (!(error instanceof ApiError) || !this.config.hasValue()) return NO_ESTIMATE;
-    const fields = this.config.value().form_fields;
-    const labels = fields.filter((f) => f.key in error.problems).map((f) => f.label);
-    if (labels.length) return `To see an estimate, add: ${labels.join(', ')}.`;
+    const fields = this.config.value().form_fields.filter((f) => f.key in error.problems);
+    const empty = fields.filter((f) => !this.value(f.key).trim());
+    const filled = fields.filter((f) => this.value(f.key).trim());
+    const parts = [];
+    if (empty.length) parts.push(`add: ${empty.map((f) => f.label).join(', ')}`);
+    for (const f of filled) parts.push(`check ${f.label}: ${error.problems[f.key]}`);
+    if (parts.length) return `To see an estimate, ${parts.join('; ')}.`;
     const messages = Object.values(error.problems);
     return messages.length ? messages.join(' ') : NO_ESTIMATE;
   });
@@ -117,9 +124,13 @@ export class BookingWidget {
   /** The receipt for the request, once it is sent. */
   protected readonly receipt = signal<BookingReceipt | null>(null);
   protected readonly problems = signal<Record<string, string>>({});
+  /** The honeypot's value: a field hidden from people, so only bots fill it in. */
+  protected readonly trap = signal('');
   protected readonly submitError = signal<string | null>(null);
 
   private readonly confirmation = viewChild<ElementRef<HTMLElement>>('confirmation');
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
 
   constructor() {
     // Move focus to the confirmation, so a screen reader announces it.
@@ -128,6 +139,10 @@ export class BookingWidget {
 
   protected value(key: string): string {
     return this.values()[key] ?? '';
+  }
+
+  protected setTrap(event: Event): void {
+    this.trap.set((event.target as HTMLInputElement).value);
   }
 
   protected update(key: string, event: Event): void {
@@ -155,12 +170,21 @@ export class BookingWidget {
     this.submitError.set(null);
     const { apiUrl, businessId } = this.target();
     try {
-      this.receipt.set(
-        await this.api.book(apiUrl, businessId, toApiValues(config.form_fields, this.values())),
-      );
+      const fields = toApiValues(config.form_fields, this.values());
+      this.receipt.set(await this.api.book(apiUrl, businessId, fields, this.trap()));
     } catch (error) {
-      this.problems.set(error instanceof ApiError ? error.problems : {});
-      this.submitError.set(submitMessage(error));
+      const problems = error instanceof ApiError ? error.problems : {};
+      const onForm = config.form_fields.some((f) => f.key in problems);
+      this.problems.set(problems);
+      this.submitError.set(submitMessage(error, onForm));
+      // Take a keyboard or screen reader user straight to the first problem.
+      afterNextRender(
+        () =>
+          this.host.nativeElement.shadowRoot
+            ?.querySelector<HTMLElement>('[aria-invalid="true"]')
+            ?.focus(),
+        { injector: this.injector },
+      );
     } finally {
       this.sending.set(false);
     }
@@ -182,12 +206,18 @@ export function toApiValues(fields: PublicFormField[], values: Record<string, st
   return result;
 }
 
-function submitMessage(error: unknown): string {
+function submitMessage(error: unknown, onForm: boolean): string {
   if (error instanceof ApiError && error.status === 422) {
-    return 'Please check the highlighted details.';
+    // "Highlighted" only when a field is; otherwise say what the API said.
+    if (onForm) return 'Please check the highlighted details.';
+    const messages = Object.values(error.problems);
+    return messages.length ? messages.join(' ') : 'Please check your details.';
   }
   if (error instanceof ApiError && error.status === 409) {
     return 'That time is not available. Please choose another time.';
+  }
+  if (error instanceof ApiError && error.status === 429) {
+    return error.detail ?? 'Too many requests right now. Please try again in a few minutes.';
   }
   return 'Your request could not be sent. Please try again.';
 }

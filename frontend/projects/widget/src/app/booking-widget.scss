@@ -14,6 +14,17 @@ $breakpoint-md: math.div(tokens.$breakpoint-md, 1rem) * 1em;
 :host {
   all: initial !important;
   display: block !important;
+  // A right-to-left page must not flip the widget's layout or reorder its text.
+  direction: ltr !important;
+  unicode-bidi: isolate !important;
+}
+
+// Two tones, so the ring shows whatever the brand color and the page behind:
+// a surface-colored halo against the control, then a text-colored outline.
+@mixin focus-ring {
+  outline: calc(2 * var(--rd-border-width)) solid var(--rd-color-text);
+  outline-offset: calc(2 * var(--rd-border-width));
+  box-shadow: 0 0 0 calc(2 * var(--rd-border-width)) var(--rd-color-surface);
 }
 
 .rd-widget {
@@ -119,8 +130,7 @@ $breakpoint-md: math.div(tokens.$breakpoint-md, 1rem) * 1em;
   font: inherit;
 
   &:focus-visible {
-    outline: var(--rd-space-1) solid var(--rd-color-primary);
-    outline-offset: var(--rd-border-width);
+    @include focus-ring;
   }
 
   &[aria-invalid='true'] {
@@ -197,8 +207,7 @@ textarea.rd-control {
   cursor: pointer;
 
   &:focus-visible {
-    outline: var(--rd-space-1) solid var(--rd-color-accent);
-    outline-offset: var(--rd-space-1);
+    @include focus-ring;
   }
 
   &:disabled {
@@ -218,4 +227,15 @@ textarea.rd-control {
 
 .rd-confirmation-title:focus {
   outline: none;
+}
+
+// The honeypot: out of sight and out of the tab order. Not display: none,
+// which some bots check for.
+.rd-trap {
+  position: absolute;
+  width: var(--rd-border-width);
+  height: var(--rd-border-width);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

@@ -34,6 +34,18 @@ describe('WidgetApi', () => {
     expect(JSON.parse(init.body)).toEqual({ fields: { name: 'Ada', passengers: 2 } });
   });
 
+  it('sends the honeypot only when something filled it in', async () => {
+    const fetch = respond(201, { booking_number: 'AB12CD34' });
+    vi.stubGlobal('fetch', fetch);
+
+    await api.book('https://api.example', 'b1', { name: 'Ada' }, 'https://spam.example');
+
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({
+      fields: { name: 'Ada' },
+      website: 'https://spam.example',
+    });
+  });
+
   it('keys 422 problems by form field', async () => {
     vi.stubGlobal(
       'fetch',
@@ -60,7 +72,9 @@ describe('WidgetApi', () => {
 
     const error = await api.book('https://api.example', 'b1', {}).catch((e: unknown) => e);
 
-    expect(error).toEqual(new ApiError(409));
+    expect(error).toBeInstanceOf(ApiError);
+    expect((error as ApiError).status).toBe(409);
     expect((error as ApiError).problems).toEqual({});
+    expect((error as ApiError).detail).toBe('That time is not available');
   });
 });

@@ -1,4 +1,9 @@
-<section class="rd-widget" [style]="brandStyle()" aria-labelledby="rd-title">
+<section
+  class="rd-widget"
+  [style]="brandStyle()"
+  [attr.aria-labelledby]="config.hasValue() ? 'rd-title' : null"
+  [attr.aria-label]="config.hasValue() ? null : 'Booking form'"
+>
   @if (config.hasValue()) {
     @let business = config.value();
     <header class="rd-header">
@@ -81,6 +86,20 @@
             }
           </div>
         }
+
+        <!-- Honeypot: hidden from people and screen readers, so only a bot fills it in. -->
+        <div class="rd-trap" aria-hidden="true">
+          <label for="rd-website">Leave this empty</label>
+          <input
+            id="rd-website"
+            name="website"
+            type="text"
+            tabindex="-1"
+            autocomplete="off"
+            [value]="trap()"
+            (input)="setTrap($event)"
+          />
+        </div>
 
         <div class="rd-quote" aria-live="polite">
           @if (quote.hasValue()) {

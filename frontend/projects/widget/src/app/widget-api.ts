@@ -43,11 +43,15 @@ export interface BookingReceipt {
 /** Form values as the API takes them. */
 export type FieldValues = Record<string, string | number>;
 
-/** A failed call. `problems` maps a form key to what is wrong with it (422s). */
+/**
+ * A failed call. `problems` maps a form key to what is wrong with it (422s);
+ * `detail` is the API's own sentence, when it sent one (a 429's, for example).
+ */
 export class ApiError extends Error {
   constructor(
     readonly status: number,
     readonly problems: Record<string, string> = {},
+    readonly detail?: string,
   ) {
     super(`RideDesk API answered ${status}`);
   }
@@ -67,8 +71,10 @@ export class WidgetApi {
     return this.call<Quote>(apiUrl, businessId, 'quotes', { body: details, signal });
   }
 
-  book(apiUrl: string, businessId: string, fields: FieldValues) {
-    return this.call<BookingReceipt>(apiUrl, businessId, 'bookings', { body: { fields } });
+  /** `website` is the form's honeypot: people never see it, so only a bot fills it in. */
+  book(apiUrl: string, businessId: string, fields: FieldValues, website = '') {
+    const body = website ? { fields, website } : { fields };
+    return this.call<BookingReceipt>(apiUrl, businessId, 'bookings', { body });
   }
 
   private async call<T>(
@@ -86,22 +92,25 @@ export class WidgetApi {
       signal,
     });
     if (!response.ok) {
-      throw new ApiError(response.status, await problemsFrom(response));
+      throw await errorFrom(response);
     }
     return (await response.json()) as T;
   }
 }
 
-/** FastAPI 422 details, keyed by the last part of each problem's location. */
-async function problemsFrom(response: Response): Promise<Record<string, string>> {
-  if (response.status !== 422) return {};
+/** The error for a failed response: 422 problems keyed by the last part of
+ * each problem's location, or the API's own `detail` sentence. */
+async function errorFrom(response: Response): Promise<ApiError> {
   const body = (await response.json().catch(() => null)) as {
-    detail?: { loc?: unknown[]; msg?: string }[];
+    detail?: string | { loc?: unknown[]; msg?: string }[];
   } | null;
+  const detail = body?.detail;
   const problems: Record<string, string> = {};
-  for (const { loc, msg } of Array.isArray(body?.detail) ? body.detail : []) {
-    const key = loc?.at(-1);
-    if (typeof key === 'string' && msg && !(key in problems)) problems[key] = msg;
+  if (response.status === 422 && Array.isArray(detail)) {
+    for (const { loc, msg } of detail) {
+      const key = loc?.at(-1);
+      if (typeof key === 'string' && msg && !(key in problems)) problems[key] = msg;
+    }
   }
-  return problems;
+  return new ApiError(response.status, problems, typeof detail === 'string' ? detail : undefined);
 }
