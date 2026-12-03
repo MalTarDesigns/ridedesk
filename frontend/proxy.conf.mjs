@@ -4,6 +4,8 @@
 export default {
   '/v1': {
     target: process.env['RIDEDESK_API_URL'] ?? 'http://localhost:8000',
-    changeOrigin: true,
+    // Keep the browser's Host header: the API refuses owner writes whose Origin
+    // is not its own host, and here that host is the dev server's.
+    changeOrigin: false,
   },
 };
