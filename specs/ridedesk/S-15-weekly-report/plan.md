@@ -24,7 +24,7 @@ Decided now, built later:
 
 | Number | Counts |
 |---|---|
-| Bookings, by source | Bookings with pickup in the week that are not declined or cancelled (the rides on the books) |
+| Bookings, by source | Bookings with pickup in the week whose status is `requested` or `confirmed` (the rides on the books); declined and cancelled are left out |
 | Estimated revenue | `booking_total()` summed over those bookings; bookings with no price yet are counted separately as `unpriced` |
 | Collected, by method | `payments` rows recorded in the week, payments less refunds, per method, plus the total |
 | By trip type | Those bookings grouped on the `trip_type` form field, labelled from the config `trip_types`; a booking without one is "Not set" |
@@ -64,3 +64,21 @@ The response also carries the config's `reports.metrics`, the previous and next 
 5. Frontend types, client and screen with unit tests (sections, week links, summary success and failure). Verify: lint, format, unit tests, build.
 6. Playwright: the owner opens the report at 375px, moves between weeks, and asks for a summary that fails (mock adapter) while the numbers stay. Verify: `npx playwright test e2e/weekly-report.spec.ts`, screenshots `tmp/s15-*.png`.
 7. README, backlog and plan status. Verify: ruff, ruff format, mypy strict and pytest all green.
+
+## Review changes
+
+From the review of PR #16 (no blockers, two medium findings, items 1 and 2):
+
+1. **Number check on values.** The allowed numbers come from the numeric values of the facts (ints, decimals and numeric strings), not from the serialized text, and ISO dates are stripped from the summary first. A summary saying "6 bookings" for a real 5 in the week ending 2026-12-06 is now dropped. Verify: `test_a_number_found_only_inside_a_date_is_invented`.
+2. **Week links stay on screen.** The week bar renders outside the loading, error and done states from the last loaded report, so Prev and Next, and the focus on them, survive a week change. Verify: `keeps the week links, and the focus on them, while the next week loads`.
+3. **Week parsing.** `re.fullmatch` with `[0-9]`, years 2000 to 2100, label `{year:04d}`. `0001-W01`, `9999-W52`, full-width digits and a trailing newline are 422. Verify: `test_a_malformed_or_impossible_week_is_refused`, `test_a_bad_week_is_a_422_on_week`.
+4. **Summary button stays.** It is always rendered (`disabledInteractive` while writing) and reads "Write again" once a summary is shown, so focus does not drop to the page. Verify: `shows the summary when the AI writes one, and keeps the focus on the button`.
+5. **What counts, in the README.** Requested and confirmed bookings count; declined and cancelled do not.
+6. **One currency.** Collected totals only add rows in `pricing.currency`. Verify: a EUR row in the seeded week leaves every total unchanged (`test_every_number_in_a_seeded_week`).
+7. **Refunds per method.** Each method carries `refunded`, a positive figure, in the report and in the facts. Verify: the seeded test and `test_the_facts_carry_response_time_in_minutes_and_driver_names_not_ids`.
+8. **No repeat model calls.** Asking again for an unchanged week reuses the newest `weekly_summary` call in `ai_calls` with the same prompt whose summary passes the check; a changed report or a dropped summary makes a new call. Chosen over a throttle because it costs nothing and needs no new state. Verify: `test_the_same_week_reuses_its_last_summary_without_a_new_call`, `test_a_changed_report_gets_a_new_summary`, `test_a_dropped_summary_is_not_reused`.
+9. **Revenue reads two columns.** `load_only(owner_price, quote_total)`, still through `booking_total()`.
+10. **Spring DST.** `test_the_week_boundaries_hold_across_the_spring_change` mirrors the autumn test for 2027-W10.
+
+The report e2e also tries a later hour when another spec's random booking holds the Tuesday slot.
+
