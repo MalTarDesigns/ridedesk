@@ -1,0 +1,55 @@
+<h1>Reminders to approve</h1>
+
+<p class="notice" role="status">{{ notice() }}</p>
+
+@let s = state();
+@switch (s.status) {
+  @case ('loading') {
+    <mat-spinner class="rd-spinner" diameter="40" aria-label="Loading reminders" />
+  }
+  @case ('error') {
+    <div class="rd-notice" role="alert">
+      <p>{{ s.message }}</p>
+      <button mat-stroked-button type="button" (click)="retry()">Try again</button>
+    </div>
+  }
+  @case ('done') {
+    <ul class="list" aria-label="Reminders to approve">
+      @for (reminder of reminders(); track reminder.id) {
+        <li class="card" [attr.aria-labelledby]="'reminder-' + reminder.id">
+          <p class="when" [id]="'reminder-' + reminder.id">Ride {{ reminder.when }}</p>
+          <p class="to">To {{ reminder.recipient }}</p>
+          <div class="message">
+            @if (reminder.subject) {
+              <p class="subject">{{ reminder.subject }}</p>
+            }
+            <p class="body">{{ reminder.body }}</p>
+          </div>
+          @if (cardErrors()[reminder.id]; as error) {
+            <p class="error" role="alert">{{ error }}</p>
+          }
+          <div class="actions">
+            <button
+              mat-flat-button
+              type="button"
+              [disabled]="busy() === reminder.id"
+              (click)="act(reminder, 'approve')"
+            >
+              Send
+            </button>
+            <button
+              mat-stroked-button
+              type="button"
+              [disabled]="busy() === reminder.id"
+              (click)="act(reminder, 'skip')"
+            >
+              Skip
+            </button>
+          </div>
+        </li>
+      } @empty {
+        <li class="rd-notice">No reminders waiting. Rides due tomorrow show up here.</li>
+      }
+    </ul>
+  }
+}
