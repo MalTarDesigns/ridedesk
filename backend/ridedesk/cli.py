@@ -7,18 +7,22 @@ otherwise from a prompt, so it never appears in shell history.
 import argparse
 import getpass
 import os
+import re
 import sys
 from collections.abc import Sequence
 
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
-from ridedesk.auth import create_owner
+from ridedesk.auth import create_owner, normalize_email
 from ridedesk.models import Business, Owner
 from ridedesk.settings import Settings, get_settings
 
 MIN_PASSWORD_LENGTH = 12
 DEMO_SLUG = "demo"
+# A shape check only (something@domain.tld, no spaces). Typos are caught when
+# the owner tries to log in, not here.
+EMAIL_SHAPE = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 
 
 class CliError(Exception):
@@ -33,8 +37,12 @@ def _password() -> str:
 
 
 def _add_owner(session: Session, business: Business, email: str) -> None:
+    if not EMAIL_SHAPE.fullmatch(email.strip()):
+        raise CliError(f"'{email}' is not a valid email address")
     if session.scalars(select(Owner).where(Owner.business_id == business.id)).first():
         raise CliError(f"Business '{business.slug}' already has an owner")
+    if session.scalars(select(Owner).where(Owner.email == normalize_email(email))).first():
+        raise CliError(f"{email} already owns a business; each owner logs in to one")
     create_owner(session, business, email, _password())
 
 

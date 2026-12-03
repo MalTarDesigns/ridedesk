@@ -88,6 +88,33 @@ def test_create_owner_rejects_a_short_password(
     assert "at least 12 characters" in capsys.readouterr().err
 
 
+def test_create_owner_refuses_an_email_that_already_owns_a_business(
+    settings: Settings, business: Business, db: Session, capsys: pytest.CaptureFixture[str]
+) -> None:
+    email = f"boss-{uuid.uuid4().hex[:6]}@example.com"
+    assert main(["create-owner", "--business", business.slug, "--email", email], settings) == 0
+    other = Business(
+        slug=f"cli-{uuid.uuid4().hex[:8]}", name="Other", timezone="UTC", vertical="car_service"
+    )
+    db.add(other)
+    db.commit()
+
+    code = main(["create-owner", "--business", other.slug, "--email", email.upper()], settings)
+
+    assert code == 1
+    assert "already owns a business" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("email", ["not-an-email", "a@b", "two words@example.com", "@example.com"])
+def test_create_owner_rejects_an_invalid_email(
+    settings: Settings, business: Business, email: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code = main(["create-owner", "--business", business.slug, "--email", email], settings)
+
+    assert code == 1
+    assert "valid email" in capsys.readouterr().err
+
+
 SEED = ["seed-demo", "--email", "demo-owner@example.com", "--vertical", "car_service"]
 
 
