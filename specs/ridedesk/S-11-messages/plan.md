@@ -5,13 +5,13 @@
 **State:** backend core done; wiring waits for S-5, S-7 and S-8
 **Updated:** 2026-12-03
 **Now:** Branch `feat/s-11-messages` is pushed, with no PR yet. S-11 depends on S-8, so the PR opens once this is rebased onto S-8 and the wiring below is added.
-**Done:** Tasks 1 to 6. Verify green: ruff, ruff format, mypy strict, pytest 234 passed and 1 skipped (189 before S-11; the skip is the live Resend contract run, which needs a key). Migration `s11_messages` downgrades to `0003` and upgrades again (`tmp/s11-migration.txt`).
+**Done:** Tasks 1 to 6. Verify green: ruff, ruff format, mypy strict, pytest 240 passed and 3 skipped (189 before S-11; the skips are the live Resend contract run, which needs a key, and the two `disabled` senders, which send nothing by design). Migration `s11_messages` downgrades to `0003` and upgrades again (`tmp/s11-migration.txt`).
 **Next:** The list under "Left for after S-5, S-7 and S-8".
 **Blockers:** S-8 (approval inbox), S-7 (drivers) and S-5 (owner auth) are not in this branch's base.
 **Notes:** The Alembic revision id is `s11_messages`, chained after S-3's `0003`. When the stacked branches are combined it is re-pointed after whichever revision is then the head.
 
 Decided now, built later:
-- The production guard refuses mock email and SMS. There is no real SMS adapter yet, so a `RIDEDESK_ENV=production` start fails until one is added (S-18 covers the other mocks).
+- The production guard refuses mock email and SMS (S-18 covers the other mocks), but accepts `disabled`. With no real SMS adapter yet, production runs with `RIDEDESK_SMS_PROVIDER=disabled`. A send through a disabled channel raises `MessageError` before anything is stored, the same rule as a missing recipient, so the owner is told; the dashboard can hide that channel later (for example the SMS choice on the driver toggle).
 - `booking_number` is the first 8 hex characters of the booking id, upper case. A per-business sequential number can replace it without touching templates.
 - `payment_instructions` lists the enabled payment methods with their handles. S-12 adds the booking number as the payment reference and the deposit amount.
 - Messages are sent synchronously inside the request, like the other adapters (S-2). A queue with retries is a later story if send volume needs it.
@@ -69,6 +69,7 @@ One composite index on `(business_id, booking_id)` serves "what went out for thi
 - `ResendEmail` in `ridedesk/adapters/messages.py` posts to Resend's `POST https://api.resend.com/emails` with plain `httpx` (bearer key, JSON `from`, `to`, `subject`, `text`, `reply_to`; the response holds the `id`). Resend has a single small HTTP endpoint and safe test inboxes (`delivered@resend.dev`), so no SDK is needed.
 - `RIDEDESK_EMAIL_PROVIDER=resend` selects it, with `RIDEDESK_RESEND_API_KEY` and `RIDEDESK_EMAIL_FROM`. Without the key or the sender it raises `ProviderNotConfiguredError`, so the shared email contract tests skip it. With both set, they send to Resend's test inbox.
 - `RIDEDESK_ENV` (`development` by default). With `production`, settings refuse a `mock` email or SMS provider at startup, naming the setting.
+- `RIDEDESK_EMAIL_PROVIDER` and `RIDEDESK_SMS_PROVIDER` also accept `disabled`, which production allows. Its sender refuses every send, the send service raises `MessageError` before storing, and the contract tests skip it.
 
 ## Files
 
