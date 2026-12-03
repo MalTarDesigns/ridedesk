@@ -1,7 +1,7 @@
 import uuid
 from typing import Any
 
-from sqlalchemy import ForeignKey
+from sqlalchemy import ForeignKey, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -23,3 +23,6 @@ class BusinessConfigOverride(TenantMixin, TimestampMixin, Base):
         ForeignKey("businesses.id", ondelete="CASCADE"), unique=True
     )
     data: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    # Moves on by one with each save, so a save made from an older read is
+    # refused instead of silently overwriting a newer one.
+    version: Mapped[int] = mapped_column(server_default=text("1"))
