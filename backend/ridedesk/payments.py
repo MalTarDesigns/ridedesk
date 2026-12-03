@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from ridedesk.adapters.payments import PaymentDue, manual_method
 from ridedesk.config.schema import BusinessConfig
-from ridedesk.models import Booking, Payment, PaymentKind
+from ridedesk.models import Booking, BookingStatus, Payment, PaymentKind
 
 
 class PaymentStatus(StrEnum):
@@ -23,6 +23,10 @@ class PaymentStatus(StrEnum):
     DEPOSIT_PAID = "deposit_paid"  # some paid, not all of it (or no price yet)
     PAID_IN_FULL = "paid_in_full"
     REFUNDED = "refunded"  # paid, then given back in full
+
+
+# A booking that will not happen takes no new payments, only refunds.
+CLOSED = frozenset({BookingStatus.DECLINED, BookingStatus.CANCELLED})
 
 
 class PaymentError(ValueError):
@@ -103,8 +107,9 @@ def record_payment(
 ) -> Payment:
     """Store one payment or refund against the booking, then commit.
 
-    The method must be one the business has configured (on or off: a method
-    turned off since may still have been used). A refund may not exceed what
+    The method must be a manual one the business has configured (on or off: a
+    method turned off since may still have been used). A declined or cancelled
+    booking takes refunds only. A refund may not exceed what
     is currently paid, so net paid never goes below zero.
 
     With an idempotency key, a repeat returns the payment first recorded under
@@ -114,8 +119,14 @@ def record_payment(
         existing = payment_with_key(session, booking, idempotency_key)
         if existing is not None:
             return _replay(existing, booking)
-    if method not in {m.key for m in config.payment_methods}:
+    if kind == PaymentKind.PAYMENT and booking.status in CLOSED:
+        raise PaymentError("kind", f"the booking is {booking.status}: record a refund instead")
+    methods = {m.key: m for m in config.payment_methods}
+    if method not in methods:
         raise PaymentError("method", f"{method!r} is not one of this business's payment methods")
+    if methods[method].kind != "manual":
+        # Online payments are recorded by their provider (S-13), not by hand.
+        raise PaymentError("method", f"{method!r} is not a manual payment method")
     if amount <= 0:
         raise PaymentError("amount", "the amount must be more than zero")
     if kind == PaymentKind.REFUND:

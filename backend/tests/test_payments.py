@@ -14,7 +14,7 @@ from ridedesk import payments as payments_module
 from ridedesk.adapters.payments import PaymentDue, StandardManualMethod
 from ridedesk.config.loader import load_vertical
 from ridedesk.config.schema import BusinessConfig, PaymentMethod
-from ridedesk.models import Booking, Payment, PaymentKind
+from ridedesk.models import Booking, BookingStatus, Payment, PaymentKind
 from ridedesk.payments import (
     PaymentError,
     PaymentStatus,
@@ -412,3 +412,32 @@ def test_a_key_reused_for_another_booking_of_the_business_is_refused(
         record(session, car_service, second, idempotency_key="k")
 
     assert error.value.field == "idempotency_key"
+
+
+def test_an_automatic_method_is_not_marked_paid_by_hand(
+    session: Session, car_service: BusinessConfig
+) -> None:
+    # Card payments are recorded by the provider (S-13), not by the owner.
+    booking = make_booking(session, CUSTOMER)
+
+    with pytest.raises(PaymentError, match="'card' is not a manual payment method") as error:
+        record(session, car_service, booking, method="card")
+
+    assert error.value.field == "method"
+
+
+@pytest.mark.parametrize("status", [BookingStatus.DECLINED, BookingStatus.CANCELLED])
+def test_a_declined_or_cancelled_booking_takes_refunds_but_no_new_payments(
+    session: Session, car_service: BusinessConfig, status: BookingStatus
+) -> None:
+    booking = make_booking(session, CUSTOMER)
+    record(session, car_service, booking, amount=Decimal(30))
+    booking.status = status
+    session.commit()
+
+    with pytest.raises(PaymentError, match=f"the booking is {status}") as error:
+        record(session, car_service, booking)
+    refund = record(session, car_service, booking, kind=PaymentKind.REFUND, amount=Decimal(30))
+
+    assert error.value.field == "kind"
+    assert refund.kind == PaymentKind.REFUND

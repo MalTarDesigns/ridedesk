@@ -4,7 +4,9 @@ import uuid
 from typing import Any
 
 import pytest
+from sqlalchemy.orm import Session
 
+from ridedesk.models import Booking, BookingStatus
 from tests.api_helpers import Api
 from tests.test_bookings_api import FIELDS, book
 
@@ -308,3 +310,39 @@ def test_mark_paid_needs_an_idempotency_key(api: Api) -> None:
 
     assert response.status_code == 422
     assert response.json()["detail"][0]["loc"] == ["body", "idempotency_key"]
+
+
+def test_only_manual_methods_are_offered_or_accepted(api: Api) -> None:
+    card = {
+        "key": "card",
+        "kind": "automatic",
+        "display_name": "Card",
+        "instructions": "Pay online.",
+        "enabled": True,
+    }
+    business = api.business(overrides={"payment_methods": [card, *METHODS]})
+    booking_id = api.requested_id(business, book(api, business))
+    api.log_in_as_owner(business)
+
+    offered = api.client.get(payments_url(business, booking_id)).json()["methods"]
+    response = mark(api, business, booking_id, method="card", amount="10")
+
+    assert [m["key"] for m in offered] == ["zelle", "cash", "check"]
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == ["body", "method"]
+
+
+def test_a_cancelled_booking_refuses_a_payment_on_kind_but_takes_a_refund(api: Api) -> None:
+    business, booking_id = owner_with_booking(api)
+    assert mark(api, business, booking_id, method="cash", amount="50").status_code == 201
+    with Session(api.engine) as session:
+        session.get_one(Booking, uuid.UUID(booking_id)).status = BookingStatus.CANCELLED
+        session.commit()
+
+    payment = mark(api, business, booking_id, method="cash", amount="10")
+    refund = mark(api, business, booking_id, kind="refund", method="cash", amount="50")
+
+    assert payment.status_code == 422
+    assert payment.json()["detail"][0]["loc"] == ["body", "kind"]
+    assert refund.status_code == 201
+    assert refund.json()["status"] == "refunded"

@@ -113,6 +113,8 @@ def _summary(session: Session, config: BusinessConfig, booking: Booking) -> Paym
         methods=[
             MethodOut.model_validate(method)
             for method in sorted(config.payment_methods, key=lambda m: not m.enabled)
+            # Online methods are marked paid by their provider, not by the owner.
+            if method.kind == "manual"
         ],
     )
 
