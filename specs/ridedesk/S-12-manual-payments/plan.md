@@ -2,16 +2,25 @@
 
 ## Status
 
-**State:** done, waiting for the rebase
+**State:** done, PR open
 **Updated:** 2026-12-03
-**Now:** Branch `feat/s-12-manual-payments` is pushed, with no PR yet. It sits on `feat/s-11-messages` (b9216fd) and is rebased once the stories in front of it land.
-**Done:** Tasks 1 to 7. Verify green: ruff, ruff format, mypy strict, pytest 444 passed and 10 skipped (the skips are live provider runs that need keys). Frontend lint, format, 55 unit tests and build green. Playwright 2 passed at 375px against a seeded backend, with screenshots `tmp/s12-unpaid.png`, `s12-deposit-paid.png`, `s12-paid-in-full.png` and `s12-refunded.png`. Migration `s12_payments` downgrades to `s11_messages` and upgrades again (`tmp/s12-migration.txt`).
-**Next:** At the rebase onto S-6: `booking_total()` returns `booking.owner_price` when it is set, else the quote total, with a test. Re-point `s12_payments` at the head it then follows.
+**Now:** PR #12 (https://github.com/MalTarDesigns/ridedesk/pull/12) is open against `feat/s-10-widget` and waiting for merge after S-10.
+**Done:** Tasks 1 to 7, then the rebase onto the final S-10 (eaacd30). Verify green on that base: ruff, ruff format, mypy strict, pytest 781 passed and 10 skipped (the skips are live provider runs that need keys). Frontend lint, format, 185 dashboard and 29 widget unit tests, both builds. Playwright 15 passed against a seeded backend, with the mark-paid screenshots at 375px in `tmp/s12-*.png`. Migration `s12_payments` downgrades to `s9_config_override_version` and upgrades again (`tmp/s12-migration.txt`).
+**Next:** Merge after S-10.
 **Blockers:** None.
-**Notes:** The base has S-3 to S-5 and S-11 core, not S-6 to S-10. The Alembic revision is `s12_payments` after `s11_messages`, re-pointed at the rebase. Concurrent refunds are serialised with a row lock on the booking, so two at once cannot refund more than was paid.
+**Notes:** Concurrent refunds are serialised with a row lock on the booking, so two at once cannot refund more than was paid.
+
+Changes at the rebase onto S-6 to S-10:
+- `s12_payments` follows `s9_config_override_version`, one Alembic head.
+- `booking_total()` is the owner's price when set, else the quote total, so a phone booking priced by the owner owes his price (tested in `test_payments.py` and through the API).
+- `booking_number` lives in `ridedesk.payments`; the bookings API and the test helpers import it from there.
+- The booking detail keeps S-6 to S-8's sections (request actions, owner price, driver assignment, messages) and adds Payments after Quote.
+- The inbox preview and the sent confirmation share S-11's variables, so both carry the payment lines; a test checks the preview against what approval sends.
+- Customers get a receipt without an id, so the payment tests find bookings with `api.requested_id`, and the mark-paid Playwright test finds its booking in the owner's list.
+- Fixed on the way: after a save, the refilled form no longer shows the last submit's "Enter the amount" error (it resets through `FormGroupDirective`).
 
 Decided now, built later:
-- The amount a booking owes is `booking_total()` in `ridedesk/payments.py`. The owner's own price (S-6's `bookings.owner_price`) wins over the quote. S-6 is not in this base, so until the rebase the function reads the quote total, and the rebase changes that one function and adds its test.
+- The amount a booking owes is `booking_total()` in `ridedesk/payments.py`: the owner's own price when set, else the quote total.
 - Payment status is derived from the recorded payments every time it is read, not stored on the booking. S-15's "payments collected by method" reads the `payments` rows directly.
 - Settings (S-9) edits a method's handle and whether it is on. The other method fields (display name, instructions, QR image, deposit percent, instant) are set in the vertical config or its overrides, the v1 rule that Settings shows only what the owner changes.
 - `instant` is stored and returned for the screen. It changes no rule in v1.

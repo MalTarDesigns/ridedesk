@@ -208,7 +208,7 @@ Subtasks:
 - [ ] Add tests
 
 ### S-12: Manual payments and payment tracking
-Tier: Standard · Depends on: S-11 · Status: in review (built on `feat/s-12-manual-payments`, waiting for the rebase behind S-11, see the plan) · Ticket: [Notion](https://app.notion.com/p/421cb0375bc881c6bbbfc7d3954fb0d0) · PR: none
+Tier: Standard · Depends on: S-11 · Status: in progress (PR open) · Ticket: [Notion](https://app.notion.com/p/421cb0375bc881c6bbbfc7d3954fb0d0) · PR: https://github.com/MalTarDesigns/ridedesk/pull/12
 Outcome: The confirmation tells the customer how to pay by Zelle, Cash App, Venmo, cash or check, and the owner marks a payment received in one tap.
 
 Acceptance criteria:
