@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Annotated, Any, Self
 
-from fastapi import APIRouter, HTTPException, Query, Request, status
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request, status
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from sqlalchemy import Select, or_, select
 from sqlalchemy.orm import Session
@@ -46,6 +46,7 @@ from ridedesk.quoting import (
     local_time,
     quote_trip,
 )
+from ridedesk.suggestions import draft_suggestion, is_unusual
 
 router = APIRouter(tags=["bookings"])
 logger = logging.getLogger(__name__)
@@ -153,6 +154,7 @@ def create_booking(
     session: SessionDep,
     owner: MaybeOwnerDep,
     request: Request,
+    tasks: BackgroundTasks,
 ) -> BookingCreated:
     """Save a booking: an online request for the owner to review, or his phone booking.
 
@@ -162,6 +164,8 @@ def create_booking(
     the owner logged in and is saved as `confirmed`: he is the one approving.
     Only he can set `price` and `send_confirmation`. A confirmation that cannot
     go out does not undo the booking; `confirmation` says why it was not sent.
+    An unusual online request gets an AI draft reply for the owner after the
+    response is sent, so the customer never waits on the model.
     """
     phone = body.source == BookingSource.PHONE
     if phone:
@@ -212,6 +216,15 @@ def create_booking(
     session.commit()
     if body.price is not None:
         _log_owner_price(booking)
+    if not phone and is_unusual(config, booking.fields, booking.flags):
+        tasks.add_task(
+            draft_suggestion,
+            request.app.state.engine,
+            booking.id,
+            config,
+            adapters.llm,
+            business.timezone,
+        )
     created = BookingCreated.of(booking, config.pricing.currency).model_copy(
         update={"needs_driver": needs_driver(booking, config.drivers.warning_hours, now)}
     )
