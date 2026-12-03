@@ -7,10 +7,12 @@ from ridedesk.api.v1 import (
     health,
     inbox,
     intake,
+    jobs,
     messages,
     payments,
     public_config,
     quotes,
+    reminders,
     settings,
     webhooks,
 )
@@ -28,3 +30,5 @@ router.include_router(settings.router)
 router.include_router(public_config.router)
 router.include_router(payments.router)
 router.include_router(webhooks.router)
+router.include_router(reminders.router)
+router.include_router(jobs.router)
