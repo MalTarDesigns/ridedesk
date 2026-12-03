@@ -1,8 +1,14 @@
 @use 'tokens';
 
-h1 {
-  margin-bottom: var(--rd-space-2);
+h2 {
+  margin: 0 0 var(--rd-space-1);
   font-size: var(--rd-font-size-lg);
+}
+
+.intro {
+  margin: 0 0 var(--rd-space-2);
+  color: var(--rd-color-text-muted);
+  font-size: var(--rd-font-size-sm);
 }
 
 .notice {

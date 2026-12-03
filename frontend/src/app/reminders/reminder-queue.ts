@@ -14,8 +14,8 @@ type Action = 'approve' | 'skip';
 /**
  * Reminders waiting for the owner: send or skip each one.
  *
- * Its own component and route for now, so it can move into the approval
- * inbox (S-8) as a section without changes.
+ * A section of the inbox page, with its own data and state, so the inbox's
+ * requests and the reminders load and fail independently.
  */
 @Component({
   selector: 'app-reminder-queue',
