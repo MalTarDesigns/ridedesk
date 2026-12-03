@@ -11,14 +11,13 @@ With Docker:
 ```bash
 docker compose up --build
 curl http://localhost:8000/v1/health
-# A demo business and its owner, to log in to the dashboard
-docker compose exec -e RIDEDESK_OWNER_PASSWORD=choose-a-password backend \
-  python -m ridedesk.cli seed-demo --vertical car_service
+# A demo business and its owner, to log in to the dashboard (asks for a password)
+docker compose exec backend python -m ridedesk.cli seed-demo --vertical car_service
 ```
 
-The owner dashboard is at <http://localhost:4200> (log in as `owner@example.com`). The API docs are at <http://localhost:8000/v1/docs>.
+The owner dashboard is at <http://localhost:4200> (log in as `owner@example.com`). The session cookie is `Secure`: Chrome and Firefox accept it on `http://localhost`, but Safari may not, so for local Safari set `RIDEDESK_SESSION_COOKIE_SECURE=false` on the backend. The API docs are at <http://localhost:8000/v1/docs>.
 
-To create the owner of a real business instead, run `python -m ridedesk.cli create-owner --business <slug> --email <email>`. Each business has one owner, and the password is read from a prompt (or `RIDEDESK_OWNER_PASSWORD` in scripts), so it never lands in shell history.
+To create the owner of a real business instead, run `python -m ridedesk.cli create-owner --business <slug> --email <email>`. Each business has one owner, and an email owns one business. The password is read from a prompt, so it never lands in shell history or a file. Scripts and CI can set `RIDEDESK_OWNER_PASSWORD` instead; with Docker, pass `-e RIDEDESK_OWNER_PASSWORD` with no value so it is copied from your environment rather than typed on the command line.
 
 Without Docker (needs Python 3.12, [uv](https://docs.astral.sh/uv/) and a Postgres 16 server):
 
@@ -69,7 +68,13 @@ Every endpoint lives under a version prefix, and each business's resources sit u
 | `GET /v1/businesses/{id}/bookings` | The owner's bookings by pickup time, optionally within `start` and `end`. Owner only. |
 | `GET /v1/businesses/{id}/bookings/{booking_id}` | One booking with its fields, quote, flags and timestamps. Owner only. |
 
-Owner-only routes answer 401 without a session, and 404 for another business's id, so other tenants' ids are not confirmed to exist. The session is a random token in an `HttpOnly` cookie, and only its SHA-256 is stored. Trade-off: unlike a JWT in `localStorage`, a script cannot read it, so an XSS bug cannot steal the session, and logout really ends it; the cost is one database read per request.
+Owner-only routes answer 401 without a session, and 404 for another business's id, so other tenants' ids are not confirmed to exist. The session is a random token in an `HttpOnly` cookie, and only its SHA-256 is stored, and logging in again ends the session the browser held before. Trade-off: unlike a JWT in `localStorage`, a script cannot read it, so an XSS bug cannot steal the session, and logout really ends it; the cost is one database read per request.
+
+Login and owner writes have three more guards:
+
+- **Throttling.** 10 failed logins in 15 minutes for one email, or from one address, give 429 with `Retry-After` until the oldest failure is 15 minutes old. At most 4 password hashes run at once, so a burst of logins queues instead of exhausting memory. The counts live in each server process's memory, which is enough for one small instance; with several instances they would need to move to the database (S-18).
+- **Cross-site requests.** `SameSite=Lax` already stops other sites sending the cookie on a POST. On top of that, owner writes refuse a browser `Origin` from another host (403), and bodies must be JSON (422 otherwise), which a plain HTML form cannot send. Online booking requests stay open to any origin, since the widget posts from the business's own website.
+- **Timezones.** The list's `start` and `end` must carry a timezone (422 otherwise), so an instant means the same thing on every server.
 
 Pricing is plain code (`backend/ridedesk/pricing.py`, pure functions, `Decimal` money). AI never sets a price. A request that cannot be priced, for example one with no drop-off, is still saved, without a quote and with a `missing_info` flag, so the owner can follow up. Flags (`large_group`, `last_minute`, `long_distance`, `after_hours`, `missing_info`) take their thresholds from the business's config, and each is stored with a short reason.
 
@@ -115,6 +120,6 @@ npm ci
 npm start                      # http://localhost:4200, proxies /v1 to RIDEDESK_API_URL (default http://localhost:8000)
 ```
 
-The dev server proxies `/v1` (`frontend/proxy.conf.mjs`), so the browser sees one origin, the session cookie is same-origin, and the API needs no CORS setup.
+The dev server proxies `/v1` (`frontend/proxy.conf.mjs`) and keeps the browser's `Host` header, so the browser sees one origin, the session cookie is same-origin, the API's origin check passes, and no CORS setup is needed.
 
 The Playwright test logs in at 375px against a real backend seeded with `seed-demo`, books two rides through the public API, then checks the list, the calendar and the detail screen. Seed with `RIDEDESK_OWNER_PASSWORD` set to the same value as `E2E_OWNER_PASSWORD` (the test defaults to `demo-password-123`), start the backend, then run `npm run e2e`. Set `E2E_SCREENSHOT_DIR` to save a screenshot of each screen.
