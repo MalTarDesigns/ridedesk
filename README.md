@@ -89,6 +89,17 @@ Confirmations and driver notifications are built from the business's config `tem
 
 The owner reads them with `GET /v1/businesses/{id}/bookings/{booking_id}/messages` (see the API table). A phone booking saved with `send_confirmation` sends the confirmation right after it is committed, and so does approving an online request (see the approval gate below).
 
+## Payments
+
+Card payments go through Stripe (S-13). Zelle, Cash App, Venmo, cash and check are manual: the customer pays outside RideDesk and the owner records it.
+
+- Each method in the config `payment_methods` section is turned on or off and has a display name, instructions, an optional handle, QR image URL and deposit percent, and whether it counts as instant.
+- The confirmation's `{payment_instructions}` starts with the booking number as the payment reference for the memo, then one line per enabled manual method, with its handle, QR link and deposit amount (the deposit percent of the total, to the cent).
+- A method's line is worded by a `ManualMethod` adapter (`backend/ridedesk/adapters/payments.py`). The standard one words any method from its config. A method that needs different wording registers its own adapter in `MANUAL_METHODS` under its key, so a new method is a config entry, plus an adapter if needed, and no change to core code. `tests/test_manual_method_plugin.py` proves it with a made-up method.
+- Payments and refunds are rows in `payments` (method key, positive amount, optional note). The status is worked out from them each time it is read: `unpaid`, `deposit_paid` (some paid, or a price not set yet), `paid_in_full` (net paid reaches the total) or `refunded` (paid, then all given back). A refund above what was paid is refused.
+
+On the booking detail screen the owner sees the status, total, paid and balance, and a form already filled in with the balance and the first enabled method, so the usual payment is one tap on "Mark paid".
+
 ## API
 
 Every endpoint lives under a version prefix, and each business's resources sit under its id:
@@ -112,6 +123,8 @@ Every endpoint lives under a version prefix, and each business's resources sit u
 | `POST /v1/businesses/{id}/bookings/{booking_id}/approve` | Confirms a `requested` booking, optionally with the owner's edited `fields` (checked, repriced and reflagged like a new request). Re-checks the calendar (409 when the time has gone), holds it, then emails the confirmation and answers with `confirmation: {sent, problem}`. Owner only. |
 | `POST /v1/businesses/{id}/bookings/{booking_id}/decline` | Declines a `requested` booking. Sends nothing. Owner only. |
 | `GET`, `PUT /v1/businesses/{id}/settings` | The owner's Settings: prices, payment method handles (and whether each method is on), business hours and message templates, and nothing else. A save is validated as the whole merged config, including the template variable check, before anything is written (422 at the field, old config kept). It carries the `version` it loaded, so a save from an older one is a 409 instead of a silent overwrite. Owner only. |
+| `GET /v1/businesses/{id}/bookings/{booking_id}/payments` | The booking's payment status, total, paid, balance, recorded payments (newest first) and the methods to pick from. Owner only. |
+| `POST /v1/businesses/{id}/bookings/{booking_id}/payments` | Records a payment received or a refund given (`kind`, `method`, `amount`, optional `note`) and returns the new summary. 422 names the field for an unknown method, a bad amount or a refund above what was paid. Owner only. |
 
 Owner-only routes answer 401 without a session, and 404 for another business's id, so other tenants' ids are not confirmed to exist. The session is a random token in an `HttpOnly` cookie, and only its SHA-256 is stored, and logging in again ends the session the browser held before. Trade-off: unlike a JWT in `localStorage`, a script cannot read it, so an XSS bug cannot steal the session, and logout really ends it; the cost is one database read per request.
 
@@ -179,7 +192,7 @@ npm start                      # http://localhost:4200, proxies /v1 to RIDEDESK_
 
 The dev server proxies `/v1` (`frontend/proxy.conf.mjs`) and keeps the browser's `Host` header, so the browser sees one origin, the session cookie is same-origin, the API's origin check passes, and no CORS setup is needed.
 
-The Playwright test logs in at 375px against a real backend seeded with `seed-demo`, books two rides through the public API, then checks the list, the calendar and the detail screen. Seed with `RIDEDESK_OWNER_PASSWORD` set to the same value as `E2E_OWNER_PASSWORD` (the test defaults to `demo-password-123`), start the backend, then run `npm run e2e`. Another spec adds a driver in Settings, finds a ride due in three hours under the Unassigned filter, assigns the driver from the detail screen in one tap, then sends him the ride details by text. A third covers the booking form: manual entry with no AI call, the AI failure path (the backend's mock LLM falls back), and quick-add with the parse answer stubbed in the browser, since the mock LLM cannot be scripted from outside the backend. The inbox spec approves, edits then approves, and declines requests, and checks them against the API afterwards. The settings spec changes a price and a handle and checks the next quote, checks a rejected value is shown under its field and not saved, and checks a second tab with older settings gets a conflict instead of overwriting. Set `E2E_SCREENSHOT_DIR` to save a screenshot of each screen.
+The Playwright test logs in at 375px against a real backend seeded with `seed-demo`, books two rides through the public API, then checks the list, the calendar and the detail screen. Seed with `RIDEDESK_OWNER_PASSWORD` set to the same value as `E2E_OWNER_PASSWORD` (the test defaults to `demo-password-123`), start the backend, then run `npm run e2e`. Another spec adds a driver in Settings, finds a ride due in three hours under the Unassigned filter, assigns the driver from the detail screen in one tap, then sends him the ride details by text. A third covers the booking form: manual entry with no AI call, the AI failure path (the backend's mock LLM falls back), and quick-add with the parse answer stubbed in the browser, since the mock LLM cannot be scripted from outside the backend. The inbox spec approves, edits then approves, and declines requests, and checks them against the API afterwards. The settings spec changes a price and a handle and checks the next quote, checks a rejected value is shown under its field and not saved, and checks a second tab with older settings gets a conflict instead of overwriting. The mark-paid spec (`e2e/mark-paid.spec.ts`) records a deposit, the balance and a refund on one booking. Set `E2E_SCREENSHOT_DIR` to save a screenshot of each screen.
 
 ## Booking widget
 
