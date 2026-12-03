@@ -272,7 +272,7 @@ Subtasks:
 - [x] Add seeded-data tests
 
 ### S-16: Weekly report PDF export
-Tier: Fix · Depends on: S-15 · Status: todo · Ticket: [Notion](https://app.notion.com/p/421cb0375bc8810e8fe8d97240260c6c) · PR: none
+Tier: Fix · Depends on: S-15 · Status: in review (built on `feat/s-16-report-pdf`, waiting for the rebase, see the plan) · Ticket: [Notion](https://app.notion.com/p/421cb0375bc8810e8fe8d97240260c6c) · PR: none
 Outcome: The owner downloads the weekly report as a PDF. This is the first story to cut if the timebox runs short.
 
 Acceptance criteria:
@@ -280,9 +280,9 @@ Acceptance criteria:
 - S-16.AC-2: A test checks that the PDF is created and contains the week's totals.
 
 Subtasks:
-- [ ] Add the PDF rendering endpoint
-- [ ] Add the export button
-- [ ] Add the test
+- [x] Add the PDF rendering endpoint
+- [x] Add the export button
+- [x] Add the test
 
 ### S-17: Evals and the AI call log viewer
 Tier: Standard · Depends on: S-4, S-8 · Status: todo · Ticket: [Notion](https://app.notion.com/p/421cb0375bc881c9a7ebd8871603ee90) · PR: none
