@@ -59,10 +59,11 @@ test('the owner reads a week, moves between weeks, and the report survives a fai
 
   // Two airport rides on Tuesday of that week, one paid by Zelle.
   for (const hour of ['09:00', '15:00']) {
+    const name = `Report ${hour} ${Date.now().toString(36)}`;
     const booked = await page.request.post(`/v1/businesses/${businessId}/bookings`, {
       data: {
         fields: {
-          name: `Report ${Date.now().toString(36)}`,
+          name,
           phone: '+1 555 0142',
           email: 'rider@example.com',
           trip_type: 'airport',
@@ -77,11 +78,22 @@ test('the owner reads a week, moves between weeks, and the report survives a fai
     });
     expect(booked.status(), await booked.text()).toBe(201);
     if (hour === '09:00') {
-      const { id, quote } = await booked.json();
-      const paid = await page.request.post(`/v1/businesses/${businessId}/bookings/${id}/payments`, {
-        data: { method: 'zelle', amount: quote.total },
-      });
-      expect(paid.status()).toBe(201);
+      // The customer gets only a receipt, so find the booking the way the owner does.
+      const list = await page.request.get(`/v1/businesses/${businessId}/bookings`);
+      const booking = (await list.json()).find(
+        (b: { fields: Record<string, unknown> }) => b.fields['name'] === name,
+      );
+      const paid = await page.request.post(
+        `/v1/businesses/${businessId}/bookings/${booking.id}/payments`,
+        {
+          data: {
+            method: 'zelle',
+            amount: booking.quote.total,
+            idempotency_key: crypto.randomUUID(),
+          },
+        },
+      );
+      expect(paid.status(), await paid.text()).toBe(201);
     }
   }
   // The screen must show what the API computed.
