@@ -1,0 +1,150 @@
+@use 'tokens';
+
+.intro {
+  margin-bottom: var(--rd-space-4);
+
+  h1 {
+    font-size: var(--rd-font-size-xl);
+  }
+
+  p {
+    margin: var(--rd-space-1) 0 0;
+    color: var(--rd-color-text-muted);
+  }
+}
+
+form {
+  display: grid;
+  gap: var(--rd-space-4);
+}
+
+section {
+  display: grid;
+  gap: var(--rd-space-3);
+  padding: var(--rd-space-4);
+  border: var(--rd-border-width) solid var(--rd-color-border);
+  border-radius: var(--rd-radius-md);
+  background: var(--rd-color-surface);
+
+  h2 {
+    font-size: var(--rd-font-size-lg);
+  }
+}
+
+fieldset {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+
+  legend {
+    margin-bottom: var(--rd-space-2);
+    padding: 0;
+    font-weight: var(--rd-font-weight-bold);
+  }
+}
+
+// A payment method, a day or a message: separated by a rule.
+.row {
+  padding-top: var(--rd-space-3);
+  border-top: var(--rd-border-width) solid var(--rd-color-border);
+
+  mat-slide-toggle {
+    display: flex;
+    min-height: var(--rd-touch-target);
+    margin-bottom: var(--rd-space-2);
+  }
+}
+
+// Two short fields side by side, such as opening and closing times.
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--rd-space-2);
+}
+
+.hint {
+  margin: 0;
+  color: var(--rd-color-text-muted);
+  font-size: var(--rd-font-size-sm);
+}
+
+.feedback:empty {
+  display: none;
+}
+
+.message {
+  padding: var(--rd-space-3) var(--rd-space-4);
+  border-radius: var(--rd-radius-sm);
+
+  p {
+    margin: 0 0 var(--rd-space-2);
+  }
+
+  p:last-child {
+    margin: 0;
+  }
+
+  button {
+    min-height: var(--rd-touch-target);
+  }
+
+  &.error {
+    border: var(--rd-border-width) solid var(--rd-color-error);
+    background: var(--rd-color-surface);
+    color: var(--rd-color-error);
+  }
+}
+
+// The save bar stays in reach of the thumb while the owner scrolls.
+.actions {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  gap: var(--rd-space-2);
+  margin-inline: calc(var(--rd-space-4) * -1);
+  padding: var(--rd-space-3) var(--rd-space-4);
+  background: var(--rd-color-surface);
+  box-shadow: var(--rd-shadow-2);
+
+  button {
+    min-height: var(--rd-touch-target);
+  }
+}
+
+.saved {
+  margin: 0;
+  color: var(--rd-color-on-success-surface);
+  font-size: var(--rd-font-size-sm);
+
+  &:empty {
+    display: none;
+  }
+}
+
+.rd-spinner {
+  margin: var(--rd-space-6) auto;
+}
+
+@media (min-width: tokens.$breakpoint-md) {
+  // Prices and payment handles fit two to a row on wider screens.
+  fieldset {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--rd-space-3);
+
+    legend,
+    .pair,
+    mat-slide-toggle,
+    .hint {
+      grid-column: 1 / -1;
+    }
+  }
+
+  .actions {
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    margin-inline: 0;
+    border-radius: var(--rd-radius-md);
+  }
+}
