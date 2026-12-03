@@ -1,5 +1,6 @@
 """The owner's drivers, assigning them to rides, and the no-driver warning."""
 
+import dataclasses
 import uuid
 from datetime import datetime, timedelta
 from typing import Any
@@ -9,6 +10,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from ridedesk.adapters.messages import SendResult, SmsMessage
 from ridedesk.adapters.registry import build_adapters
 from ridedesk.models import Booking, BookingSource, BookingStatus, Message
 from tests.api_helpers import TIMEZONE, Api
@@ -371,14 +373,18 @@ def details_url(business_id: uuid.UUID, booking_id: object) -> str:
     return f"/v1/businesses/{business_id}/bookings/{booking_id}/driver/details"
 
 
-def ride_with_driver(api: Api, **driver: Any) -> tuple[uuid.UUID, str]:
-    """A logged-in owner's ride two days out, with a driver on it."""
+def ride_with_driver(
+    api: Api,
+    pickup_in: timedelta = timedelta(days=2),
+    status: BookingStatus = BookingStatus.CONFIRMED,
+    **driver: Any,
+) -> tuple[uuid.UUID, str]:
+    """A logged-in owner's ride, two days out unless told otherwise, with a driver on it."""
     business = api.business(overrides=DRIVER_TEMPLATE)
     api.log_in_as_owner(business)
     sam = add_driver(api, business, **driver)
-    ride = stored_booking(api, business, datetime.now(LOCAL) + timedelta(days=2))
-    api.client.put(assign_url(business, ride), json={"driver_id": sam["id"]})
-    return business, ride
+    pickup_at = datetime.now(LOCAL) + pickup_in
+    return business, stored_booking(api, business, pickup_at, status, driver_id=sam["id"])
 
 
 def driver_messages(api: Api, booking_id: str) -> list[Message]:
@@ -415,7 +421,7 @@ def test_a_driver_without_an_email_is_told_apart_and_nothing_is_sent(api: Api) -
     response = api.client.post(details_url(business, ride), json={"channel": "email"})
 
     assert response.status_code == 200
-    assert response.json() == {"sent": False, "problem": "the driver has no email"}
+    assert response.json() == {"sent": False, "problem": "The driver has no email address."}
     assert driver_messages(api, ride) == []
 
 
@@ -426,7 +432,7 @@ def test_a_channel_turned_off_says_so_and_nothing_is_sent(api: Api) -> None:
     response = api.client.post(details_url(business, ride), json={"channel": "sms"})
 
     assert response.status_code == 200
-    assert response.json() == {"sent": False, "problem": "sms is turned off for this deployment"}
+    assert response.json() == {"sent": False, "problem": "Sending texts is turned off."}
     assert driver_messages(api, ride) == []
 
 
@@ -435,16 +441,86 @@ def test_a_failed_send_is_reported_and_stored(api: Api) -> None:
     business = api.business()
     api.log_in_as_owner(business)
     sam = add_driver(api, business)
-    ride = stored_booking(api, business, datetime.now(LOCAL) + timedelta(days=2))
-    api.client.put(assign_url(business, ride), json={"driver_id": sam["id"]})
+    ride = stored_booking(
+        api, business, datetime.now(LOCAL) + timedelta(days=2), driver_id=sam["id"]
+    )
 
     response = api.client.post(details_url(business, ride), json={"channel": "sms"})
 
     assert response.status_code == 200
-    assert response.json()["sent"] is False
-    assert "driver_assignment" in response.json()["problem"]
+    # A fixed sentence for the owner; the raw reason stays on the stored message.
+    assert response.json() == {
+        "sent": False,
+        "problem": "The text could not be sent. Try again later.",
+    }
     [message] = driver_messages(api, ride)
     assert message.status == "failed"
+    assert message.error and "driver_assignment" in message.error
+
+
+class DownSms:
+    def send(self, message: SmsMessage) -> SendResult:
+        raise RuntimeError("carrier gateway timed out")
+
+
+def test_an_sms_provider_failure_is_reported_and_stored(api: Api) -> None:
+    business, ride = ride_with_driver(api)
+    api.app.state.adapters = dataclasses.replace(api.app.state.adapters, sms=DownSms())
+
+    response = api.client.post(details_url(business, ride), json={"channel": "sms"})
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "sent": False,
+        "problem": "The text could not be sent. Try again later.",
+    }
+    [message] = driver_messages(api, ride)
+    assert (message.status, message.error) == ("failed", "carrier gateway timed out")
+
+
+def test_a_deactivated_driver_gets_no_details(api: Api) -> None:
+    business, ride = ride_with_driver(api)
+    [lee] = api.client.get(drivers_url(business)).json()
+    deactivate(api, business, lee)
+
+    response = api.client.post(details_url(business, ride), json={"channel": "sms"})
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Reassign this ride first"}
+    assert driver_messages(api, ride) == []
+
+
+@pytest.mark.parametrize(
+    ("pickup_in", "status"),
+    [
+        (timedelta(hours=-2), BookingStatus.CONFIRMED),
+        (timedelta(days=2), BookingStatus.CANCELLED),
+        (timedelta(days=2), BookingStatus.DECLINED),
+    ],
+)
+def test_details_are_only_sent_for_rides_still_to_come(
+    api: Api, pickup_in: timedelta, status: BookingStatus
+) -> None:
+    business, ride = ride_with_driver(api, pickup_in=pickup_in, status=status)
+
+    response = api.client.post(details_url(business, ride), json={"channel": "sms"})
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": "This ride is not coming up"}
+    assert driver_messages(api, ride) == []
+
+
+def test_sending_details_from_another_site_is_refused(api: Api) -> None:
+    business, ride = ride_with_driver(api)
+
+    response = api.client.post(
+        details_url(business, ride),
+        json={"channel": "sms"},
+        headers={"Origin": "https://evil.example"},
+    )
+
+    assert response.status_code == 403
+    assert driver_messages(api, ride) == []
 
 
 def test_a_ride_without_a_driver_cannot_send_details(api: Api) -> None:

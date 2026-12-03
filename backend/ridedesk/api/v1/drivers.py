@@ -9,6 +9,7 @@ from pydantic import BaseModel, BeforeValidator, ConfigDict, StringConstraints
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from ridedesk.adapters.messages import Disabled
 from ridedesk.api.deps import AdaptersDep, ConfigDep, SessionDep, unprocessable
 from ridedesk.api.v1.bookings import BookingOut, booking_out, owned_booking
 from ridedesk.auth import OwnedBusinessIdDep
@@ -176,16 +177,34 @@ class DriverDetailsResult(BaseModel):
     """Whether the ride details reached the driver. Not sending never fails the request."""
 
     sent: bool
-    # Why they did not go out: no phone or email for the driver, the channel is
-    # turned off, or the provider failed (that attempt is stored in messages).
+    # A fixed sentence for the owner per cause. A provider's own error text stays
+    # on the stored message (`messages.error`), not here.
     problem: str | None
+
+
+_CHANNEL_WORD = {Channel.SMS: "text", Channel.EMAIL: "email"}
+_NO_CONTACT = {
+    Channel.SMS: "The driver has no phone number.",
+    Channel.EMAIL: "The driver has no email address.",
+}
+_TURNED_OFF = {
+    Channel.SMS: "Sending texts is turned off.",
+    Channel.EMAIL: "Sending email is turned off.",
+}
+
+
+def _not_sent(problem: str) -> DriverDetailsResult:
+    return DriverDetailsResult(sent=False, problem=problem)
 
 
 @router.post(
     "/businesses/{business_id}/bookings/{booking_id}/driver/details",
     responses={
         **_OWNER_ONLY,
-        status.HTTP_409_CONFLICT: {"description": "The ride has no driver yet"},
+        status.HTTP_403_FORBIDDEN: {"description": "Sent from another site"},
+        status.HTTP_409_CONFLICT: {
+            "description": "No driver, a deactivated driver, or a ride that is not coming up"
+        },
     },
 )
 def send_ride_details_to_driver(
@@ -201,11 +220,22 @@ def send_ride_details_to_driver(
     if booking.driver_id is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Assign a driver first")
     driver = session.get_one(Driver, booking.driver_id)
+    if not driver.active:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Reassign this ride first")
+    if booking.status not in LIVE or booking.pickup_at <= datetime.now(UTC):
+        raise HTTPException(status.HTTP_409_CONFLICT, "This ride is not coming up")
+
+    channel = body.channel
     contact = DriverContact(name=driver.name, phone=driver.phone, email=driver.email)
+    if not (contact.phone if channel == Channel.SMS else contact.email):
+        return _not_sent(_NO_CONTACT[channel])
+    if isinstance(adapters.sms if channel == Channel.SMS else adapters.email, Disabled):
+        return _not_sent(_TURNED_OFF[channel])
     try:
-        message = send_driver_details(session, adapters, config, booking, contact, body.channel)
-    except MessageError as error:
-        return DriverDetailsResult(sent=False, problem=str(error))
+        message = send_driver_details(session, adapters, config, booking, contact, channel)
+    except MessageError:
+        # Both causes are checked above; this covers any new one without a raw text.
+        return _not_sent(f"The {_CHANNEL_WORD[channel]} could not be sent.")
     if message.status != MessageStatus.SENT:
-        return DriverDetailsResult(sent=False, problem=message.error or "the send failed")
+        return _not_sent(f"The {_CHANNEL_WORD[channel]} could not be sent. Try again later.")
     return DriverDetailsResult(sent=True, problem=None)
