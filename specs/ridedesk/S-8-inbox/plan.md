@@ -2,11 +2,11 @@
 
 ## Status
 
-**State:** in progress
+**State:** done
 **Updated:** 2026-12-03
-**Now:** Building on `feat/s-8-inbox`, branched from S-5 (`77f82ce`) in the parallel wave (S-6 to S-10).
-**Done:** Plan.
-**Next:** Tasks 1 to 9.
+**Now:** Built and green on `feat/s-8-inbox` (from S-5, `77f82ce`). Waiting for the rebase onto the final branch, then the PR.
+**Done:** Tasks 1 to 9. Verify green: ruff, ruff format, mypy strict, pytest 275 passed (228 before S-8). Frontend lint, format, 58 unit tests, build, and Playwright 3 passed at 375px (`tmp/s8-e2e.txt`, screenshots `tmp/s8-inbox.png`, `tmp/s8-edit.png`, `tmp/s8-suggestion.png`). Migration `s8_review` round-trips to `0004` and back (`tmp/s8-migration.txt`). The gate test fails when `decline` calls the hook (`tmp/s8-gate-mutation.txt`); the concurrency test fails without the business lock.
+**Next:** Rebase, re-point `s8_review` after the new head, swap in S-4's `complete_logged`, then open the PR.
 **Blockers:** None.
 **Notes:** S-4 (the LLM adapter with call logging) and S-11 (messages) are not on this branch yet. Both plug in through one named function each, listed under "Decided now, built later".
 
@@ -16,6 +16,9 @@ Decided now, built later:
 - The confirmation preview in the inbox fills the `confirmation` template with a small renderer here. S-11 owns the real template renderer and replaces it.
 - Declining sends nothing. Whether a decline tells the customer, and with what text, is S-11's call.
 - Freeing the calendar when a confirmed booking is cancelled: whichever story adds cancelling. The event id is stored for it.
+- The `request_received` template must never be sent automatically: it would reach the customer before approval and break S-8.AC-4.
+- The edit form reads the business's form from the inbox response. When S-6 or S-10 add a shared form endpoint, the inbox can use it instead.
+- `feat/real-adapters` adds a database calendar that treats `HOLDS_CALENDAR` statuses as busy. S-8 adds no new status: approval moves a booking to `confirmed`, which is already in that set, so at the rebase approval also sets `ride_ends_at` from the assessed window.
 
 ## Approach
 
@@ -27,7 +30,7 @@ Decided now, built later:
 | Edit, then approve | `confirmed`, with the edited fields, quote and flags | same as approve |
 | Decline | `declined` | `first_response_at` now if empty |
 
-**2. Approval holds the calendar.** A `requested` booking does not block the calendar (S-3), so another booking may have taken the slot since. Approve works out the ride window again, asks the calendar adapter, answers 409 when it is taken, and otherwise adds the calendar event and stores its id on the booking.
+**2. Approval holds the calendar.** A `requested` booking does not block the calendar (S-3), so another booking may have taken the slot since. Approve works out the ride window again, asks the calendar adapter, answers 409 when it is taken, and otherwise adds the calendar event and stores its id on the booking. The re-check and the confirm run with the business row locked (`SELECT ... FOR UPDATE`), so two approvals for one slot at the same moment cannot both confirm; the booking row is locked too, so a second tap on the same request gets a 409.
 
 **3. Edit then approve.** `POST .../approve` takes optional `fields`. When given, they are checked against the configured form, repriced and re-flagged exactly like a new request (the shared steps move out of `create_booking` into one `assess_request` function), then approved. A bad field is a 422 by field and nothing changes. Without `fields`, the stored quote and flags stay as the customer saw them.
 

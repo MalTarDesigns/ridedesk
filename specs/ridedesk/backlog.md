@@ -141,7 +141,7 @@ Subtasks:
 - [x] Add tests
 
 ### S-8: Online request inbox and approval gate
-Tier: Standard · Depends on: S-4, S-5 · Status: todo · Ticket: [Notion](https://app.notion.com/p/421cb0375bc8817abcddf83922ae08ec) · PR: none
+Tier: Standard · Depends on: S-4, S-5 · Status: in progress (built on `feat/s-8-inbox`, PR after the rebase) · Ticket: [Notion](https://app.notion.com/p/421cb0375bc8817abcddf83922ae08ec) · PR: none
 Outcome: The owner sees new online requests with their flags and quote, and approves, edits or declines each one. Nothing reaches a customer without his approval.
 
 Acceptance criteria:
@@ -151,10 +151,10 @@ Acceptance criteria:
 - S-8.AC-4: A test proves that no outbound message is created for a request until it is approved.
 
 Subtasks:
-- [ ] Add the inbox endpoint and screen
-- [ ] Add the approve, edit and decline actions with status rules
-- [ ] Add the reply-drafting and flag-suggestion prompts, behind the LLM adapter and logged
-- [ ] Add tests for the gate and for AI failure
+- [x] Add the inbox endpoint and screen
+- [x] Add the approve, edit and decline actions with status rules
+- [x] Add the reply-drafting and flag-suggestion prompts, behind the LLM adapter (logging to `ai_calls` plugs in at the rebase onto S-4, see the S-8 plan)
+- [x] Add tests for the gate and for AI failure
 
 ### S-9: Settings page with validated overrides
 Tier: Standard · Depends on: S-5 · Status: todo · Ticket: [Notion](https://app.notion.com/p/421cb0375bc881e59df9ca414fad787b) · PR: none
