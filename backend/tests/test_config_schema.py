@@ -335,3 +335,33 @@ def test_an_origin_with_a_path_or_no_scheme_is_rejected(origin: str) -> None:
         validate_config(data, source="test")
 
     assert "widget.allowed_origins.0" in str(caught.value)
+
+
+@pytest.mark.parametrize(
+    "font", ["system-ui", "Inter, system-ui, sans-serif", "'Playfair Display', Georgia, serif"]
+)
+def test_a_font_family_is_a_plain_font_list(font: str) -> None:
+    data = minimal_config()
+    data["profile"]["branding"] = {"font_family": font}
+
+    assert validate_config(data, source="test").profile.branding.font_family == font
+
+
+@pytest.mark.parametrize(
+    "font",
+    [
+        "Inter; background: url(https://evil.example/x)",  # breaks out of the declaration
+        "Inter } :host { display: none",
+        "Inter\nsans-serif",
+        "a" * 201,
+        "",
+    ],
+)
+def test_a_font_family_that_is_not_a_plain_font_list_is_rejected(font: str) -> None:
+    data = minimal_config()
+    data["profile"]["branding"] = {"font_family": font}
+
+    with pytest.raises(ConfigError) as caught:
+        validate_config(data, source="test")
+
+    assert "profile.branding.font_family" in str(caught.value)

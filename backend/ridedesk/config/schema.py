@@ -102,7 +102,9 @@ class Branding(Strict):
     logo_url: HttpUrl | None = None
     primary_color: str = Field(default="#111111", pattern=r"^#[0-9a-fA-F]{6}$")
     accent_color: str = Field(default="#c9a227", pattern=r"^#[0-9a-fA-F]{6}$")
-    font_family: str = "system-ui"
+    # A plain font list. It is written into the widget's CSS, so nothing that could
+    # end the declaration (; { } url( or a newline) is allowed.
+    font_family: str = Field(default="system-ui", max_length=200, pattern=r"^[A-Za-z0-9 ,'\"-]+$")
 
 
 class Profile(Strict):
