@@ -17,11 +17,13 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
-from ridedesk.adapters.llm import LlmClient, LlmError, LlmResult
+from ridedesk.adapters.llm import LlmClient, LlmError
+from ridedesk.ai_calls import complete_logged
 from ridedesk.config.schema import BusinessConfig
 from ridedesk.models import Booking
 
 PURPOSE = "inbox_suggestion"
+ATTEMPTS = 2
 # A reply that names an amount is withheld: prices come from code, never the model.
 MONEY = re.compile(r"[$€£]\s?\d|\b\d+(?:[.,]\d+)?\s?(?:usd|eur|gbp|dollars?|bucks)\b", re.I)
 
@@ -93,23 +95,6 @@ def user_prompt(booking: Booking, timezone: str) -> str:
     )
 
 
-def complete_logged[T: BaseModel](
-    session: Session,
-    business_id: uuid.UUID,
-    purpose: str,
-    llm: LlmClient,
-    system: str,
-    user: str,
-    schema: type[T],
-) -> LlmResult[T]:
-    """Stand-in for S-4's `ridedesk.ai_calls.complete_logged`, with the same signature.
-
-    After the rebase onto S-4, delete this function and import that one, so
-    every suggestion call is saved to `ai_calls` with its tokens, cost and status.
-    """
-    return llm.complete_json(system, user, schema)
-
-
 def to_suggestion(
     draft: Draft, config: BusinessConfig, raised: list[dict[str, Any]]
 ) -> AiSuggestion:
@@ -135,20 +120,24 @@ def suggest(
     llm: LlmClient,
     timezone: str,
 ) -> AiSuggestion:
-    """Ask the model for a draft and flags. A failed call gives an unavailable suggestion."""
-    try:
-        result = complete_logged(
-            session,
-            booking.business_id,
-            PURPOSE,
-            llm,
-            system_prompt(config),
-            user_prompt(booking, timezone),
-            Draft,
-        )
-    except LlmError:
-        return AiSuggestion(status="unavailable")
-    return to_suggestion(result.parsed, config, booking.flags)
+    """Ask the model for a draft and flags. A failed call gives an unavailable suggestion.
+
+    Every attempt is saved to `ai_calls` on the session. Output that does not
+    fit the schema is tried once more, like the intake parser; a timeout or a
+    provider error is not.
+    """
+    system, user = system_prompt(config), user_prompt(booking, timezone)
+    for _ in range(ATTEMPTS):
+        try:
+            result = complete_logged(
+                session, booking.business_id, PURPOSE, llm, system, user, Draft
+            )
+        except LlmError as error:
+            if error.status != "invalid_output":
+                break
+            continue
+        return to_suggestion(result.parsed, config, booking.flags)
+    return AiSuggestion(status="unavailable")
 
 
 def draft_suggestion(
