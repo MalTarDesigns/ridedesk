@@ -104,6 +104,8 @@ def test_approving_sends_the_reminder_once(api: Api) -> None:
     [email] = outbox(api)
     assert email.to == "ana@example.com"
     assert email.subject == body["subject"]
+    # The message id is the provider's idempotency key, so a retried send goes out once.
+    assert email.idempotency_key == reminder
     assert api.client.get(url(business)).json() == []
 
     again = api.client.post(url(business, reminder, "approve"))

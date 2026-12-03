@@ -6,6 +6,7 @@ import uuid
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -16,12 +17,11 @@ from sqlalchemy.orm import Session
 
 from ridedesk.adapters.messages import DisabledEmail, EmailMessage, MockEmail, SendResult
 from ridedesk.adapters.registry import Adapters, build_adapters
-from ridedesk.config.loader import save_overrides
+from ridedesk.config.loader import load_vertical, save_overrides
 from ridedesk.models import Booking, BookingStatus, Business, Message
 from ridedesk.reminders import ReminderRun, create_due_reminders
-from ridedesk.settings import Settings
-from tests.factories import minimal_config
-from tests.test_messages import CUSTOMER
+from tests.factories import minimal_config, suite_settings
+from tests.test_messages import CUSTOMER, CountingPayments
 
 VERTICALS = Path(__file__).resolve().parent.parent / "verticals"
 TIMEZONE = "America/New_York"
@@ -50,7 +50,7 @@ def session(engine: Engine) -> Iterator[Session]:
 
 @pytest.fixture
 def adapters() -> Adapters:
-    return build_adapters(Settings())
+    return build_adapters(suite_settings())
 
 
 def sent_emails(adapters: Adapters) -> list[EmailMessage]:
@@ -256,7 +256,7 @@ def test_a_ride_without_a_customer_email_waits_until_it_has_one(
 def test_with_email_turned_off_nothing_is_stored(session: Session) -> None:
     now = fresh_now()
     booking = add_booking(session, add_business(session), now + timedelta(hours=5))
-    adapters = dataclasses.replace(build_adapters(Settings()), email=DisabledEmail())
+    adapters = dataclasses.replace(build_adapters(suite_settings()), email=DisabledEmail())
 
     assert run_job(session, adapters, now) == ReminderRun(not_sendable=1)
     assert reminders_for(session, booking) == []
@@ -271,7 +271,7 @@ def test_a_failed_auto_send_is_stored_and_not_sent_again(session: Session) -> No
     now = fresh_now()
     business = add_business(session, {"reminders": {"auto_send": True}})
     booking = add_booking(session, business, now + timedelta(hours=5))
-    adapters = dataclasses.replace(build_adapters(Settings()), email=FailingEmail())
+    adapters = dataclasses.replace(build_adapters(suite_settings()), email=FailingEmail())
 
     assert run_job(session, adapters, now) == ReminderRun(created=1, failed=1)
     assert run_job(session, adapters, now) == ReminderRun()
@@ -298,3 +298,39 @@ def test_businesses_without_reminders_or_with_a_broken_config_are_skipped(
     assert reminders_for(session, quiet) == []
     assert reminders_for(session, broken) == []
     assert len(reminders_for(session, fine)) == 1
+
+
+def test_a_reminder_makes_a_payment_link_only_when_its_template_asks_for_one(
+    session: Session,
+) -> None:
+    # Card payment on, so a message that lists the payment instructions makes a link.
+    car_service = load_vertical("car_service", VERTICALS)
+    methods = [
+        {**m.model_dump(mode="json"), "enabled": m.key == "card"}
+        for m in car_service.payment_methods
+    ]
+    sending = {"payment_methods": methods, "reminders": {"auto_send": True}}
+    asks = {
+        **sending,
+        "templates": {
+            "reminder": {"subject": "Ride on {pickup_at}", "body": "{payment_instructions}"}
+        },
+    }
+    now = fresh_now()
+    payments = CountingPayments()
+    adapters = dataclasses.replace(build_adapters(suite_settings()), payments=payments)
+    plain = add_booking(session, add_business(session, sending), now + timedelta(hours=3))
+    with_link = add_booking(session, add_business(session, asks), now + timedelta(hours=4))
+    for booking in (plain, with_link):
+        booking.quote_total = Decimal("120.00")
+        booking.quote = {"currency": "USD", "lines": [], "total": "120.00"}
+    session.commit()
+
+    run = run_job(session, adapters, now)
+
+    assert run == ReminderRun(created=2, sent=2)
+    assert payments.links == 1  # only the template with {payment_instructions}
+    [plain_reminder] = reminders_for(session, plain)
+    [linked_reminder] = reminders_for(session, with_link)
+    assert "pay.example.test" not in plain_reminder.body
+    assert "https://pay.example.test/mock-pay-" in linked_reminder.body
