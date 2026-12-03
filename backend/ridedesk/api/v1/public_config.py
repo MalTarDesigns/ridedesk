@@ -42,7 +42,7 @@ class PublicConfig(BaseModel):
     quote_fields: list[str]
 
 
-def _option_labels(config: BusinessConfig) -> dict[str, dict[str, str]]:
+def option_labels(config: BusinessConfig) -> dict[str, dict[str, str]]:
     """Labels for the selects whose options are keys of another config section."""
     return {
         "vehicle_class": {v.key: v.label for v in config.vehicle_classes},
@@ -72,7 +72,7 @@ def get_public_config(config: ConfigDep) -> PublicConfig:
     Public: no prices, payment details, contact details or message templates.
     """
     branding = config.profile.branding
-    labels = _option_labels(config)
+    labels = option_labels(config)
     return PublicConfig(
         name=config.profile.name,
         branding=PublicBranding(**branding.model_dump()),

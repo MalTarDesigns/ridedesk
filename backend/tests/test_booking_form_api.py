@@ -74,6 +74,10 @@ def test_the_form_config_comes_from_the_business_config(api: Api) -> None:
                 "options": [],
             }
         ],
+        "option_labels": {
+            "vehicle_class": {v["key"]: v["label"] for v in api_config()["vehicle_classes"]},
+            "trip_type": {t["key"]: t["label"] for t in api_config()["trip_types"]},
+        },
     }
 
 
@@ -86,6 +90,23 @@ def test_the_form_config_lists_fields_in_order_with_their_options(api: Api) -> N
     assert [field["key"] for field in fields][:3] == ["name", "email", "pickup"]
     vehicle = next(field for field in fields if field["key"] == "vehicle_class")
     assert vehicle["options"] == ["sedan", "suv"]
+
+
+def test_the_form_config_labels_the_options_that_name_config_keys(api: Api) -> None:
+    business = api.business(
+        overrides={
+            "vehicle_classes": [
+                {"key": "sedan", "label": "Town car", "passengers": 3, "luggage": 3},
+                {"key": "suv", "label": "SUV", "passengers": 6, "luggage": 6},
+            ]
+        }
+    )
+    api.log_in_as_owner(business)
+
+    labels = api.client.get(form_url(business)).json()["option_labels"]
+
+    # The dashboard shows "Town car" where the booking stores "sedan".
+    assert labels["vehicle_class"] == {"sedan": "Town car", "suv": "SUV"}
 
 
 @pytest.mark.parametrize("method_and_url", ["get_form", "post_preview"])
