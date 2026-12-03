@@ -241,7 +241,7 @@ Subtasks:
 - [x] Document the Stripe test-mode setup in the README
 
 ### S-14: Day-before reminders
-Tier: Standard · Depends on: S-11 · Status: in progress (built, PR after the rebase) · Ticket: [Notion](https://app.notion.com/p/421cb0375bc88170a085fc34f153d75a) · PR: none
+Tier: Standard · Depends on: S-11 · Status: in progress (built and rebased onto S-13, PR #13; PR after S-13's review fixes) · Ticket: [Notion](https://app.notion.com/p/421cb0375bc88170a085fc34f153d75a) · PR: none
 Outcome: Customers get a reminder the day before their ride, approved by the owner at first and automatic once he turns that on.
 
 Acceptance criteria:

@@ -2,16 +2,22 @@
 
 ## Status
 
-**State:** done, waiting for the rebase and PR
+**State:** done, rebased onto S-13 (PR #13), PR waits for S-13's review fixes
 **Updated:** 2026-12-03
-**Now:** Branch `feat/s-14-reminders`, from `feat/s-11-messages` (b9216fd), pushed with no PR yet. Built beside S-12, ahead of S-6 to S-10.
-**Done:** Tasks 1 to 6. Verify green: ruff, ruff format, mypy strict, pytest 440 passed and 10 skipped (the same live-provider and `disabled` skips as S-11). Frontend lint, format, 54 unit tests and build green. Migration `s14_reminders` downgrades to `s11_messages` and upgrades again (`tmp/s14-migration.txt`). A run against a seeded dev database wrote two pending reminders, a second run wrote none, and the endpoint answered 401 without the header and 403 with a wrong one (`tmp/s14-job-run.txt`). Screenshots at 375px: `tmp/s14-reminders-375.png`, `tmp/s14-reminders-sent-375.png`.
-**Next:** Rebase onto the branch the coordinator names, re-point `down_revision`, then move `ReminderQueue` into the S-8 inbox.
-**Blockers:** none. The S-8 approval inbox is not in this branch's base, so the reminders screen is its own route for now.
-**Notes:** The Alembic revision id is `s14_reminders`, chained after `s11_messages`. When other branches land between them it is re-pointed after whichever revision is then the head.
+**Now:** Branch `feat/s-14-reminders`, rebased onto `feat/s-13-stripe` (a4aeae6) and pushed. The PR opens against `feat/s-13-stripe` once S-13's review fixes land and this branch is rebased onto them.
+**Done:** Tasks 1 to 6, then the rebases. Verify green on a fresh database: ruff, ruff format, mypy strict, pytest 890 passed and 14 skipped (live providers without keys, and the `disabled` senders). Frontend lint, format, 197 dashboard and 29 widget unit tests, build, and all 16 Playwright tests, the reminders spec included. Migration `s14_reminders` downgrades to `s12_payments` and upgrades again, one head (`tmp/s14-migration.txt`). Screenshots at 375px: `tmp/s14-inbox-reminders.png`, `tmp/s14-inbox-reminders-done.png`.
+**Next:** Rebase onto S-13's new head, rerun the checks, open the PR with `--base feat/s-13-stripe`.
+**Blockers:** none.
+**Notes:** The Alembic revision id is `s14_reminders`, chained after `s12_payments` (S-13 adds no migration).
+
+Changed at the rebase:
+- The S-11 send function in its final form (its own session for the message row, the message id as the email idempotency key, the recipient length check, one-line subjects) is split into `compose` and `deliver`. Confirmations and driver messages behave exactly as before. A reminder is composed and claimed in the job's own session, so the idempotency key is the reminder's id whether it is sent by the job or on approval.
+- Rendering passes the payments provider, so a reminder template that uses `{payment_instructions}` gets a payment link like a confirmation; the car_service reminder does not use it, so the job creates no links (`test_a_reminder_makes_a_payment_link_only_when_its_template_asks_for_one`). The link is made when the reminder is written, which with approval on is before the owner sends it.
+- The reminders screen is a section of the S-8 inbox ("Reminders to approve"), below the requests. The separate `/reminders` route and tab are gone.
+- `RIDEDESK_JOB_SECRET` is its own production validator beside the S-11 mock-provider rule and the S-13 live-key rule; a test checks the three together.
 
 Decided now, built later:
-- The reminders section is its own component (`ReminderQueue`) on its own route, `/reminders`. After the rebase onto S-8 it moves into the approval inbox as a section, and the route can go.
+- A pending reminder's text is fixed when it is written. Nothing changes a confirmed ride's pickup today; if a later story adds that, it should delete the ride's pending reminder so the next run writes a fresh one.
 - Reminders go by email only, to the booking's `email` field. With a real SMS provider (none yet, see S-11) a reminder by SMS is a second template send, not a schema change.
 - A reminder whose send failed is not retried by the job, because a ride never gets two reminders. The owner sees the failure in the booking's messages (S-11) and can call the customer.
 - `agent.actions_needing_approval` lists `send_reminder`, but the switch S-14 reads is `reminders.auto_send`, the setting S-2 defined for exactly this. The agent list governs what the AI may do (S-16); reminders are not sent by the AI.
@@ -51,7 +57,7 @@ The send service from S-11 is split into compose (render and build the row) and 
 - `POST /v1/businesses/{id}/reminders/{message_id}/skip`: marks it `skipped`.
 - Both answer 409 when the reminder is no longer pending, or its ride was cancelled or has started.
 
-**5. Frontend.** A `ReminderQueue` component at `/reminders`, linked from the shell nav: a list of cards (pickup time, recipient, the message) with Send and Skip buttons, mobile first at 375px, 44px touch targets, all styling from the tokens. A sent or skipped reminder leaves the list; an error is shown on its card.
+**5. Frontend.** A `ReminderQueue` component, shown as the "Reminders to approve" section of the inbox: a list of cards (pickup time, recipient, the message) with Send and Skip buttons, mobile first at 375px, 44px touch targets, all styling from the tokens. A sent or skipped reminder leaves the list; an error is shown on its card.
 
 ## Files
 
@@ -64,20 +70,20 @@ The send service from S-11 is split into compose (render and build the row) and 
 | `backend/ridedesk/settings.py`, `.env.example` | `RIDEDESK_JOB_SECRET` and its production rule |
 | `backend/verticals/car_service.yaml` | Reminder text names the day, not "tomorrow" |
 | `backend/tests/test_reminders.py`, `test_reminders_api.py`, `test_jobs_api.py` | Tests |
-| `frontend/src/app/reminders/*`, `app.routes.ts`, `shell/*` | Reminders screen |
+| `frontend/src/app/reminders/*`, `inbox/inbox-page.*`, `e2e/reminders.spec.ts` | Reminders section of the inbox, Playwright test |
 | `README.md` | A Reminders section |
 
 ## Tasks
 
-1. Model statuses, index and migration `s14_reminders`. Verify: `test_models_match_migrations`, a downgrade to `s11_messages` and back.
+1. Model statuses, index and migration `s14_reminders`. Verify: `test_models_match_migrations`, a downgrade to `s12_payments` and back.
 2. Compose and deliver split, with the S-11 tests unchanged. Verify: `pytest tests/test_messages.py tests/test_messages_api.py`.
 3. The job, test first: inside and outside the window, statuses that do not hold the calendar, approval by default, auto-send, no email, a business without a reminder template, run twice, run concurrently. Verify: `pytest tests/test_reminders.py`.
 4. Job endpoint and setting: 401, 403, 503, 200 with counts, the secret absent from logs, production refuses a missing secret. Verify: `pytest tests/test_jobs_api.py tests/test_settings.py`.
 5. Owner endpoints: list, approve, skip, 401, 404 across tenants, 409 when not pending or the ride is cancelled. Verify: `pytest tests/test_reminders_api.py`.
-6. Reminders screen with unit tests and a 375px screenshot. Verify: frontend lint, format, unit tests and build; `tmp/s14-reminders-375.png`.
+6. Reminders section with unit tests, a Playwright test and 375px screenshots. Verify: frontend lint, format, unit tests, build and `npm run e2e`; `tmp/s14-inbox-reminders.png`.
 
 ## Verify
 
 - Backend: ruff, ruff format, mypy strict and pytest all green.
-- Migration `s14_reminders` downgrades to `s11_messages` and upgrades again (`tmp/s14-migration.txt`).
+- Migration `s14_reminders` downgrades to `s12_payments` and upgrades again (`tmp/s14-migration.txt`).
 - Frontend: lint, format, unit tests and build green.
