@@ -2,7 +2,7 @@
 
 import contextlib
 import threading
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 from pathlib import Path
@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from ridedesk import payments as payments_module
 from ridedesk.adapters.manual import PaymentDue, StandardManualMethod
+from ridedesk.adapters.payments import MockPayments, PaymentLink
 from ridedesk.config.loader import load_vertical
 from ridedesk.config.schema import BusinessConfig, PaymentMethod
 from ridedesk.models import Booking, BookingStatus, Payment, PaymentKind
@@ -219,6 +220,117 @@ def test_no_enabled_manual_method_gives_no_payment_text(
     )
 
     assert text == ""
+
+
+# ---- online payment links in the confirmation (S-13.AC-1) ----
+
+
+class RecordingPayments(MockPayments):
+    """The mock provider, keeping each link request so a test can read it."""
+
+    def __init__(self) -> None:
+        self.requests: list[tuple[Decimal, str, str, dict[str, str]]] = []
+
+    def create_link(
+        self,
+        amount: Decimal,
+        currency: str,
+        reference: str,
+        *,
+        metadata: Mapping[str, str] | None = None,
+    ) -> PaymentLink:
+        self.requests.append((amount, currency, reference, dict(metadata or {})))
+        return super().create_link(amount, currency, reference, metadata=metadata)
+
+
+class DownPayments:
+    def create_link(
+        self,
+        amount: Decimal,
+        currency: str,
+        reference: str,
+        *,
+        metadata: Mapping[str, str] | None = None,
+    ) -> PaymentLink:
+        raise ConnectionError("stripe is down")
+
+
+def with_card(config: BusinessConfig, **changes: object) -> BusinessConfig:
+    """The config with only cash and the online card method turned on."""
+    methods = [
+        m.model_copy(
+            update={"enabled": m.key in {"cash", "card"}, **(changes if m.key == "card" else {})}
+        )
+        for m in config.payment_methods
+    ]
+    return config.model_copy(update={"payment_methods": methods})
+
+
+def test_an_enabled_online_method_adds_a_link_for_the_full_total(
+    session: Session, car_service: BusinessConfig
+) -> None:
+    booking = make_booking(session, CUSTOMER, total="120.00")
+    payments = RecordingPayments()
+
+    lines = payment_instructions(with_card(car_service), booking, payments).splitlines()
+
+    [(amount, currency, reference, metadata)] = payments.requests
+    assert (amount, currency, reference) == (Decimal("120.00"), "USD", booking_number(booking))
+    assert metadata == {
+        "business_id": str(booking.business_id),
+        "booking_id": str(booking.id),
+        "method": "card",
+        "amount": "120.00",
+        "currency": "USD",
+    }
+    assert lines[1] == "Cash: Pay your driver at the end of the ride."
+    assert lines[2].startswith(
+        "Card: Pay securely online with the link in your confirmation. "
+        "Pay USD 120.00 at https://pay.example.test/mock-pay-"
+    )
+
+
+def test_an_online_method_with_a_deposit_links_the_deposit(
+    session: Session, car_service: BusinessConfig
+) -> None:
+    booking = make_booking(session, CUSTOMER, total="120.00")
+    payments = RecordingPayments()
+    config = with_card(car_service, deposit_percent=Decimal(25))
+
+    card = payment_instructions(config, booking, payments).splitlines()[-1]
+
+    [(amount, _, _, metadata)] = payments.requests
+    assert amount == Decimal("30.00")
+    assert metadata["amount"] == "30.00"
+    assert "Pay the 25% deposit, USD 30.00, at https://" in card
+
+
+def test_no_link_without_a_price_without_a_provider_or_when_turned_off(
+    session: Session, car_service: BusinessConfig
+) -> None:
+    unpriced = make_booking(session, CUSTOMER, total=None)
+    priced = make_booking(session, CUSTOMER, total="120.00")
+    payments = RecordingPayments()
+
+    no_price = payment_instructions(with_card(car_service), unpriced, payments)
+    preview = payment_instructions(with_card(car_service), priced)
+    card_off = payment_instructions(car_service, priced, payments)
+
+    assert payments.requests == []
+    for text in (no_price, preview, card_off):
+        assert "Card:" not in text
+        assert "Cash:" in text
+
+
+def test_a_provider_failure_leaves_the_link_out_and_keeps_the_rest(
+    session: Session, car_service: BusinessConfig, caplog: pytest.LogCaptureFixture
+) -> None:
+    booking = make_booking(session, CUSTOMER, total="120.00")
+
+    text = payment_instructions(with_card(car_service), booking, DownPayments())
+
+    assert [line.split(":")[0] for line in text.splitlines()] == ["Payment reference", "Cash"]
+    assert "ConnectionError" in caplog.text
 
 
 # ---- recording payments (S-12.AC-3) ----

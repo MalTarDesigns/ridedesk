@@ -21,6 +21,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy.orm import Session
 
 from ridedesk.adapters.messages import Disabled, EmailMessage, SendResult, SmsMessage
+from ridedesk.adapters.payments import PaymentProvider
 from ridedesk.adapters.registry import Adapters
 from ridedesk.booking_form import MAX_EMAIL
 from ridedesk.config.schema import BusinessConfig
@@ -33,7 +34,7 @@ from ridedesk.models import (
     RecipientKind,
 )
 from ridedesk.payments import booking_number, payment_instructions
-from ridedesk.templates import TemplateError, render_text
+from ridedesk.templates import TemplateError, placeholders, render_text
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +45,9 @@ DRIVER_ASSIGNMENT = "driver_assignment"
 # Form-field keys the core reads, fixed in the same way as the pricing keys.
 CUSTOMER_EMAIL = "email"
 VEHICLE_CLASS = "vehicle_class"
+
+# The variable that carries payment links, so a message without it makes none.
+PAYMENT_INSTRUCTIONS = "payment_instructions"
 
 
 class MessageError(ValueError):
@@ -75,12 +79,16 @@ def _day_and_time(moment: datetime) -> str:
 
 
 def booking_variables(
-    config: BusinessConfig, business: Business, booking: Booking
+    config: BusinessConfig,
+    business: Business,
+    booking: Booking,
+    payments: PaymentProvider | None = None,
 ) -> dict[str, str]:
     """Every variable a template may use: the form fields, then the standard ones.
 
     An optional field the customer left out is empty. The standard names are
     `ridedesk.templates.STANDARD_VARIABLES`, and a test holds the two in step.
+    With a payments provider, `payment_instructions` includes online payment links.
     """
     local = booking.pickup_at.astimezone(ZoneInfo(business.timezone))
     labels = {vehicle.key: vehicle.label for vehicle in config.vehicle_classes}
@@ -101,19 +109,30 @@ def booking_variables(
         pickup_time=_clock(local),
         vehicle_label=labels.get(_text(booking.fields.get(VEHICLE_CLASS)), ""),
         quote_total=total,
-        payment_instructions=payment_instructions(config, booking),
+        payment_instructions=payment_instructions(config, booking, payments),
     )
     return variables
 
 
 def render_message(
-    config: BusinessConfig, business: Business, booking: Booking, kind: str
+    config: BusinessConfig,
+    business: Business,
+    booking: Booking,
+    kind: str,
+    payments: PaymentProvider | None = None,
 ) -> tuple[str, str]:
-    """The subject and body of one message type for a booking."""
+    """The subject and body of one message type for a booking.
+
+    Pass a payments provider only when the message is being sent, so a preview
+    creates no payment link. A template without `{payment_instructions}` never
+    creates one either.
+    """
     template = config.templates.get(kind)
     if template is None:
         raise TemplateError(f"the config has no {kind!r} template")
-    variables = booking_variables(config, business, booking)
+    if PAYMENT_INSTRUCTIONS not in placeholders(template.subject) + placeholders(template.body):
+        payments = None
+    variables = booking_variables(config, business, booking, payments)
     # A subject is one line: collapse every run of whitespace, CR and LF included,
     # so a customer's text can never start a new email header.
     subject = " ".join(render_text(template.subject, variables).split())
@@ -206,7 +225,7 @@ def _send(
         body="",
     )
     try:
-        subject, body = render_message(config, business, booking, kind)
+        subject, body = render_message(config, business, booking, kind, adapters.payments)
         result: SendResult
         if channel == Channel.EMAIL:
             message.subject, message.body = subject, body

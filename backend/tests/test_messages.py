@@ -1,6 +1,6 @@
 import dataclasses
 import uuid
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -11,6 +11,7 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 from ridedesk.adapters.messages import EmailMessage, MockEmail, MockSms, SendResult
+from ridedesk.adapters.payments import MockPayments, PaymentLink
 from ridedesk.adapters.registry import Adapters, build_adapters
 from ridedesk.config import validate_config
 from ridedesk.config.loader import load_vertical
@@ -445,3 +446,48 @@ def test_the_drivers_message_names_the_drop_off(
     _, body = render_message(car_service, business, ride, "driver_assignment")
 
     assert "at 10 Main St. Drop-off JFK Terminal 4." in body
+
+
+class CountingPayments(MockPayments):
+    def __init__(self) -> None:
+        self.links = 0
+
+    def create_link(
+        self,
+        amount: Decimal,
+        currency: str,
+        reference: str,
+        *,
+        metadata: Mapping[str, str] | None = None,
+    ) -> PaymentLink:
+        self.links += 1
+        return super().create_link(amount, currency, reference, metadata=metadata)
+
+
+def test_only_a_sent_confirmation_creates_a_payment_link(
+    session: Session, adapters: Adapters, car_service: BusinessConfig
+) -> None:
+    booking = make_booking(session, CUSTOMER)
+    methods = [
+        m.model_copy(update={"enabled": m.key == "card"}) for m in car_service.payment_methods
+    ]
+    config = car_service.model_copy(update={"payment_methods": methods})
+    payments = CountingPayments()
+    adapters = dataclasses.replace(adapters, payments=payments)
+    business = session.get_one(Business, booking.business_id)
+
+    confirmation = send_booking_confirmation(session, adapters, config, booking)
+    send_driver_details(
+        session,
+        adapters,
+        config,
+        booking,
+        DriverContact(name="Sam", phone="+1 555 0100"),
+        Channel.SMS,
+    )
+    _, preview = render_message(config, business, booking, "confirmation")
+
+    assert payments.links == 1  # the driver message and the preview made none
+    assert "Card: Pay securely online" in confirmation.body
+    assert "https://pay.example.test/mock-pay-" in confirmation.body
+    assert "Card:" not in preview
