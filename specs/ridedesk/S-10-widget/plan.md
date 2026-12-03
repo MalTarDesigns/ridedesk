@@ -4,11 +4,24 @@
 
 **State:** done
 **Updated:** 2026-12-03
-**Now:** Rebased onto `feat/s-9-settings` (PR #10) and green; PR #11 open against it: https://github.com/MalTarDesigns/ridedesk/pull/11
-**Done:** Tasks 1 to 8, then the rebase changes below. Verify green after the rebase: ruff, ruff format, mypy strict, pytest 653 passed (10 skipped live contract tests); frontend lint, format, unit tests (dashboard 169, widget 22), both builds; Playwright 13 passed (the widget booking and isolation tests at 375px and 1280px, plus every dashboard test). The widget is one file, `main.js`, 163 kB raw, 54 kB gzipped. Evidence: `tmp/s10-frontend-checks.txt`, `tmp/s10-e2e.txt`, `tmp/s10-*.png`.
+**Now:** PR #11 (https://github.com/MalTarDesigns/ridedesk/pull/11), rebased onto the final `feat/s-9-settings` (7e3c1f7) with the review changes below.
+**Done:** Tasks 1 to 8, the rebase changes and the review changes below. Verify green: ruff, ruff format, mypy strict, pytest 733 passed (10 skipped live contract tests); frontend lint, format, unit tests (dashboard 177, widget 29), both builds; Playwright 14 passed (the widget booking and isolation tests at 375px and 1280px, plus every dashboard test). The widget is one file, `main.js`, 167 kB raw, 55 kB gzipped. Evidence: `tmp/s10-backend-checks.txt`, `tmp/s10-frontend-checks.txt`, `tmp/s10-e2e.txt`, `tmp/s10-*.png`.
 **Next:** Merge after PR #10.
 **Blockers:** None.
 **Notes:** The hostile page caught a real leak on its first run: the tokens were in `rem`, so the page's `html { font-size: 24px }` scaled the whole widget by 1.5. The tokens mixin now takes a `$unit`; the dashboard keeps `rem` and the widget uses `em`, relative to the host's reset `medium` size, which still follows the visitor's browser font setting. The widget's breakpoint is a container query (`min-width`), because the widget's width is the column the website gives it, not the viewport. Runs in parallel with S-6 to S-9 and rebases once onto the branch the coordinator names before its PR. No migration: the allowed origins live in the business config, which already has per-business overrides.
+
+Review changes (PR #11):
+- Rebase onto the final S-9: the receipt is built right after the commit and before the session closes, and customers never get a `BookingCreated` built. `test_an_unusual_request_from_the_site_gets_a_receipt_and_still_its_draft`.
+- Abuse controls, in-app (`ridedesk/rate_limit.py`, `api/customers.py`, `api/public_routes.py`): per address, 30 quotes a minute, 5 customer bookings in 10 minutes and 60 preflights a minute, each a 429 with `Retry-After`; at most `widget.daily_booking_limit` online requests per business a day (default 200, counted in the database); a 32 KB body cap on the public routes (413, or 411 without a length); a honeypot field that gets a made-up receipt and stores nothing; at most 20 AI drafts per business an hour, after which a request gets an `unavailable` suggestion. The owner on his own site is never limited. Tests: `tests/test_public_limits.py`.
+- The in-memory limits are per process: right for v1's single instance (S-18 decides scaling). Go-live items for S-18: a Cloudflare rate-limit rule on the public routes, Turnstile on the form, and a Google Maps key restricted to the API with a daily quota and a budget alert. Behind a proxy the address is the proxy's until S-18 configures the trusted forwarded header.
+- `Vary: Origin` on every response on the public routes, with or without an Origin, preflights included. An OPTIONS that is not a preflight passes through to the app.
+- `RIDEDESK_CORS_DEV_ORIGINS` defaults to `[]`. `.env.example`, Docker Compose, the test settings and the CI end-to-end job set the local test pages.
+- `branding.font_family` is at most 200 characters of letters, digits, spaces, commas, quotes and hyphens, so it cannot end the CSS declaration it is written into.
+- The whole booking only for the business's owner, logged in and same-origin (the rule of `check_same_origin`); anyone else, the owner on another site and the owner of another business included, gets a receipt.
+- Each business's allowed origins are cached for 60 seconds (`OriginCache`).
+- Quoting treats a total that would not fit `Numeric(10, 2)` as unpriceable: a 422 at `total` with a customer-safe message from the quote endpoint, and a saved request without a quote and with `missing_info`.
+- Widget: after a 422 focus moves to the first `aria-invalid` field, and the alert says "highlighted" only when a field is; otherwise it shows the API's messages. The quote hint asks to check a filled-in detail it rejected instead of to add it. A 429 shows the API's sentence. Two-tone focus ring (a text-colored outline over a surface-colored halo), `:host { direction: ltr; unicode-bidi: isolate }`, and the region is named by its heading only once the heading exists (`aria-label` before).
+- README: the bundle name is left to S-18, and `api-url` must be `https`.
 
 Changes at the rebase onto S-9:
 - Customers get a receipt from `POST bookings`: `booking_number`, `status` and `estimate` (currency and total, or null when it could not be priced). The business's logged-in owner still gets the whole booking. Flags, their reasons, the breakdown and the stored fields never reach a customer. Tests: `test_a_customer_gets_a_receipt_without_internal_details`, `test_a_request_that_cannot_be_priced_has_no_estimate`, `test_the_owner_still_gets_the_full_booking_back`. Tests that act on a customer's request look its id up from the booking number (`Api.requested_id`).
@@ -17,7 +30,7 @@ Changes at the rebase onto S-9:
 
 Decided now, built later:
 - Who hosts the bundle in production (the API, a CDN or the website itself): S-18 and S-19. The widget calls the API on the origin it was loaded from unless `api-url` says otherwise, so either works.
-- Production sets `RIDEDESK_CORS_DEV_ORIGINS` to `[]`: S-18, with the other production settings.
+- The edge controls (Cloudflare rate limit, Turnstile, a restricted Maps key with a quota and budget alert), the trusted forwarded header, and a stable bundle name: S-18.
 - Setting a business's allowed origins from the Settings page: not planned for v1. They are set once at onboarding as a config override.
 
 ## Approach
