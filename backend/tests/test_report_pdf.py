@@ -48,9 +48,13 @@ def test_the_pdf_holds_the_weeks_totals(session: Session, config: BusinessConfig
     assert "Nov 30 to Dec 6, 2026" in text
     # The seeded week, as asserted number by number in test_reports.py.
     assert "Bookings 5" in text
-    assert "Estimated revenue $595.50" in text
-    assert "Collected $465.50" in text
+    assert "Estimated revenue $605.50" in text
+    assert "Collected $525.50" in text
+    assert "Card $60.00" in text  # paid online through Stripe (S-13)
     assert "Venmo -$50.00" in text
+    assert "Ali Khan 2" in text
+    assert "Ben Ortiz 2" in text
+    assert "Unassigned 1" in text
     assert "Average response time 20 min" in text
 
 
@@ -112,7 +116,7 @@ def test_the_owner_downloads_the_week_as_a_pdf(api: Api, owner: uuid.UUID) -> No
         == 'attachment; filename="weekly-report-2026-W49.pdf"'
     )
     assert response.content.startswith(b"%PDF")
-    assert "Estimated revenue $595.50" in text_of(response.content)
+    assert "Estimated revenue $605.50" in text_of(response.content)
 
 
 def test_the_pdf_needs_the_owner(api: Api) -> None:

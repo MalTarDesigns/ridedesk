@@ -18,7 +18,7 @@ from ridedesk.reports import WeeklyReport
 SOURCE_LABELS = {"online": "Online", "phone": "Phone"}
 BLACK = "#000000"
 GREY = "#555555"
-LINE = 7  # row height in mm
+LINE = 6  # row height in mm, so a full week fits on one A4 page
 
 
 def render_weekly_pdf(report: WeeklyReport, config: BusinessConfig) -> bytes:
@@ -135,9 +135,7 @@ def _rides_per_driver(pdf: _Page, report: WeeklyReport) -> None:
     if not report.rides_per_driver:
         pdf.note("No rides this week.")
     for row in report.rides_per_driver:
-        # The same fallback as the screen until S-7 brings driver names.
-        name = row.name or (f"Driver {str(row.driver_id)[:8]}" if row.driver_id else "Unassigned")
-        pdf.row(name, str(row.rides))
+        pdf.row(row.name or "Unassigned", str(row.rides))
 
 
 # Keyed by the config's `reports.metrics`, the same keys the screen reads.
