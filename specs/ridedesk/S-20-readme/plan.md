@@ -15,6 +15,24 @@ Decided now, built later:
 - Cost per booking is a documented SQL query, not a CLI command: it is read once, by hand, and needs nothing a query cannot do. A command can come later if the number is wanted on a schedule.
 - The license is the owner's choice; the README says "to be decided".
 
+Review changes (PR #21 review, 3 December 2026):
+- H1: the funeral home example quotes its pickup label, so it is valid YAML. A one-off script read the README's YAML, put its sections over `car_service.yaml` and validated the result with `BusinessConfig` (transcript in `tmp/s20-funeral-home-check.txt`).
+- M1: the AI decision says the quote comes only from `pricing.py`, only the owner can replace it with their own price, and the model never sets a price.
+- M2: the quick-add caption says its parse answer is stubbed, since there is no live model key yet.
+- M3: the pitch and the contract-test lines say the eval set and scoring command are ready to run once a key exists, and the live contract runs wait on provider keys.
+- M4: Project status is written for the merged state.
+- M5: the `compose-smoke` line says what that job checks (the stack starts, the API and the dashboard answer) and that seeding and login are not part of it.
+- M6: trying another vertical with `seed-demo` needs a fresh database, since an existing demo business keeps its vertical.
+- M7: `seed-demo` names the business from the vertical's `profile.name` and refuses an unknown vertical (`backend/tests/test_cli.py`).
+- L8: `GET .../booking-form` adds `option_labels` (additive), and the booking detail and the booking form show "Luxury SUV" and "Airport transfer" instead of the stored keys (`booking-detail.spec.ts`, `test_booking_form_api.py`). The widget already shows option labels; its estimate lines come from `pricing.py` and still name the vehicle class by its key ("Airport flat rate (JFK, sedan)"), left as is.
+- L1: the Stripe webhook arrow in the diagram goes to the web service.
+- L5: the iframe stays under "Considered" with no reason given, since no plan or code records one.
+- L9: the docs say "the owner" and "they", not "he".
+- L11: the fresh-clone date is written "3 December 2026".
+- L13: the widget was rebuilt and measured: 167,072 bytes, 55,005 bytes gzipped.
+- L14: the Notion ticket links in `backlog.md` are replaced with "Notion (internal)".
+- The screenshots were retaken on a fresh database, with the new business name and option labels.
+
 ## Approach
 
 **1. README restructured, nothing lost.** The new sections come first, in the order a reader needs them: two pitches (hiring manager, business owner), the Mermaid architecture diagram, a feature tour with 375px screenshots, the local run, testing and CI, design decisions in short, adding a vertical, adding a payment method, using the API from another app, eval results, cost per booking, deploy, project status, the demo, then a "Reference" part holding the detailed sections the earlier stories wrote (configuration, adapters, messages, payments, Stripe, reminders, weekly report, the API table, AI intake, evals, dashboard, widget, deploy details). Heading text is kept so existing anchors still work.
