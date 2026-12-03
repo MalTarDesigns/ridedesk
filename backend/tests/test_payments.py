@@ -292,6 +292,22 @@ def test_an_enabled_online_method_adds_a_link_for_the_full_total(
     )
 
 
+def test_the_link_charges_the_owners_price_when_he_set_one(
+    session: Session, car_service: BusinessConfig
+) -> None:
+    booking = make_booking(session, CUSTOMER, total="120.00")
+    booking.owner_price = Decimal("95.00")
+    session.commit()
+    payments = RecordingPayments()
+
+    card = payment_instructions(with_card(car_service), booking, payments).splitlines()[-1]
+
+    [(amount, _, _, metadata)] = payments.requests
+    assert amount == Decimal("95.00")
+    assert metadata["amount"] == "95.00"
+    assert "Pay USD 95.00 at https://" in card
+
+
 def test_an_online_method_with_a_deposit_links_the_deposit(
     session: Session, car_service: BusinessConfig
 ) -> None:

@@ -13,7 +13,7 @@ from pydantic import SecretStr
 
 from ridedesk.adapters import registry
 from ridedesk.adapters.payments import StripePayments
-from ridedesk.settings import Settings
+from tests.factories import suite_settings
 
 
 class FakePaymentLinks:
@@ -83,7 +83,7 @@ def test_an_amount_that_is_not_whole_cents_is_refused(amount: str) -> None:
 
 @pytest.mark.parametrize("key", [None, ""])
 def test_the_stripe_provider_needs_a_secret_key(key: str | None) -> None:
-    settings = Settings(
+    settings = suite_settings(
         payments_provider="stripe", stripe_secret_key=None if key is None else SecretStr(key)
     )
 
@@ -92,7 +92,7 @@ def test_the_stripe_provider_needs_a_secret_key(key: str | None) -> None:
 
 
 def test_the_stripe_provider_builds_with_a_key() -> None:
-    settings = Settings(payments_provider="stripe", stripe_secret_key=SecretStr("sk_test_x"))
+    settings = suite_settings(payments_provider="stripe", stripe_secret_key=SecretStr("sk_test_x"))
 
     assert isinstance(registry.PAYMENTS["stripe"](settings), StripePayments)
 
@@ -100,9 +100,9 @@ def test_the_stripe_provider_builds_with_a_key() -> None:
 @pytest.mark.parametrize("key", ["sk_live_x", "rk_live_x"])
 def test_a_live_key_is_refused_outside_production(key: str) -> None:
     with pytest.raises(ValueError, match="live key"):
-        Settings(stripe_secret_key=SecretStr(key))
+        suite_settings(stripe_secret_key=SecretStr(key))
 
-    production = Settings(
+    production = suite_settings(
         env="production",
         email_provider="disabled",
         sms_provider="disabled",

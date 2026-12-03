@@ -109,9 +109,9 @@ def deliver(api: Api, event: dict[str, Any], *, sign: str | None = None, **heade
 
 def business_with_booking(api: Api) -> tuple[uuid.UUID, str]:
     business = api.business(overrides={"payment_methods": [CASH, CARD]})
-    booking = book(api, business).json()
-    assert booking["quote"]["total"] == "144.00"
-    return business, booking["id"]
+    response = book(api, business)
+    assert response.json()["estimate"]["total"] == "144.00"
+    return business, api.requested_id(business, response)
 
 
 def payment_summary(api: Api, business: uuid.UUID, booking: str) -> Any:
