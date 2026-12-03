@@ -4,8 +4,8 @@
 
 **State:** in progress
 **Updated:** 2026-12-03
-**Now:** `feat/s-17-evals` sits on S-4 (`feat/s-4-intake-parser`, head `17fc40b`). The eval half (AC-1 to AC-3) is built and pushed; no PR yet.
-**Done:** Plan, tasks 1 to 5. Verify green: ruff, ruff format, mypy strict, pytest 237 passed and 2 skipped (the live Anthropic contract tests, no key), 26 of them in `test_evals.py`. A mock run prints the full report with every call falling back (`tmp/s17-mock-run.txt`).
+**Now:** `feat/s-17-evals` sits on S-4 (`feat/s-4-intake-parser`, head `03eeded`, PR #4). The eval half (AC-1 to AC-3) is built and pushed; no PR yet.
+**Done:** Plan, tasks 1 to 5. Verify green: ruff, ruff format, mypy strict, pytest 260 passed and 2 skipped (the live Anthropic contract tests, no key), 26 of them in `test_evals.py`. A mock run prints the full report with every call falling back (`tmp/s17-mock-run.txt`).
 **Next:** The AI call log screen (AC-4) once S-5's Angular app lands, then the PR against `feat/s-4-intake-parser`. The README results table after the first workflow run with a key.
 **Blockers:** No Anthropic API key yet (see `project.md`, Needs from people), so the README holds no results table. Every test uses the mock.
 **Notes:** The samples live in `backend/evals/`, not at the repo root: the uv project, the Docker build context and the tests all sit in `backend/`, and the tests check the samples against the vertical's form, so they must be readable from there.
