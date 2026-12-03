@@ -16,6 +16,8 @@ def clean_environment(monkeypatch: pytest.MonkeyPatch) -> None:
         "RIDEDESK_SMS_PROVIDER",
         "RIDEDESK_RESEND_API_KEY",
         "RIDEDESK_EMAIL_FROM",
+        "RIDEDESK_TRUSTED_PROXY_HOPS",
+        "RIDEDESK_PROXY_SECRET",
     ):
         monkeypatch.delenv(name, raising=False)
 
@@ -158,3 +160,36 @@ def test_production_needs_a_job_secret_of_at_least_32_characters(
 
     monkeypatch.setenv("RIDEDESK_JOB_SECRET", "x" * 32)
     assert Settings(_env_file=None).job_secret is not None
+
+
+def test_owner_origins_are_normalized() -> None:
+    settings = suite_settings(
+        owner_origins=["HTTPS://App.Example.com/", " https://ridedesk-web-123.us-central1.run.app "]
+    )
+
+    assert settings.owner_origins == [
+        "https://app.example.com",
+        "https://ridedesk-web-123.us-central1.run.app",
+    ]
+
+
+@pytest.mark.parametrize("bad", ["app.example.com", "https://app.example.com/login", "https://"])
+def test_an_owner_origin_must_be_a_bare_origin(bad: str) -> None:
+    with pytest.raises(ValidationError, match="RIDEDESK_OWNER_ORIGINS"):
+        suite_settings(owner_origins=[bad])
+
+
+def test_production_with_more_than_one_hop_needs_a_proxy_secret(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("RIDEDESK_ENV", "production")
+    monkeypatch.setenv("RIDEDESK_EMAIL_PROVIDER", "disabled")
+    monkeypatch.setenv("RIDEDESK_SMS_PROVIDER", "disabled")
+    monkeypatch.setenv("RIDEDESK_JOB_SECRET", "x" * 32)
+    monkeypatch.setenv("RIDEDESK_TRUSTED_PROXY_HOPS", "2")
+
+    with pytest.raises(ValidationError, match="RIDEDESK_PROXY_SECRET"):
+        Settings(_env_file=None)
+
+    monkeypatch.setenv("RIDEDESK_PROXY_SECRET", "x" * 32)
+    assert Settings(_env_file=None).trusted_proxy_hops == 2

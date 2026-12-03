@@ -1,8 +1,9 @@
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal, Self
+from urllib.parse import urlsplit
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # A shared secret short enough to guess is no guard. `openssl rand -hex 32` gives 64.
@@ -35,9 +36,15 @@ class Settings(BaseSettings):
     # on the web service forwarding the header adds a second. See docs/deploy.md.
     trusted_proxy_hops: int = Field(default=0, ge=0)
 
+    # Shared secret nginx sends in X-RideDesk-Proxy. When set, only requests
+    # carrying it are trusted for every hop above; anything else (a direct call
+    # to the API's run.app URL) is trusted for Cloud Run's front end only.
+    proxy_secret: SecretStr | None = None
+
     # Origins the dashboard is served from when that is not the API's own host,
     # because a reverse proxy sits between them (nginx on the web service in
     # production). Owner writes from these origins pass the same-origin check.
+    # Stored normalized: lowercase scheme and host, no trailing slash.
     owner_origins: list[str] = []
 
     # Origins allowed to call the widget's public routes for every business, on
@@ -83,6 +90,26 @@ class Settings(BaseSettings):
     # X-RideDesk-Job-Secret header. Unset, the job endpoints refuse every call.
     job_secret: SecretStr | None = None
 
+    @field_validator("owner_origins")
+    @classmethod
+    def _normalize_owner_origins(cls, origins: list[str]) -> list[str]:
+        normalized = []
+        for origin in origins:
+            value = normalize_origin(origin)
+            if value is None:
+                raise ValueError(
+                    f"RIDEDESK_OWNER_ORIGINS: {origin!r} is not an origin like https://app.example.com"
+                )
+            normalized.append(value)
+        return normalized
+
+    @model_validator(mode="after")
+    def _production_proxy_hops_need_a_secret(self) -> Self:
+        # Without it, a direct call could claim to have come through nginx.
+        if self.env == "production" and self.trusted_proxy_hops > 1 and not self.proxy_secret:
+            raise ValueError("RIDEDESK_TRUSTED_PROXY_HOPS above 1 needs RIDEDESK_PROXY_SECRET")
+        return self
+
     @model_validator(mode="after")
     def _no_mock_messages_in_production(self) -> Self:
         if self.env == "production":
@@ -117,6 +144,16 @@ class Settings(BaseSettings):
         if self.env != "production" and key.startswith(("sk_live_", "rk_live_")):
             raise ValueError("RIDEDESK_STRIPE_SECRET_KEY is a live key: use a test key (sk_test_)")
         return self
+
+
+def normalize_origin(value: str) -> str | None:
+    """`scheme://host[:port]` in lowercase, or None when value is not a bare origin."""
+    parts = urlsplit(value.strip())
+    if not parts.scheme or not parts.netloc or parts.path not in ("", "/"):
+        return None
+    if parts.query or parts.fragment:
+        return None
+    return f"{parts.scheme.lower()}://{parts.netloc.lower()}"
 
 
 @lru_cache

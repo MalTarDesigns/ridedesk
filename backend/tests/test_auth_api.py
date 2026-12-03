@@ -274,7 +274,7 @@ def test_behind_a_proxy_failures_are_counted_per_real_client(
 def test_login_from_a_listed_owner_origin_is_accepted(database_url: str, owner: Owner) -> None:
     # The dashboard on its own domain reaches the API through a reverse proxy, so
     # the API sees another Host. Its origin is listed, so login works.
-    with proxied_client(database_url, owner_origins=["https://app.example.com"]) as client:
+    with proxied_client(database_url, owner_origins=["https://App.Example.com/"]) as client:
         response = client.post(
             "/v1/auth/login",
             json={"email": owner.email, "password": PASSWORD},

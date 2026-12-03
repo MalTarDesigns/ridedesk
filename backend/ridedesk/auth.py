@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session
 
 from ridedesk.db import get_session
 from ridedesk.models import Business, Owner, OwnerSession
+from ridedesk.settings import normalize_origin
 
 # Owner responses: never stored by the browser cache or a shared cache.
 NO_STORE = "private, no-store"
@@ -175,7 +176,7 @@ def is_same_origin(request: Request) -> bool:
     origin = request.headers.get("origin")
     if origin is None or urlsplit(origin).netloc == request.headers.get("host"):
         return True
-    return origin in request.app.state.settings.owner_origins
+    return normalize_origin(origin) in request.app.state.settings.owner_origins
 
 
 def get_current_owner(request: Request, owner: MaybeOwnerDep) -> Owner:

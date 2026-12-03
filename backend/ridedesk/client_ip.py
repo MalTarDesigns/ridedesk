@@ -1,8 +1,12 @@
 """The caller's IP address, for limits counted per address (login, public routes)."""
 
+import hmac
+
 from fastapi import Request
 
 from ridedesk.settings import Settings
+
+PROXY_HEADER = "X-RideDesk-Proxy"
 
 
 def client_address(request: Request) -> str:
@@ -13,16 +17,26 @@ def client_address(request: Request) -> str:
 
     Behind proxies (Cloud Run's front end, and nginx in front of the dashboard),
     each proxy appends the address it received the request from. The real
-    client is therefore the entry `trusted_proxy_hops` places from the right.
-    Entries further left came from the client and are never used. A request
-    with fewer entries than hops skipped a proxy, so the first entry, the
-    nearest to the client that exists, is used.
+    client is therefore the entry `hops` places from the right. Entries further
+    left came from the client and are never used. A request with fewer entries
+    than hops skipped a proxy, so the first entry, the nearest to the client
+    that exists, is used.
+
+    When a proxy secret is configured, every configured hop is trusted only for
+    requests that carry it in X-RideDesk-Proxy (nginx adds it). Anything else
+    reached the API directly, through Cloud Run's front end alone, so one hop.
     """
     settings: Settings = request.app.state.settings
     peer = request.client.host if request.client else "unknown"
     hops = settings.trusted_proxy_hops
     if hops == 0:
         return peer
+    secret = settings.proxy_secret
+    # Constant-time comparison, so the secret cannot be found by timing it.
+    if secret is not None and not hmac.compare_digest(
+        request.headers.get(PROXY_HEADER, "").encode(), secret.get_secret_value().encode()
+    ):
+        hops = 1
     forwarded = [
         entry.strip()
         for header in request.headers.getlist("x-forwarded-for")
