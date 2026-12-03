@@ -1,8 +1,3 @@
-<header class="intro">
-  <h1>Settings</h1>
-  <p>Prices apply to new quotes. Existing bookings keep the price they were quoted.</p>
-</header>
-
 @switch (status()) {
   @case ('loading') {
     <mat-spinner class="rd-spinner" diameter="40" aria-label="Loading settings" />
@@ -32,214 +27,225 @@
           }
         </div>
 
-        <section aria-labelledby="prices-title">
-          <h2 id="prices-title">Prices</h2>
+        @if (section() === 'prices') {
+          <section aria-labelledby="prices-title">
+            <h2 id="prices-title">Prices</h2>
+            <p class="hint">
+              Prices apply to new quotes. Existing bookings keep the price they were quoted.
+            </p>
 
-          @let prices = f.controls.pricing.controls;
-          <fieldset>
-            <legend>Base fare</legend>
-            @for (vehicle of loaded()!.vehicle_classes; track vehicle.key) {
-              <ng-container
-                *ngTemplateOutlet="
-                  money;
-                  context: {
-                    $implicit: prices.base_fare.controls[vehicle.key],
-                    label: vehicle.label,
-                  }
-                "
-              />
-            }
-          </fieldset>
-
-          <fieldset>
-            <legend>Hourly charters</legend>
-            @for (vehicle of loaded()!.vehicle_classes; track vehicle.key) {
-              <ng-container
-                *ngTemplateOutlet="
-                  money;
-                  context: {
-                    $implicit: prices.hourly.controls.rate.controls[vehicle.key],
-                    label: vehicle.label + ' per hour',
-                  }
-                "
-              />
-            }
-            @let minimum = prices.hourly.controls.minimum_hours;
-            <mat-form-field appearance="outline">
-              <mat-label>Minimum hours</mat-label>
-              <input
-                matInput
-                type="number"
-                inputmode="numeric"
-                min="1"
-                step="1"
-                [formControl]="minimum"
-              />
-              <mat-error>{{ errorText(minimum) }}</mat-error>
-            </mat-form-field>
-          </fieldset>
-
-          <fieldset>
-            <legend>Distance</legend>
-            @let perMile = prices.per_mile;
-            <mat-form-field appearance="outline">
-              <mat-label>Per mile</mat-label>
-              <span matTextPrefix>{{ currencySymbol() }}&nbsp;</span>
-              <input matInput inputmode="decimal" [formControl]="perMile" />
-              <mat-error>{{ errorText(perMile) }}</mat-error>
-            </mat-form-field>
-          </fieldset>
-
-          @if (prices.airport_flat_rates.length) {
+            @let prices = f.controls.pricing.controls;
             <fieldset>
-              <legend>Airport flat rates</legend>
-              @for (rate of prices.airport_flat_rates.controls; track $index) {
+              <legend>Base fare</legend>
+              @for (vehicle of loaded()!.vehicle_classes; track vehicle.key) {
                 <ng-container
                   *ngTemplateOutlet="
                     money;
                     context: {
-                      $implicit: rate.controls.amount,
-                      label:
-                        rate.controls.airport.value +
-                        ', ' +
-                        (classLabels().get(rate.controls.vehicle_class.value) ??
-                          rate.controls.vehicle_class.value),
+                      $implicit: prices.base_fare.controls[vehicle.key],
+                      label: vehicle.label,
                     }
                   "
                 />
               }
             </fieldset>
-          }
 
-          @if (prices.after_hours.enabled) {
-            @let late = prices.after_hours.controls;
             <fieldset>
-              <legend>After-hours surcharge</legend>
-              <div class="pair">
-                <mat-form-field appearance="outline">
-                  <mat-label>From</mat-label>
-                  <input matInput type="time" [formControl]="late.start" />
-                  <mat-error>{{ errorText(late.start) }}</mat-error>
-                </mat-form-field>
-                <mat-form-field appearance="outline">
-                  <mat-label>Until</mat-label>
-                  <input matInput type="time" [formControl]="late.end" />
-                  <mat-error>{{ errorText(late.end) }}</mat-error>
-                </mat-form-field>
-              </div>
+              <legend>Hourly charters</legend>
+              @for (vehicle of loaded()!.vehicle_classes; track vehicle.key) {
+                <ng-container
+                  *ngTemplateOutlet="
+                    money;
+                    context: {
+                      $implicit: prices.hourly.controls.rate.controls[vehicle.key],
+                      label: vehicle.label + ' per hour',
+                    }
+                  "
+                />
+              }
+              @let minimum = prices.hourly.controls.minimum_hours;
+              <mat-form-field appearance="outline">
+                <mat-label>Minimum hours</mat-label>
+                <input
+                  matInput
+                  type="number"
+                  inputmode="numeric"
+                  min="1"
+                  step="1"
+                  [formControl]="minimum"
+                />
+                <mat-error>{{ errorText(minimum) }}</mat-error>
+              </mat-form-field>
+            </fieldset>
+
+            <fieldset>
+              <legend>Distance</legend>
+              @let perMile = prices.per_mile;
+              <mat-form-field appearance="outline">
+                <mat-label>Per mile</mat-label>
+                <span matTextPrefix>{{ currencySymbol() }}&nbsp;</span>
+                <input matInput inputmode="decimal" [formControl]="perMile" />
+                <mat-error>{{ errorText(perMile) }}</mat-error>
+              </mat-form-field>
+            </fieldset>
+
+            @if (prices.airport_flat_rates.length) {
+              <fieldset>
+                <legend>Airport flat rates</legend>
+                @for (rate of prices.airport_flat_rates.controls; track $index) {
+                  <ng-container
+                    *ngTemplateOutlet="
+                      money;
+                      context: {
+                        $implicit: rate.controls.amount,
+                        label:
+                          rate.controls.airport.value +
+                          ', ' +
+                          (classLabels().get(rate.controls.vehicle_class.value) ??
+                            rate.controls.vehicle_class.value),
+                      }
+                    "
+                  />
+                }
+              </fieldset>
+            }
+
+            @if (prices.after_hours.enabled) {
+              @let late = prices.after_hours.controls;
+              <fieldset>
+                <legend>After-hours surcharge</legend>
+                <div class="pair">
+                  <mat-form-field appearance="outline">
+                    <mat-label>From</mat-label>
+                    <input matInput type="time" [formControl]="late.start" />
+                    <mat-error>{{ errorText(late.start) }}</mat-error>
+                  </mat-form-field>
+                  <mat-form-field appearance="outline">
+                    <mat-label>Until</mat-label>
+                    <input matInput type="time" [formControl]="late.end" />
+                    <mat-error>{{ errorText(late.end) }}</mat-error>
+                  </mat-form-field>
+                </div>
+                <ng-container
+                  *ngTemplateOutlet="
+                    percent;
+                    context: { $implicit: late.surcharge_percent, label: 'Surcharge' }
+                  "
+                />
+              </fieldset>
+            }
+
+            <fieldset>
+              <legend>Gratuity</legend>
               <ng-container
                 *ngTemplateOutlet="
                   percent;
-                  context: { $implicit: late.surcharge_percent, label: 'Surcharge' }
+                  context: { $implicit: prices.gratuity_percent, label: 'Gratuity' }
                 "
               />
             </fieldset>
-          }
+          </section>
+        }
 
-          <fieldset>
-            <legend>Gratuity</legend>
-            <ng-container
-              *ngTemplateOutlet="
-                percent;
-                context: { $implicit: prices.gratuity_percent, label: 'Gratuity' }
-              "
-            />
-          </fieldset>
-        </section>
+        @if (section() === 'payments') {
+          <section aria-labelledby="payments-title">
+            <h2 id="payments-title">Payment methods</h2>
+            <p class="hint">Customers see the handle with your payment instructions.</p>
+            @for (method of f.controls.payment_methods.controls; track method.controls.key.value) {
+              @let info = loaded()!.payment_methods[$index];
+              <fieldset class="row">
+                <legend>{{ info.display_name }}</legend>
+                <mat-slide-toggle [formControl]="method.controls.enabled">
+                  Accept {{ info.display_name }}
+                </mat-slide-toggle>
+                @if (info.kind === 'manual') {
+                  <mat-form-field appearance="outline">
+                    <mat-label>{{ info.display_name }} handle</mat-label>
+                    <input matInput autocomplete="off" [formControl]="method.controls.handle" />
+                    <mat-error>{{ errorText(method.controls.handle) }}</mat-error>
+                  </mat-form-field>
+                } @else {
+                  <p class="hint">Paid online with the link in the confirmation.</p>
+                }
+              </fieldset>
+            }
+          </section>
+        }
 
-        <section aria-labelledby="payments-title">
-          <h2 id="payments-title">Payment methods</h2>
-          <p class="hint">Customers see the handle with your payment instructions.</p>
-          @for (method of f.controls.payment_methods.controls; track method.controls.key.value) {
-            @let info = loaded()!.payment_methods[$index];
-            <fieldset class="row">
-              <legend>{{ info.display_name }}</legend>
-              <mat-slide-toggle [formControl]="method.controls.enabled">
-                Accept {{ info.display_name }}
-              </mat-slide-toggle>
-              @if (info.kind === 'manual') {
+        @if (section() === 'hours') {
+          <section aria-labelledby="hours-title">
+            <h2 id="hours-title">Business hours</h2>
+            <p class="hint">A closing time before the opening time runs past midnight.</p>
+            @for (row of f.controls.hours.controls; track row.controls.day.value) {
+              @let day = weekdays[$index].label;
+              <fieldset class="row">
+                <legend>{{ day }}</legend>
+                <mat-slide-toggle [formControl]="row.controls.isOpen"
+                  >Open on {{ day }}</mat-slide-toggle
+                >
+                @if (row.controls.isOpen.value) {
+                  <div class="pair">
+                    <mat-form-field appearance="outline">
+                      <mat-label>Opens</mat-label>
+                      <input
+                        matInput
+                        type="time"
+                        [formControl]="row.controls.open"
+                        [attr.aria-label]="day + ' opens'"
+                      />
+                      <mat-error>{{ errorText(row.controls.open) }}</mat-error>
+                    </mat-form-field>
+                    <mat-form-field appearance="outline">
+                      <mat-label>Closes</mat-label>
+                      <input
+                        matInput
+                        type="time"
+                        [formControl]="row.controls.close"
+                        [attr.aria-label]="day + ' closes'"
+                      />
+                      <mat-error>{{ errorText(row.controls.close) }}</mat-error>
+                    </mat-form-field>
+                  </div>
+                }
+              </fieldset>
+            }
+          </section>
+        }
+
+        @if (section() === 'messages') {
+          <section aria-labelledby="messages-title">
+            <h2 id="messages-title">Messages</h2>
+            <p class="hint">
+              Words in braces, like {{ '{' }}customer_name{{ '}' }}, are filled in for each booking.
+            </p>
+            @for (key of templateKeys(); track key) {
+              @let message = f.controls.templates.controls[key].controls;
+              @let name = readableKey(key);
+              <fieldset class="row">
+                <legend>{{ name }}</legend>
                 <mat-form-field appearance="outline">
-                  <mat-label>{{ info.display_name }} handle</mat-label>
-                  <input matInput autocomplete="off" [formControl]="method.controls.handle" />
-                  <mat-error>{{ errorText(method.controls.handle) }}</mat-error>
+                  <mat-label>Subject</mat-label>
+                  <input
+                    matInput
+                    [formControl]="message.subject"
+                    [attr.aria-label]="name + ' subject'"
+                  />
+                  <mat-error>{{ errorText(message.subject) }}</mat-error>
                 </mat-form-field>
-              } @else {
-                <p class="hint">Paid online with the link in the confirmation.</p>
-              }
-            </fieldset>
-          }
-        </section>
-
-        <section aria-labelledby="hours-title">
-          <h2 id="hours-title">Business hours</h2>
-          <p class="hint">A closing time before the opening time runs past midnight.</p>
-          @for (row of f.controls.hours.controls; track row.controls.day.value) {
-            @let day = weekdays[$index].label;
-            <fieldset class="row">
-              <legend>{{ day }}</legend>
-              <mat-slide-toggle [formControl]="row.controls.isOpen"
-                >Open on {{ day }}</mat-slide-toggle
-              >
-              @if (row.controls.isOpen.value) {
-                <div class="pair">
-                  <mat-form-field appearance="outline">
-                    <mat-label>Opens</mat-label>
-                    <input
-                      matInput
-                      type="time"
-                      [formControl]="row.controls.open"
-                      [attr.aria-label]="day + ' opens'"
-                    />
-                    <mat-error>{{ errorText(row.controls.open) }}</mat-error>
-                  </mat-form-field>
-                  <mat-form-field appearance="outline">
-                    <mat-label>Closes</mat-label>
-                    <input
-                      matInput
-                      type="time"
-                      [formControl]="row.controls.close"
-                      [attr.aria-label]="day + ' closes'"
-                    />
-                    <mat-error>{{ errorText(row.controls.close) }}</mat-error>
-                  </mat-form-field>
-                </div>
-              }
-            </fieldset>
-          }
-        </section>
-
-        <section aria-labelledby="messages-title">
-          <h2 id="messages-title">Messages</h2>
-          <p class="hint">
-            Words in braces, like {{ '{' }}customer_name{{ '}' }}, are filled in for each booking.
-          </p>
-          @for (key of templateKeys(); track key) {
-            @let message = f.controls.templates.controls[key].controls;
-            @let name = readableKey(key);
-            <fieldset class="row">
-              <legend>{{ name }}</legend>
-              <mat-form-field appearance="outline">
-                <mat-label>Subject</mat-label>
-                <input
-                  matInput
-                  [formControl]="message.subject"
-                  [attr.aria-label]="name + ' subject'"
-                />
-                <mat-error>{{ errorText(message.subject) }}</mat-error>
-              </mat-form-field>
-              <mat-form-field appearance="outline">
-                <mat-label>Message</mat-label>
-                <textarea
-                  matInput
-                  rows="5"
-                  [formControl]="message.body"
-                  [attr.aria-label]="name + ' message'"
-                ></textarea>
-                <mat-error>{{ errorText(message.body) }}</mat-error>
-              </mat-form-field>
-            </fieldset>
-          }
-        </section>
+                <mat-form-field appearance="outline">
+                  <mat-label>Message</mat-label>
+                  <textarea
+                    matInput
+                    rows="5"
+                    [formControl]="message.body"
+                    [attr.aria-label]="name + ' message'"
+                  ></textarea>
+                  <mat-error>{{ errorText(message.body) }}</mat-error>
+                </mat-form-field>
+              </fieldset>
+            }
+          </section>
+        }
 
         <div class="actions">
           <p class="saved" role="status">

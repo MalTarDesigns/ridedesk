@@ -4,9 +4,9 @@
 
 **State:** done, waiting for the rebase and PR
 **Updated:** 2026-12-03
-**Now:** Built and green on `feat/s-9-settings` (from S-5 `77f82ce`). Waiting for the coordinator to name the final base, then one rebase and the PR.
-**Done:** Tasks 1 to 7. Backend: ruff, ruff format, mypy strict, pytest 255 passed (29 new). Frontend: lint, format, 47 unit tests (8 new), build, Playwright 3 passed at 375px (2 new). Red run of the settings API tests before the implementation: 19 failed (`tmp/s9-red-settings-api.txt`). Migration upgrades and downgrades (`tmp/s9-migration.txt`). Screenshots: `tmp/s9-settings.png`, `tmp/s9-field-error.png`, `tmp/s9-conflict.png`.
-**Next:** Rebase onto the final branch (re-point `s9_config_override_version` at the head it lands on), then open the PR.
+**Now:** Built and green on `feat/s-9-settings` (from S-5 `77f82ce`). Shaped to slot into S-7's Settings shell (see Approach 7). Waiting for the coordinator to name the final base, then one rebase and the PR.
+**Done:** Tasks 1 to 7. Backend: ruff, ruff format, mypy strict, pytest 255 passed (29 new). Frontend: lint, format, 53 unit tests (14 new), build, Playwright 3 passed at 375px (2 new). Red run of the settings API tests before the implementation: 19 failed (`tmp/s9-red-settings-api.txt`). Migration upgrades and downgrades (`tmp/s9-migration.txt`). Screenshots: `tmp/s9-settings-{prices,payments,hours,messages}.png`, `tmp/s9-field-error.png`, `tmp/s9-conflict.png`.
+**Next:** Rebase onto the final branch: re-point `s9_config_override_version` at the head it lands on, and move the settings routes into S-7's shell (Approach 7). Then open the PR.
 **Blockers:** None.
 **Notes:** Branches from S-5 (`77f82ce`) in the parallel wave with S-6, S-7, S-8 and S-10. S-7 adds `/settings/drivers` at the same time, so the route and the shell tab are added in small, separate edits that merge cleanly.
 
@@ -48,13 +48,15 @@ Decided now, built later:
 
 **6. The contact email format check (deferred from S-2).** `profile.contact.email` becomes Pydantic's `EmailStr`, which adds `email-validator`. Contact details are not editable in v1, but every config, including the vertical file, is now checked.
 
-**7. Settings page at `/settings`.** One page, mobile first, with a section per area (Prices, Payment methods, Business hours, Messages), each a `<section>` with its own heading, and one Save button.
+**7. Settings pages under `/settings`, one per section.** S-7 adds a Settings shell (a link per section, the open section below) with `/settings/drivers`. S-9 adds four more sections to it: `/settings/prices`, `/settings/payments`, `/settings/hours` and `/settings/messages`. One long page with every section ran to about 5,700px at 375px wide, too long to use on a phone.
 
+- One component, `SettingsPage`, with a `section` input from the route's data. The API saves all four sections together under one version, so the form always holds all four and shows the one the route names. A problem the API reports in another section is listed in the summary, since its field is not on screen.
+- `SETTINGS_SECTIONS` (`settings-sections.ts`) lists the four for the routes and the shell's links, apart from the page so it stays lazy loaded.
 - Typed reactive forms. Money is kept as text with a decimal keypad and sent as strings, so no float rounding.
 - Hours show all seven days, each with an Open toggle and two time fields. Closed days are left out of the saved list.
 - The form checks only that a value is there and looks like a number. The backend owns every rule, and its field errors appear under the matching field (`mat-error`), with a summary at the top in an alert region. Focus moves to the first field with an error.
 - On a 422 the form keeps the owner's edits so he can fix them; the saved config is unchanged. On a 409 the page says the settings were changed elsewhere and offers Reload. On success it says "Settings saved" in a status region and takes the new version.
-- Additive with S-7: one route (`settings`) and one shell tab. S-7's `/settings/drivers` becomes one more link on this page when the branches meet.
+- At the rebase onto S-7: the four flat `settings/<section>` routes become children of S-7's `settings` route, the shell's `sections` array becomes `[...SETTINGS_SECTIONS, drivers]`, and S-7's Settings tab replaces this branch's. Each section's heading is an `<h2>` under the shell's `<h1>Settings</h1>`.
 
 ## Files
 
@@ -67,7 +69,7 @@ Decided now, built later:
 | `backend/ridedesk/models/config_override.py`, `migrations/versions/s9_add_config_override_version.py` | `version` column |
 | `backend/ridedesk/api/deps.py` | `unprocessable` accepts list indexes in a path |
 | `backend/tests/test_settings_api.py`, `test_config_loader.py`, `test_config_schema.py` | Tests |
-| `frontend/src/app/settings/` | `SettingsApi`, `SettingsPage`, unit tests |
+| `frontend/src/app/settings/` | `SettingsApi`, the form model, `SettingsPage`, `SETTINGS_SECTIONS`, unit tests |
 | `frontend/src/app/app.routes.ts`, `shell/` | The `/settings` route and tab |
 | `frontend/e2e/settings.spec.ts` | Playwright at 375px |
 | `README.md` | The settings endpoints |

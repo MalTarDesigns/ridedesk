@@ -8,6 +8,7 @@ import {
   afterNextRender,
   computed,
   inject,
+  input,
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -21,7 +22,16 @@ import { NgTemplateOutlet } from '@angular/common';
 import { readableKey } from '../bookings/booking';
 import { AuthService } from '../core/auth.service';
 import { OwnerSettings, SettingsApi, fieldProblems } from './settings-api';
+import { SettingsSection } from './settings-sections';
 import { SettingsForm, WEEKDAYS, buildSettingsForm, controlFor, toUpdate } from './settings-form';
+
+/** The section each part of the API's settings belongs to. */
+const SECTION_OF: Record<string, SettingsSection> = {
+  pricing: 'prices',
+  payment_methods: 'payments',
+  hours: 'hours',
+  templates: 'messages',
+};
 
 interface Notice {
   tone: 'success' | 'error';
@@ -30,9 +40,11 @@ interface Notice {
 }
 
 /**
- * The owner's settings: prices, payment handles, business hours and message
- * wording. The API validates every save against the whole config; a rejected
- * value is shown under its field and nothing is saved.
+ * One section of the owner's settings: prices, payment handles, business hours
+ * or message wording. The API saves all four together under one version, so
+ * the form holds them all and shows the section the route names. The API
+ * validates every save against the whole config; a rejected value is shown
+ * under its field and nothing is saved.
  */
 @Component({
   selector: 'app-settings-page',
@@ -56,6 +68,9 @@ export class SettingsPage {
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
+
+  /** Which section to show, from the route's data. */
+  readonly section = input.required<SettingsSection>();
 
   protected readonly weekdays = WEEKDAYS;
   protected readonly readableKey = readableKey;
@@ -158,7 +173,9 @@ export class SettingsPage {
   private showProblems(form: SettingsForm, error: HttpErrorResponse, hourRows: number[]): void {
     const general: string[] = [];
     for (const problem of fieldProblems(error)) {
-      const control = controlFor(form, problem, hourRows);
+      // A field in another section cannot be seen here, so it goes in the summary.
+      const shown = SECTION_OF[String(problem.path[0])] === this.section();
+      const control = shown ? controlFor(form, problem, hourRows) : null;
       if (control) {
         control.setErrors({ server: problem.message });
         control.markAsTouched();

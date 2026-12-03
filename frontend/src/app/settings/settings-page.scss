@@ -1,18 +1,5 @@
 @use 'tokens';
 
-.intro {
-  margin-bottom: var(--rd-space-4);
-
-  h1 {
-    font-size: var(--rd-font-size-xl);
-  }
-
-  p {
-    margin: var(--rd-space-1) 0 0;
-    color: var(--rd-color-text-muted);
-  }
-}
-
 form {
   display: grid;
   gap: var(--rd-space-4);

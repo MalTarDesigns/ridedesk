@@ -3,6 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { dashboardProviders } from '../testing/providers';
 import { OwnerSettings, SettingsUpdate } from './settings-api';
 import { SettingsPage } from './settings-page';
+import { SettingsSection } from './settings-sections';
 
 const URL = '/v1/businesses/b-1/settings';
 
@@ -46,10 +47,11 @@ describe('SettingsPage', () => {
   let fixture: ComponentFixture<SettingsPage>;
   let el: HTMLElement;
 
-  async function render(settings = aSettings()) {
+  async function render(section: SettingsSection = 'prices', settings = aSettings()) {
     TestBed.configureTestingModule({ providers: dashboardProviders() });
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(SettingsPage);
+    fixture.componentRef.setInput('section', section);
     el = fixture.nativeElement;
     http.expectOne(URL).flush(settings);
     await fixture.whenStable();
@@ -84,27 +86,47 @@ describe('SettingsPage', () => {
 
   afterEach(() => http.verify());
 
-  it('shows the four sections with the saved values', async () => {
-    await render();
+  function headings(): (string | undefined)[] {
+    return Array.from(el.querySelectorAll('h2')).map((h) => h.textContent?.trim());
+  }
 
-    const headings = Array.from(el.querySelectorAll('h2')).map((h) => h.textContent?.trim());
-    expect(headings).toEqual(['Prices', 'Payment methods', 'Business hours', 'Messages']);
+  it('shows the prices section with the saved prices', async () => {
+    await render('prices');
+
+    expect(headings()).toEqual(['Prices']);
     expect(field('Luxury sedan').value).toBe('65.00');
     expect(field('Luxury SUV per hour').value).toBe('105.00');
     expect(field('JFK, Luxury sedan').value).toBe('120.00');
+    expect(field('Gratuity').value).toBe('20');
+  });
+
+  it('shows the payment methods, with a handle only for manual ones', async () => {
+    await render('payments');
+
+    expect(headings()).toEqual(['Payment methods']);
     expect(field('Zelle handle').value).toBe('pay@example.com');
-    expect(field('Friday closes').value).toBe('02:00');
-    expect(field('Confirmation subject').value).toBe('Booked');
-    // Closed days show no times, and an online method has no handle to edit.
-    expect(el.querySelector('[aria-label="Tuesday opens"]')).toBeNull();
     expect(el.textContent).not.toContain('Card handle');
   });
 
-  it('saves the edits with the version it loaded, leaving closed days out', async () => {
-    await render();
+  it('shows all seven days, with times only on open ones', async () => {
+    await render('hours');
+
+    expect(headings()).toEqual(['Business hours']);
+    expect(el.querySelectorAll('legend')).toHaveLength(7);
+    expect(field('Friday closes').value).toBe('02:00');
+    expect(el.querySelector('[aria-label="Tuesday opens"]')).toBeNull();
+  });
+
+  it('shows the message templates', async () => {
+    await render('messages');
+
+    expect(headings()).toEqual(['Messages']);
+    expect(field('Confirmation subject').value).toBe('Booked');
+  });
+
+  it('saves a section edit with every other section as loaded', async () => {
+    await render('prices');
     type('Luxury sedan', '70.00');
-    type('Zelle handle', '  zelle@example.com ');
-    type('Confirmation message', 'See you at pickup.');
     await save();
 
     const request = http.expectOne(URL);
@@ -118,25 +140,42 @@ describe('SettingsPage', () => {
       end: '05:00',
       surcharge_percent: '20',
     });
+    // Closed days are left out of the hours.
     expect(body.hours).toEqual([
       { day: 'mon', open: '06:00', close: '23:00' },
       { day: 'fri', open: '06:00', close: '02:00' },
     ]);
     expect(body.payment_methods).toEqual([
-      { key: 'zelle', handle: 'zelle@example.com', enabled: true },
+      { key: 'zelle', handle: 'pay@example.com', enabled: true },
       { key: 'card', handle: null, enabled: false },
     ]);
-    expect(body.templates['confirmation'].body).toBe('See you at pickup.');
+    expect(body.templates).toEqual({ confirmation: { subject: 'Booked', body: 'See you soon.' } });
 
     request.flush(aSettings({ version: 4 }));
     await fixture.whenStable();
     expect(el.querySelector('[role="status"]')?.textContent).toContain('Settings saved.');
   });
 
+  it('trims a handle and sends an empty one as none', async () => {
+    await render('payments');
+    type('Zelle handle', '  zelle@example.com ');
+    await save();
+
+    expect(http.expectOne(URL).request.body.payment_methods[0].handle).toBe('zelle@example.com');
+  });
+
+  it('saves an edited message', async () => {
+    await render('messages');
+    type('Confirmation message', 'See you at pickup.');
+    await save();
+
+    expect(http.expectOne(URL).request.body.templates.confirmation.body).toBe('See you at pickup.');
+  });
+
   it('sends no after-hours surcharge when the business has none', async () => {
     const settings = aSettings();
     settings.pricing.after_hours = null;
-    await render(settings);
+    await render('prices', settings);
     expect(el.textContent).not.toContain('After-hours surcharge');
     await save();
 
@@ -144,7 +183,7 @@ describe('SettingsPage', () => {
   });
 
   it('shows each backend error under its field and keeps the edits', async () => {
-    await render();
+    await render('prices');
     type('Gratuity', '150');
     await save();
 
@@ -155,7 +194,7 @@ describe('SettingsPage', () => {
             loc: ['body', 'pricing', 'gratuity_percent'],
             msg: 'Input should be less than or equal to 100',
           },
-          // The API counts the open days it was sent: index 1 is Friday, the sixth row.
+          // A field on another section's page is named in the summary.
           { loc: ['body', 'hours', 1, 'close'], msg: 'Input should be in a valid time format' },
           { loc: ['body', 'pricing', 'base_fare'], msg: "missing a price for vehicle class 'van'" },
         ],
@@ -165,13 +204,30 @@ describe('SettingsPage', () => {
     await fixture.whenStable();
 
     expect(errorUnder('Gratuity')).toBe('Input should be less than or equal to 100');
-    expect(errorUnder('Friday closes')).toBe('Input should be in a valid time format');
     const alert = el.querySelector('[role="alert"]')?.textContent ?? '';
     expect(alert).toContain('Nothing was saved');
     // A problem that is not one field is listed in the summary instead.
     expect(alert).toContain("pricing.base_fare: missing a price for vehicle class 'van'");
+    expect(alert).toContain('hours.1.close: Input should be in a valid time format');
     expect(field('Gratuity').value).toBe('150');
     expect(document.activeElement).toBe(field('Gratuity'));
+  });
+
+  it('puts an hours error under the right day, counting only open days', async () => {
+    await render('hours');
+    await save();
+    http.expectOne(URL).flush(
+      // The API was sent Monday and Friday, so index 1 is Friday, the sixth row.
+      {
+        detail: [
+          { loc: ['body', 'hours', 1, 'close'], msg: 'Input should be in a valid time format' },
+        ],
+      },
+      { status: 422, statusText: 'Unprocessable Content' },
+    );
+    await fixture.whenStable();
+
+    expect(errorUnder('Friday closes')).toBe('Input should be in a valid time format');
   });
 
   it('clears a backend error once the owner changes the value', async () => {
@@ -223,6 +279,7 @@ describe('SettingsPage', () => {
     TestBed.configureTestingModule({ providers: dashboardProviders() });
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(SettingsPage);
+    fixture.componentRef.setInput('section', 'prices');
     el = fixture.nativeElement;
     http.expectOne(URL).flush(null, { status: 500, statusText: 'Server Error' });
     await fixture.whenStable();
@@ -232,6 +289,6 @@ describe('SettingsPage', () => {
     http.expectOne(URL).flush(aSettings());
     await fixture.whenStable();
 
-    expect(el.querySelectorAll('h2')).toHaveLength(4);
+    expect(headings()).toEqual(['Prices']);
   });
 });

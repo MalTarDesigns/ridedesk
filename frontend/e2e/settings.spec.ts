@@ -38,23 +38,28 @@ test('the owner changes a price and a handle, and a rejected value changes nothi
   const { business_id: businessId } = await (await request.get('/v1/auth/me')).json();
 
   await logIn(page);
+  // Each section is its own page, and nothing on any of them is wider than the phone.
   await page.getByRole('tab', { name: 'Settings' }).click();
-  await expect(page).toHaveURL(/\/settings$/);
-  for (const section of ['Prices', 'Payment methods', 'Business hours', 'Messages']) {
-    await expect(page.getByRole('heading', { name: section, level: 2 })).toBeVisible();
+  await expect(page).toHaveURL(/\/settings\/prices$/);
+  const sections = [
+    ['payments', 'Payment methods'],
+    ['hours', 'Business hours'],
+    ['messages', 'Messages'],
+    ['prices', 'Prices'],
+  ];
+  for (const [path, heading] of sections) {
+    await page.goto(`/settings/${path}`);
+    await expect(page.getByRole('heading', { name: heading, level: 2 })).toBeVisible();
+    await snap(page, `settings-${path}`);
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow, path).toBe(0);
   }
-  await snap(page, 'settings');
 
-  // Nothing is wider than the phone.
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-  );
-  expect(overflow).toBe(0);
-
-  // A new hourly rate, different on every run, and a new handle.
+  // A new hourly rate, different on every run.
   const rate = 100 + (Date.now() % 50);
   await page.getByLabel('Luxury sedan per hour').fill(`${rate}.00`);
-  await page.getByLabel('Zelle handle').fill(`zelle-${rate}@example.com`);
   await page.getByRole('button', { name: 'Save settings' }).click();
   await expect(page.getByRole('status')).toHaveText('Settings saved.');
 
@@ -76,6 +81,14 @@ test('the owner changes a price and a handle, and a rejected value changes nothi
   await expect(page.getByLabel('Gratuity', { exact: true })).toHaveValue(savedGratuity);
   await expect(page.getByLabel('Per mile')).not.toHaveValue('9.99');
   await expect(page.getByLabel('Luxury sedan per hour')).toHaveValue(`${rate}.00`);
+
+  // A new payment handle is kept too.
+  await page.goto('/settings/payments');
+  await page.getByLabel('Zelle handle').fill(`zelle-${rate}@example.com`);
+  await page.getByRole('button', { name: 'Save settings' }).click();
+  await expect(page.getByRole('status')).toHaveText('Settings saved.');
+  await page.reload();
+  await expect(page.getByLabel('Zelle handle')).toHaveValue(`zelle-${rate}@example.com`);
 });
 
 test('a save from a tab with older settings is refused, not applied over the newer one', async ({
@@ -85,8 +98,8 @@ test('a save from a tab with older settings is refused, not applied over the new
   await logIn(page);
   const other = await context.newPage();
   await other.setViewportSize({ width: 375, height: 812 });
-  await page.goto('/settings');
-  await other.goto('/settings');
+  await page.goto('/settings/prices');
+  await other.goto('/settings/prices');
   await expect(page.getByRole('heading', { name: 'Prices' })).toBeVisible();
   await expect(other.getByRole('heading', { name: 'Prices' })).toBeVisible();
 
