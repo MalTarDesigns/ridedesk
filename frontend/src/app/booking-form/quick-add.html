@@ -1,0 +1,24 @@
+<form class="quick-add" aria-label="Quick add a booking" (submit)="submit($event)" novalidate>
+  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-label>Quick add</mat-label>
+    <textarea
+      matInput
+      rows="2"
+      maxlength="2000"
+      [formControl]="text"
+      placeholder="Mr. Smith, JFK pickup Fri 9pm, 4 people, SUV"
+    ></textarea>
+    <mat-hint>Type or say the booking. You check the details before it is booked.</mat-hint>
+    @if (text.hasError('maxlength')) {
+      <mat-error>Keep the note under 2000 characters.</mat-error>
+    } @else {
+      <mat-error>Type or say the booking first.</mat-error>
+    }
+  </mat-form-field>
+
+  <div class="actions">
+    <button mat-flat-button type="submit">Fill in the form</button>
+    <app-mic-button (heard)="append($event)" />
+    <a mat-button routerLink="/bookings/new" class="manual">Enter by hand</a>
+  </div>
+</form>

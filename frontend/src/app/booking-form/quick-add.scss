@@ -1,0 +1,29 @@
+.quick-add {
+  display: grid;
+  gap: var(--rd-space-2);
+  margin-bottom: var(--rd-space-5);
+  padding: var(--rd-space-4);
+  border-radius: var(--rd-radius-md);
+  background: var(--rd-color-surface);
+  box-shadow: var(--rd-shadow-1);
+}
+
+mat-form-field {
+  width: 100%;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--rd-space-2);
+
+  button,
+  a {
+    min-height: var(--rd-touch-target);
+  }
+}
+
+.manual {
+  margin-left: auto;
+}
