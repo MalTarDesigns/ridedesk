@@ -17,7 +17,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { NgTemplateOutlet } from '@angular/common';
-import { switchMap } from 'rxjs';
+import { Observable, switchMap } from 'rxjs';
 import { ViewState } from '../bookings/booking';
 import { toViewState } from '../bookings/load-state';
 import { AuthService } from '../core/auth.service';
@@ -124,7 +124,7 @@ export class DriversSettings {
     );
   }
 
-  private send(request: ReturnType<DriversApi['add']>, done: (driver: Driver) => void): void {
+  private send(request: Observable<Driver>, done: (driver: Driver) => void): void {
     this.saving.set(true);
     this.error.set(null);
     request.subscribe({
