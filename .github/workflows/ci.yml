@@ -188,6 +188,7 @@ jobs:
           --health-retries 15
     env:
       IMAGE: ridedesk-backend:ci
+      WEB_IMAGE: ridedesk-web:ci
       DATABASE_URL: postgresql+psycopg://ridedesk:ridedesk@localhost:5432/ridedesk
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -213,6 +214,46 @@ jobs:
             -e RIDEDESK_DATABASE_URL="$DATABASE_URL" "$IMAGE"
           curl --fail --silent --show-error --retry 20 --retry-delay 1 --retry-all-errors \
             http://localhost:8080/v1/health
+      - name: Lint the web Dockerfile
+        run: docker run --rm -i hadolint/hadolint:v2.15.1 < frontend/Dockerfile.prod
+      - name: Build the web image (dashboard and widget behind nginx)
+        run: docker build -f frontend/Dockerfile.prod -t "$WEB_IMAGE" frontend
+      - name: The web image runs as a non-root user
+        run: |
+          uid=$(docker run --rm --entrypoint id "$WEB_IMAGE" -u)
+          echo "uid: $uid"
+          test "$uid" != "0"
+      - name: Serve the dashboard, the widget and the /v1 proxy
+        run: |
+          docker run -d --name web --network host -e PORT=8090 \
+            -e API_UPSTREAM=http://127.0.0.1:8080 "$WEB_IMAGE"
+          base=http://localhost:8090
+          curl --fail --silent --show-error --retry 20 --retry-delay 1 --retry-all-errors \
+            -o /dev/null "$base/"
+
+          echo "Dashboard, with security headers and no caching:"
+          curl -fsS -D headers.txt -o index.html "$base/"
+          grep -qi '^content-security-policy:' headers.txt
+          grep -qi '^x-content-type-options: nosniff' headers.txt
+          grep -qi '^cache-control: no-cache' headers.txt
+          grep -q '<app-root>' index.html
+
+          echo "A client-side route gets index.html:"
+          grep -q '<app-root>' <<< "$(curl -fsS "$base/bookings/some-id")"
+
+          echo "/v1 reaches the API, not the dashboard:"
+          grep -q '"status":"ok"' <<< "$(curl -fsS "$base/v1/health")"
+
+          echo "The widget, for other sites, with a short cache:"
+          curl -fsS -D widget.txt -o /dev/null "$base/ridedesk-widget.js"
+          grep -qi '^access-control-allow-origin: \*' widget.txt
+          grep -qi '^cache-control: public, max-age=300' widget.txt
+          grep -Eqi '^content-type: (application|text)/javascript' widget.txt
+
+          echo "A missing build file is a 404, not the dashboard:"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$base/chunk-ABCDEFGH.js")" = "404"
       - name: Show logs on failure
         if: failure()
-        run: docker logs api || true
+        run: |
+          docker logs api || true
+          docker logs web || true
