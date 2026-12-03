@@ -59,10 +59,10 @@ def local_noon(days_ahead: int = 30, hour: int = 12, minute: int = 0) -> str:
 
 
 class NoRouteMaps:
-    """A maps provider that never finds a route, as when the service is down."""
+    """A maps provider that always fails, as when the key is refused."""
 
     def distance(self, origin: str, destination: str) -> Route:
-        raise MapsError("no driving route found between those addresses")
+        raise MapsError("the maps service answered HTTP 403", status=403)
 
 
 @dataclass

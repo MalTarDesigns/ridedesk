@@ -87,11 +87,14 @@ def test_without_a_route_a_distance_trip_names_the_distance(api: Api) -> None:
     assert response.json()["detail"] == [
         {
             "loc": ["body", "distance"],
-            "msg": "not enough to price this trip: distance "
-            "(no driving route found between those addresses)",
+            "msg": "We could not work out the distance. You can still send your request.",
             "type": "value_error",
         }
     ]
+    # What went wrong upstream is for the log, not the customer.
+    assert "HTTP" not in response.text
+    assert "403" not in response.text
+    assert "maps service" not in response.text
 
 
 def test_without_a_route_an_hourly_trip_is_still_quoted(api: Api) -> None:
