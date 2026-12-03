@@ -1,0 +1,364 @@
+"""The owner's inbox: approve, edit then approve, and decline online requests."""
+
+import uuid
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from typing import Any
+from zoneinfo import ZoneInfo
+
+import pytest
+import yaml
+
+from ridedesk.availability import calendar_id
+from ridedesk.models import Booking
+from tests.api_helpers import TIMEZONE, Api, api_config, local_noon
+from tests.test_bookings_api import FIELDS, book
+
+
+def request_booking(api: Api, business: uuid.UUID, **fields: Any) -> str:
+    """A customer's online request; returns its id."""
+    response = book(api, business, **fields)
+    assert response.status_code == 201, response.text
+    booking_id: str = response.json()["id"]
+    return booking_id
+
+
+def act(api: Api, business: uuid.UUID, booking_id: str, action: str, body: Any = None) -> Any:
+    return api.client.post(f"/v1/businesses/{business}/bookings/{booking_id}/{action}", json=body)
+
+
+def saved(api: Api, business: uuid.UUID) -> Booking:
+    [booking] = api.bookings(business)
+    return booking
+
+
+def pickup(day_offset: int = 30, hour: int = 12) -> datetime:
+    return datetime.fromisoformat(local_noon(day_offset, hour)).replace(tzinfo=ZoneInfo(TIMEZONE))
+
+
+def is_free(api: Api, business: uuid.UUID, start: datetime, hours: int = 1) -> bool:
+    calendar = api.app.state.adapters.calendar
+    return bool(calendar.is_free(calendar_id(business), start, start + timedelta(hours=hours)))
+
+
+# Approve
+
+
+def test_approving_confirms_the_booking_and_records_the_response_time(api: Api) -> None:
+    business = api.business()
+    booking_id = request_booking(api, business)
+    api.log_in_as_owner(business)
+    before = datetime.now(UTC)
+
+    response = act(api, business, booking_id, "approve")
+
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "confirmed"
+    booking = saved(api, business)
+    assert booking.status == "confirmed"
+    assert booking.approved_at is not None
+    assert before <= booking.approved_at <= datetime.now(UTC)
+    assert booking.first_response_at == booking.approved_at
+
+
+def test_approving_keeps_the_quote_and_flags_the_customer_saw(api: Api) -> None:
+    business = api.business()
+    booking_id = request_booking(api, business, passengers=8)
+    before = saved(api, business)
+    api.log_in_as_owner(business)
+
+    act(api, business, booking_id, "approve")
+
+    after = saved(api, business)
+    assert after.quote == before.quote
+    assert after.quote_total == before.quote_total == Decimal("144.00")
+    assert after.flags == before.flags
+    assert after.fields == before.fields
+
+
+def test_approving_holds_the_calendar(api: Api) -> None:
+    business = api.business()
+    booking_id = request_booking(api, business)
+    # A request does not hold the calendar (S-3).
+    assert is_free(api, business, pickup())
+    api.log_in_as_owner(business)
+
+    act(api, business, booking_id, "approve")
+
+    assert not is_free(api, business, pickup())
+    assert saved(api, business).calendar_event_id is not None
+
+
+def test_approving_a_time_taken_since_the_request_is_refused(api: Api) -> None:
+    business = api.business()
+    booking_id = request_booking(api, business)
+    api.app.state.adapters.calendar.add_event(
+        calendar_id(business), pickup(), pickup() + timedelta(hours=1), "another ride"
+    )
+    api.log_in_as_owner(business)
+
+    response = act(api, business, booking_id, "approve")
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": "That time is no longer available"}
+    booking = saved(api, business)
+    assert booking.status == "requested"
+    assert booking.approved_at is None
+    assert booking.first_response_at is None
+
+
+def test_two_requests_for_one_slot_cannot_both_be_approved(api: Api) -> None:
+    business = api.business()
+    first = request_booking(api, business)
+    second = request_booking(api, business, name="Grace Hopper")
+    api.log_in_as_owner(business)
+
+    assert act(api, business, first, "approve").status_code == 200
+    assert act(api, business, second, "approve").status_code == 409
+
+
+@pytest.mark.parametrize("first", ["approve", "decline"])
+@pytest.mark.parametrize("second", ["approve", "decline"])
+def test_only_a_requested_booking_can_be_acted_on(api: Api, first: str, second: str) -> None:
+    business = api.business()
+    booking_id = request_booking(api, business)
+    api.log_in_as_owner(business)
+    act(api, business, booking_id, first)
+    before = saved(api, business)
+
+    response = act(api, business, booking_id, second)
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == f"This booking is already {before.status}"
+    after = saved(api, business)
+    assert (after.status, after.approved_at, after.first_response_at) == (
+        before.status,
+        before.approved_at,
+        before.first_response_at,
+    )
+
+
+def test_a_request_whose_pickup_has_passed_cannot_be_approved(api: Api) -> None:
+    business = api.business()
+    booking_id = request_booking(api, business)
+    with api.engine.begin() as conn:
+        conn.execute(
+            Booking.__table__.update()  # type: ignore[attr-defined]
+            .where(Booking.id == uuid.UUID(booking_id))
+            .values(fields={**FIELDS, "pickup_at": local_noon(days_ahead=-1)})
+        )
+    api.log_in_as_owner(business)
+
+    response = act(api, business, booking_id, "approve")
+
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == ["body", "fields", "pickup_at"]
+    assert saved(api, business).status == "requested"
+
+
+# Edit, then approve
+
+
+def test_edits_are_checked_repriced_and_reflagged_before_approval(api: Api) -> None:
+    business = api.business()
+    booking_id = request_booking(api, business)
+    api.log_in_as_owner(business)
+
+    response = act(
+        api,
+        business,
+        booking_id,
+        "approve",
+        {"fields": {**FIELDS, "vehicle_class": "suv", "airport": None, "passengers": 8}},
+    )
+
+    assert response.status_code == 200, response.text
+    booking = saved(api, business)
+    assert booking.status == "confirmed"
+    assert booking.fields["vehicle_class"] == "suv"
+    # No airport now, and no drop-off, so the trip cannot be priced.
+    assert booking.quote is None
+    assert {flag["key"] for flag in booking.flags} == {"large_group", "missing_info"}
+    assert response.json()["flags"] == booking.flags
+
+
+def test_an_edited_pickup_time_moves_the_booking_and_its_calendar_hold(api: Api) -> None:
+    business = api.business()
+    booking_id = request_booking(api, business)
+    api.log_in_as_owner(business)
+
+    act(api, business, booking_id, "approve", {"fields": {**FIELDS, "pickup_at": local_noon(31)}})
+
+    booking = saved(api, business)
+    assert booking.pickup_at == pickup(31)
+    assert is_free(api, business, pickup(30))
+    assert not is_free(api, business, pickup(31))
+
+
+def test_an_edit_that_does_not_fit_the_form_changes_nothing(api: Api) -> None:
+    business = api.business()
+    booking_id = request_booking(api, business)
+    before = saved(api, business)
+    api.log_in_as_owner(business)
+
+    response = act(
+        api, business, booking_id, "approve", {"fields": {**FIELDS, "passengers": "many"}}
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == ["body", "fields", "passengers"]
+    after = saved(api, business)
+    assert (after.status, after.fields, after.first_response_at) == (
+        "requested",
+        before.fields,
+        None,
+    )
+    assert is_free(api, business, pickup())
+
+
+def test_an_edit_to_a_taken_time_is_refused(api: Api) -> None:
+    business = api.business()
+    booking_id = request_booking(api, business)
+    api.app.state.adapters.calendar.add_event(
+        calendar_id(business), pickup(31), pickup(31) + timedelta(hours=1), "another ride"
+    )
+    api.log_in_as_owner(business)
+
+    response = act(
+        api, business, booking_id, "approve", {"fields": {**FIELDS, "pickup_at": local_noon(31)}}
+    )
+
+    assert response.status_code == 409
+    assert saved(api, business).fields["pickup_at"] == FIELDS["pickup_at"]
+
+
+# Decline
+
+
+def test_declining_records_the_response_time_and_holds_nothing(api: Api) -> None:
+    business = api.business()
+    booking_id = request_booking(api, business)
+    api.log_in_as_owner(business)
+    before = datetime.now(UTC)
+
+    response = act(api, business, booking_id, "decline")
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "declined"
+    booking = saved(api, business)
+    assert booking.status == "declined"
+    assert booking.first_response_at is not None
+    assert before <= booking.first_response_at <= datetime.now(UTC)
+    assert booking.approved_at is None
+    assert booking.calendar_event_id is None
+    assert is_free(api, business, pickup())
+
+
+# Access
+
+
+@pytest.mark.parametrize("action", ["approve", "decline"])
+def test_actions_need_the_owner(api: Api, action: str) -> None:
+    business = api.business()
+    booking_id = request_booking(api, business)
+
+    response = act(api, business, booking_id, action)
+
+    assert response.status_code == 401
+    assert saved(api, business).status == "requested"
+
+
+@pytest.mark.parametrize("action", ["approve", "decline"])
+def test_another_business_cannot_act_on_a_request(api: Api, action: str) -> None:
+    business, other = api.business(), api.business()
+    booking_id = request_booking(api, business)
+    api.log_in_as_owner(other)
+
+    # Through its own business id, and through the request's.
+    assert act(api, other, booking_id, action).status_code == 404
+    assert act(api, business, booking_id, action).status_code == 404
+    assert saved(api, business).status == "requested"
+
+
+def test_an_unknown_booking_is_404(api: Api) -> None:
+    business = api.business()
+    api.log_in_as_owner(business)
+
+    assert act(api, business, str(uuid.uuid4()), "approve").status_code == 404
+
+
+# The inbox
+
+
+def inbox(api: Api, business: uuid.UUID) -> Any:
+    response = api.client.get(f"/v1/businesses/{business}/inbox")
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_the_inbox_lists_requests_soonest_pickup_first(api: Api) -> None:
+    business = api.business()
+    later = request_booking(api, business, pickup_at=local_noon(9))
+    sooner = request_booking(api, business, pickup_at=local_noon(3), passengers=8)
+    handled = request_booking(api, business, pickup_at=local_noon(5))
+    api.log_in_as_owner(business)
+    act(api, business, handled, "decline")
+
+    items = inbox(api, business)
+
+    assert [item["id"] for item in items] == [sooner, later]
+    assert items[0]["status"] == "requested"
+    assert items[0]["flags"][0]["key"] == "large_group"
+    assert items[0]["flags"][0]["reason"]
+    assert items[0]["quote"]["total"] == "144.00"
+    assert items[0]["ai_suggestion"] is None
+
+
+def test_the_inbox_shows_the_confirmation_the_customer_would_get(api: Api) -> None:
+    business = api.business(
+        overrides={
+            "templates": {
+                "confirmation": {
+                    "subject": "Your ride on {pickup_at} is confirmed",
+                    "body": "Hi {customer_name}, your {vehicle_label} from {pickup} is "
+                    "booked with {business_name}. Total: {quote_total}. {payment_instructions} "
+                    "Ref {booking_number}. {unknown_placeholder}",
+                }
+            }
+        }
+    )
+    booking_id = request_booking(api, business)
+    api.log_in_as_owner(business)
+
+    [item] = inbox(api, business)
+
+    when = pickup().strftime("%a, %b %-d at %-I:%M %p")
+    assert item["confirmation"]["subject"] == f"Your ride on {when} is confirmed"
+    assert item["confirmation"]["body"] == (
+        "Hi Ada Lovelace, your Sedan from 1 Main St is booked with Test Rides. "
+        "Total: USD 144.00. Cash: Pay the driver. "
+        f"Ref {booking_id[:8].upper()}. {{unknown_placeholder}}"
+    )
+
+
+def test_the_inbox_has_no_preview_without_a_confirmation_template(api: Api) -> None:
+    config = api_config()
+    config["templates"] = {"reminder": {"subject": "Tomorrow", "body": "See you."}}
+    (api.verticals_dir / "no_confirmation.yaml").write_text(yaml.safe_dump(config))
+    business = api.business(vertical="no_confirmation")
+    request_booking(api, business)
+    api.log_in_as_owner(business)
+
+    [item] = inbox(api, business)
+
+    assert item["confirmation"] is None
+
+
+def test_the_inbox_is_the_owners_only(api: Api) -> None:
+    business, other = api.business(), api.business()
+    request_booking(api, business)
+
+    assert api.client.get(f"/v1/businesses/{business}/inbox").status_code == 401
+    api.log_in_as_owner(other)
+    assert api.client.get(f"/v1/businesses/{business}/inbox").status_code == 404
+    assert inbox(api, other) == []
