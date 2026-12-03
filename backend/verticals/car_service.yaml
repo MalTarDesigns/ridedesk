@@ -50,6 +50,9 @@ form_fields:
   - { key: luggage, label: Bags, type: number, required: false }
   - { key: vehicle_class, label: Vehicle, type: select, required: true,
       options: [sedan, suv, sprinter] }
+  # Hours prices an hourly charter; an airport with a flat rate prices a transfer.
+  - { key: hours, label: Hours (hourly charters), type: number, required: false }
+  - { key: airport, label: Airport, type: select, required: false, options: [JFK, LGA] }
   - { key: notes, label: Anything else we should know, type: textarea, required: false }
 
 pricing:
