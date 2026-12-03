@@ -73,7 +73,7 @@ Owner-only routes answer 401 without a session, and 404 for another business's i
 
 Pricing is plain code (`backend/ridedesk/pricing.py`, pure functions, `Decimal` money). AI never sets a price. A request that cannot be priced, for example one with no drop-off, is still saved, without a quote and with a `missing_info` flag, so the owner can follow up. Flags (`large_group`, `last_minute`, `long_distance`, `after_hours`, `missing_info`) take their thresholds from the business's config, and each is stored with a short reason.
 
-A `pickup_at` with an offset keeps its instant; one without is read in the business's timezone. A local time the clocks skip (spring forward) is a 422 on `pickup_at`, and one they repeat (fall back) is read as the first of the two. Phone bookings (`source: phone`) are refused with a 403 until owner auth exists (S-5).
+A `pickup_at` with an offset keeps its instant; one without is read in the business's timezone. A local time the clocks skip (spring forward) is a 422 on `pickup_at`, and one they repeat (fall back) is read as the first of the two. A phone booking (`source: phone`) is the owner's: it needs his login (401 without it, 404 for another business).
 
 Validation errors are 422 responses in FastAPI's own shape, a list of `{loc, msg, type}`, with form problems at `["body", "fields", "<field key>"]`. The OpenAPI document is at `/v1/openapi.json`, browsable at `/v1/docs`.
 
