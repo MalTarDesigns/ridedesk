@@ -168,3 +168,46 @@ jobs:
       - name: Stop the stack
         if: always()
         run: docker compose down -v
+
+  prod-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ridedesk
+          POSTGRES_PASSWORD: ridedesk
+          POSTGRES_DB: ridedesk
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U ridedesk"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      IMAGE: ridedesk-backend:ci
+      DATABASE_URL: postgresql+psycopg://ridedesk:ridedesk@localhost:5432/ridedesk
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Lint the Dockerfile
+        run: docker run --rm -i hadolint/hadolint:v2.15.1 < backend/Dockerfile.prod
+      - name: Build
+        run: docker build -f backend/Dockerfile.prod -t "$IMAGE" backend
+      - name: Runs as a non-root user
+        run: |
+          uid=$(docker run --rm "$IMAGE" id -u)
+          echo "uid: $uid"
+          test "$uid" != "0"
+      - name: Run the migrations from the image, as the deploy's migration job does
+        run: docker run --rm --network host -e RIDEDESK_DATABASE_URL="$DATABASE_URL" "$IMAGE" alembic upgrade head
+      - name: Start on the port Cloud Run sets
+        run: |
+          docker run -d --name api --network host -e PORT=8080 \
+            -e RIDEDESK_DATABASE_URL="$DATABASE_URL" "$IMAGE"
+          curl --fail --silent --show-error --retry 20 --retry-delay 1 --retry-all-errors \
+            http://localhost:8080/v1/health
+      - name: Show logs on failure
+        if: failure()
+        run: docker logs api || true
