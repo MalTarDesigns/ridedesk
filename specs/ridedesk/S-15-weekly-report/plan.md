@@ -2,13 +2,13 @@
 
 ## Status
 
-**State:** in progress
+**State:** done, waiting for the rebase
 **Updated:** 2026-12-03
-**Now:** Building on `feat/s-15-weekly-report`, from `feat/s-12-manual-payments` (f8a4eab).
-**Done:** Plan.
-**Next:** Tasks 1 to 7.
+**Now:** Branch `feat/s-15-weekly-report` is pushed, with no PR yet. It sits on `feat/s-12-manual-payments` (f8a4eab) and is rebased once the stories in front of it land.
+**Done:** Tasks 1 to 7. Verify green: ruff, ruff format, mypy strict, pytest 476 passed and 10 skipped (the skips are live provider runs that need keys), `tmp/s15-backend-checks.txt`. Frontend lint, format, 64 unit tests and build green (`tmp/s15-frontend-checks.txt`). Playwright 3 passed at 375px against a seeded backend, with screenshots `tmp/s15-report.png`, `s15-summary-unavailable.png` and `s15-this-week.png`.
+**Next:** At the rebase onto S-7: join `drivers` in `rides_per_driver` for the name, with a test. At the rebase onto S-6: nothing here, `booking_total()` carries the owner price.
 **Blockers:** None.
-**Notes:** The base has S-3 to S-5, S-11 and S-12, not S-6 to S-10. No migration: the report reads tables that already exist.
+**Notes:** The base has S-3 to S-5, S-11 and S-12, not S-6 to S-10. No migration: the report reads tables that already exist. Estimated revenue is the one number summed in Python, over the rows of one plain query, because `booking_total()` decides what a booking is worth. The number check reads digits only, so the prompt asks for digits; a number written as a word would pass the check.
 
 Decided now, built later:
 - Rides per driver groups on `bookings.driver_id`, which is on the table already. The `drivers` table arrives with S-7, so until the rebase each row carries the id and a null name. At the rebase onto S-7, `rides_per_driver` joins `drivers` for the name, with a test.
