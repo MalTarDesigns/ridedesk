@@ -18,13 +18,13 @@ from ridedesk.config.schema import BusinessConfig
 from ridedesk.messages import (
     DriverContact,
     MessageError,
-    booking_number,
     booking_variables,
     render_message,
     send_booking_confirmation,
     send_driver_details,
 )
 from ridedesk.models import Booking, BookingStatus, Business, Channel, Message
+from ridedesk.payments import booking_number
 from ridedesk.templates import STANDARD_VARIABLES
 from tests.factories import minimal_config, suite_settings
 
@@ -160,7 +160,12 @@ def test_payment_instructions_list_only_enabled_manual_methods(
 
     lines = booking_variables(car_service, business, booking)["payment_instructions"].splitlines()
 
-    assert [line.split(":")[0] for line in lines] == ["Zelle", "Cash App", "Cash"]
+    assert [line.split(":")[0] for line in lines] == [
+        "Payment reference",
+        "Zelle",
+        "Cash App",
+        "Cash",
+    ]
 
 
 def test_a_confirmation_is_emailed_and_stored(

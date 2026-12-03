@@ -1,0 +1,132 @@
+"""Payment tracking: what a booking owes, what was paid, and its payment status.
+
+The owner records manual payments (Zelle, cash, ...) and refunds as `payments`
+rows. The status is worked out from those rows and the booking total each time
+it is read, so it can never drift from what was recorded.
+"""
+
+from collections.abc import Iterable
+from decimal import Decimal
+from enum import StrEnum
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ridedesk.adapters.payments import PaymentDue, manual_method
+from ridedesk.config.schema import BusinessConfig
+from ridedesk.models import Booking, Payment, PaymentKind
+
+
+class PaymentStatus(StrEnum):
+    UNPAID = "unpaid"
+    DEPOSIT_PAID = "deposit_paid"  # some paid, not all of it (or no price yet)
+    PAID_IN_FULL = "paid_in_full"
+    REFUNDED = "refunded"  # paid, then given back in full
+
+
+class PaymentError(ValueError):
+    """A payment the owner cannot record, with the request field at fault."""
+
+    def __init__(self, field: str, message: str) -> None:
+        self.field = field
+        super().__init__(message)
+
+
+def booking_number(booking: Booking) -> str:
+    """A short reference for the customer to quote, from the booking id."""
+    return booking.id.hex[:8].upper()
+
+
+def booking_total(booking: Booking) -> Decimal | None:
+    """What the booking costs, or None while it has no price.
+
+    The owner's own price (S-6) wins over the quote once it is on the booking.
+    """
+    return booking.quote_total
+
+
+def net_paid(payments: Iterable[Payment]) -> Decimal:
+    """Payments received, less refunds given."""
+    total = Decimal(0)
+    for payment in payments:
+        total += -payment.amount if payment.kind == PaymentKind.REFUND else payment.amount
+    return total
+
+
+def payment_status(payments: Iterable[Payment], total: Decimal | None) -> PaymentStatus:
+    rows = list(payments)
+    paid = net_paid(rows)
+    if paid <= 0:
+        refunded = any(row.kind == PaymentKind.REFUND for row in rows)
+        return PaymentStatus.REFUNDED if refunded else PaymentStatus.UNPAID
+    if total is not None and paid >= total:
+        return PaymentStatus.PAID_IN_FULL
+    return PaymentStatus.DEPOSIT_PAID
+
+
+def booking_payments(session: Session, booking: Booking) -> list[Payment]:
+    """The booking's payments and refunds, newest first."""
+    rows = session.scalars(
+        select(Payment)
+        .where(Payment.business_id == booking.business_id, Payment.booking_id == booking.id)
+        .order_by(Payment.created_at.desc(), Payment.id)
+    )
+    return list(rows)
+
+
+def record_payment(
+    session: Session,
+    config: BusinessConfig,
+    booking: Booking,
+    *,
+    kind: PaymentKind,
+    method: str,
+    amount: Decimal,
+    note: str | None = None,
+) -> Payment:
+    """Store one payment or refund against the booking, then commit.
+
+    The method must be one the business has configured (on or off: a method
+    turned off since may still have been used). A refund may not exceed what
+    is currently paid, so net paid never goes below zero.
+    """
+    if method not in {m.key for m in config.payment_methods}:
+        raise PaymentError("method", f"{method!r} is not one of this business's payment methods")
+    if amount <= 0:
+        raise PaymentError("amount", "the amount must be more than zero")
+    if kind == PaymentKind.REFUND:
+        paid = net_paid(booking_payments(session, booking))
+        if amount > paid:
+            raise PaymentError("amount", f"a refund cannot be more than the {paid} paid")
+    payment = Payment(
+        business_id=booking.business_id,
+        booking_id=booking.id,
+        kind=kind,
+        method=method,
+        amount=amount,
+        note=(note or "").strip() or None,
+    )
+    session.add(payment)
+    session.commit()
+    return payment
+
+
+def payment_instructions(config: BusinessConfig, booking: Booking) -> str:
+    """How to pay, for the confirmation: the memo reference, then one line per method.
+
+    Lists the enabled manual methods, each worded by its adapter. Online
+    payment links arrive with Stripe (S-13). Empty when no method is on.
+    """
+    due = PaymentDue(
+        reference=booking_number(booking),
+        currency=config.pricing.currency,
+        total=booking_total(booking),
+    )
+    lines = [
+        manual_method(method.key).instructions(method, due)
+        for method in config.payment_methods
+        if method.enabled and method.kind == "manual"
+    ]
+    if not lines:
+        return ""
+    return "\n".join([f"Payment reference: {due.reference} (put it in the memo or note)", *lines])

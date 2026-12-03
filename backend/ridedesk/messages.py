@@ -32,6 +32,7 @@ from ridedesk.models import (
     MessageStatus,
     RecipientKind,
 )
+from ridedesk.payments import booking_number, payment_instructions
 from ridedesk.templates import TemplateError, render_text
 
 logger = logging.getLogger(__name__)
@@ -61,11 +62,6 @@ class DriverContact:
     email: str | None = None
 
 
-def booking_number(booking: Booking) -> str:
-    """A short reference for the customer to quote, from the booking id."""
-    return booking.id.hex[:8].upper()
-
-
 def _text(value: Any) -> str:
     return "" if value is None else str(value)
 
@@ -76,16 +72,6 @@ def _clock(moment: datetime) -> str:
 
 def _day_and_time(moment: datetime) -> str:
     return f"{moment:%a} {moment.day} {moment:%b %Y}, {_clock(moment)}"
-
-
-def payment_instructions(config: BusinessConfig) -> str:
-    """One line per enabled manual method. Online payment links arrive in S-13."""
-    lines = []
-    for method in config.payment_methods:
-        if method.enabled and method.kind == "manual":
-            handle = f" ({method.handle})" if method.handle else ""
-            lines.append(f"{method.display_name}: {method.instructions}{handle}")
-    return "\n".join(lines)
 
 
 def booking_variables(
@@ -115,7 +101,7 @@ def booking_variables(
         pickup_time=_clock(local),
         vehicle_label=labels.get(_text(booking.fields.get(VEHICLE_CLASS)), ""),
         quote_total=total,
-        payment_instructions=payment_instructions(config),
+        payment_instructions=payment_instructions(config, booking),
     )
     return variables
 
