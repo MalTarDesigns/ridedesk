@@ -162,6 +162,7 @@ test('an AI draft is shown as a suggestion and never sent', async ({ page, reque
           },
           ai_suggestion: {
             status: 'ready',
+            reply_withheld: null,
             reply:
               'Thanks, Mr. Smith. We can take all 8 of you from JFK on Thursday evening. ' +
               'How many golf bags should we plan room for?',
