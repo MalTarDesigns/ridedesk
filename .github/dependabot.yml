@@ -1,0 +1,14 @@
+# Weekly update PRs for the pinned base images (by digest) and the pinned
+# GitHub Actions (by commit SHA).
+version: 2
+updates:
+  - package-ecosystem: docker
+    directories:
+      - /backend
+      - /frontend
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
