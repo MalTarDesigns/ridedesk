@@ -85,7 +85,9 @@ def test_the_owner_marks_the_new_method_paid(api: Api) -> None:
     api.log_in_as_owner(business_id)
     url = f"/v1/businesses/{business_id}/bookings/{booking_id}/payments"
 
-    response = api.client.post(url, json={"method": KEY, "amount": "144.00"})
+    response = api.client.post(
+        url, json={"method": KEY, "amount": "144.00", "idempotency_key": str(uuid.uuid4())}
+    )
 
     assert response.status_code == 201
     summary = response.json()

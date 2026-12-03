@@ -10,6 +10,7 @@ from decimal import Decimal
 from enum import StrEnum
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ridedesk.adapters.payments import PaymentDue, manual_method
@@ -74,6 +75,21 @@ def booking_payments(session: Session, booking: Booking) -> list[Payment]:
     return list(rows)
 
 
+def payment_with_key(session: Session, booking: Booking, key: str) -> Payment | None:
+    """The business's payment already recorded under this idempotency key, if any."""
+    return session.scalars(
+        select(Payment).where(
+            Payment.business_id == booking.business_id, Payment.idempotency_key == key
+        )
+    ).one_or_none()
+
+
+def _replay(payment: Payment, booking: Booking) -> Payment:
+    if payment.booking_id != booking.id:
+        raise PaymentError("idempotency_key", "this key was already used for another booking")
+    return payment
+
+
 def record_payment(
     session: Session,
     config: BusinessConfig,
@@ -83,13 +99,21 @@ def record_payment(
     method: str,
     amount: Decimal,
     note: str | None = None,
+    idempotency_key: str | None = None,
 ) -> Payment:
     """Store one payment or refund against the booking, then commit.
 
     The method must be one the business has configured (on or off: a method
     turned off since may still have been used). A refund may not exceed what
     is currently paid, so net paid never goes below zero.
+
+    With an idempotency key, a repeat returns the payment first recorded under
+    it, unchanged, so a retried request is recorded once.
     """
+    if idempotency_key is not None:
+        existing = payment_with_key(session, booking, idempotency_key)
+        if existing is not None:
+            return _replay(existing, booking)
     if method not in {m.key for m in config.payment_methods}:
         raise PaymentError("method", f"{method!r} is not one of this business's payment methods")
     if amount <= 0:
@@ -106,10 +130,22 @@ def record_payment(
         kind=kind,
         method=method,
         amount=amount,
+        currency=config.pricing.currency,
         note=(note or "").strip() or None,
+        idempotency_key=idempotency_key,
     )
     session.add(payment)
-    session.commit()
+    try:
+        session.commit()
+    except IntegrityError:
+        # Another request with the same key committed first: return its row.
+        session.rollback()
+        if idempotency_key is None:
+            raise
+        existing = payment_with_key(session, booking, idempotency_key)
+        if existing is None:
+            raise
+        return _replay(existing, booking)
     return payment
 
 

@@ -51,6 +51,8 @@ def owner_with_booking(api: Api) -> tuple[uuid.UUID, str]:
 
 
 def mark(api: Api, business: uuid.UUID, booking_id: str, **body: Any) -> Any:
+    """Mark paid as the dashboard does: each new submission has its own key."""
+    body.setdefault("idempotency_key", str(uuid.uuid4()))
     return api.client.post(payments_url(business, booking_id), json=body)
 
 
@@ -190,7 +192,9 @@ def test_payments_need_the_owner_to_be_logged_in(api: Api, verb: str) -> None:
     response = (
         api.client.get(url)
         if verb == "get"
-        else api.client.post(url, json={"method": "cash", "amount": "10"})
+        else api.client.post(
+            url, json={"method": "cash", "amount": "10", "idempotency_key": str(uuid.uuid4())}
+        )
     )
 
     assert response.status_code == 401
@@ -201,7 +205,7 @@ def test_mark_paid_from_another_site_is_refused(api: Api) -> None:
 
     response = api.client.post(
         payments_url(business, booking_id),
-        json={"method": "cash", "amount": "10"},
+        json={"method": "cash", "amount": "10", "idempotency_key": str(uuid.uuid4())},
         headers={"Origin": "https://evil.example"},
     )
 
@@ -219,7 +223,9 @@ def test_another_business_cannot_see_or_mark_a_booking(api: Api, verb: str) -> N
         response = (
             api.client.get(url)
             if verb == "get"
-            else api.client.post(url, json={"method": "cash", "amount": "10"})
+            else api.client.post(
+                url, json={"method": "cash", "amount": "10", "idempotency_key": str(uuid.uuid4())}
+            )
         )
         assert response.status_code == 404, url
 
@@ -277,3 +283,28 @@ def test_the_inbox_preview_lists_the_payment_lines_approval_sends(api: Api) -> N
     assert api.client.post(f"/v1/businesses/{business}/bookings/{booking_id}/approve").is_success
     [sent] = api.client.get(f"/v1/businesses/{business}/bookings/{booking_id}/messages").json()
     assert sent["body"] == item["confirmation"]["body"]
+
+
+def test_a_retried_submission_is_recorded_once(api: Api) -> None:
+    business, booking_id = owner_with_booking(api)
+    key = str(uuid.uuid4())
+
+    first = mark(api, business, booking_id, method="zelle", amount="36.00", idempotency_key=key)
+    # The phone lost the answer and sent the same submission again.
+    again = mark(api, business, booking_id, method="zelle", amount="36.00", idempotency_key=key)
+
+    assert (first.status_code, again.status_code) == (201, 201)
+    assert again.json() == first.json()
+    assert len(again.json()["payments"]) == 1
+    assert again.json()["paid"] == "36.00"
+
+
+def test_mark_paid_needs_an_idempotency_key(api: Api) -> None:
+    business, booking_id = owner_with_booking(api)
+
+    response = api.client.post(
+        payments_url(business, booking_id), json={"method": "cash", "amount": "10"}
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == ["body", "idempotency_key"]

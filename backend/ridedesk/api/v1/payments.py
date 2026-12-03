@@ -34,6 +34,9 @@ class PaymentCreate(BaseModel):
     method: str = Field(min_length=1, max_length=64)
     amount: Money
     note: str | None = Field(default=None, max_length=500)
+    # A new uuid per form submission, sent again on a retry, so a payment whose
+    # answer was lost is not recorded twice.
+    idempotency_key: uuid.UUID
 
 
 class PaymentOut(BaseModel):
@@ -43,6 +46,7 @@ class PaymentOut(BaseModel):
     # The method's display name, or its key if the method was removed since.
     method_name: str
     amount: Decimal
+    currency: str
     note: str | None
     created_at: datetime
 
@@ -100,6 +104,7 @@ def _summary(session: Session, config: BusinessConfig, booking: Booking) -> Paym
                 method=row.method,
                 method_name=names.get(row.method, row.method),
                 amount=row.amount,
+                currency=row.currency,
                 note=row.note,
                 created_at=row.created_at,
             )
@@ -156,6 +161,7 @@ def mark_paid(
             method=body.method,
             amount=body.amount,
             note=body.note,
+            idempotency_key=str(body.idempotency_key),
         )
     except PaymentError as error:
         raise unprocessable([(("body", error.field), str(error))]) from error

@@ -29,7 +29,9 @@ def upgrade() -> None:
         sa.Column("kind", sa.String(length=16), nullable=False),
         sa.Column("method", sa.String(length=64), nullable=False),
         sa.Column("amount", sa.Numeric(precision=10, scale=2), nullable=False),
+        sa.Column("currency", sa.String(length=3), nullable=False),
         sa.Column("note", sa.Text(), nullable=True),
+        sa.Column("idempotency_key", sa.String(length=255), nullable=True),
         sa.Column(
             "created_at",
             sa.DateTime(timezone=True),
@@ -57,6 +59,7 @@ def upgrade() -> None:
             ondelete="CASCADE",
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_payments")),
+        sa.UniqueConstraint("business_id", "idempotency_key", name=op.f("uq_payments_business_id")),
     )
     op.create_index(
         op.f("ix_payments_business_id_booking_id"), "payments", ["business_id", "booking_id"]

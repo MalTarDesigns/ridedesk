@@ -3,16 +3,18 @@
 from collections.abc import Iterator
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 import pytest
 from pydantic import ValidationError
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
+from ridedesk import payments as payments_module
 from ridedesk.adapters.payments import PaymentDue, StandardManualMethod
 from ridedesk.config.loader import load_vertical
 from ridedesk.config.schema import BusinessConfig, PaymentMethod
-from ridedesk.models import Payment, PaymentKind
+from ridedesk.models import Booking, Payment, PaymentKind
 from ridedesk.payments import (
     PaymentError,
     PaymentStatus,
@@ -308,3 +310,105 @@ def test_a_qr_image_must_be_served_over_https() -> None:
     assert str(method(qr_image_url="https://example.com/qr.png").qr_image_url) == (
         "https://example.com/qr.png"
     )
+
+
+# ---- currency and idempotency (review) ----
+
+
+def record(
+    session: Session, config: BusinessConfig, booking: Booking, **changes: object
+) -> Payment:
+    values: dict[str, Any] = {"kind": PaymentKind.PAYMENT, "method": "cash", "amount": Decimal(10)}
+    return record_payment(session, config, booking, **{**values, **changes})
+
+
+def test_a_payment_is_stored_in_the_business_currency(
+    session: Session, car_service: BusinessConfig
+) -> None:
+    booking = make_booking(session, CUSTOMER)
+    pricing = car_service.pricing.model_copy(update={"currency": "CAD"})
+
+    payment = record(session, car_service.model_copy(update={"pricing": pricing}), booking)
+
+    assert payment.currency == "CAD"
+
+
+def test_a_repeated_key_returns_the_first_payment_and_stores_nothing_new(
+    session: Session, car_service: BusinessConfig
+) -> None:
+    booking = make_booking(session, CUSTOMER)
+
+    first = record(session, car_service, booking, idempotency_key="k-1")
+    again = record(session, car_service, booking, idempotency_key="k-1", amount=Decimal(99))
+
+    assert again.id == first.id
+    assert again.amount == Decimal(10)
+    assert len(booking_payments(session, booking)) == 1
+
+
+def test_a_retried_full_refund_returns_the_refund_instead_of_refusing(
+    session: Session, car_service: BusinessConfig
+) -> None:
+    booking = make_booking(session, CUSTOMER)
+    record(session, car_service, booking)
+    refund = record(session, car_service, booking, kind=PaymentKind.REFUND, idempotency_key="r")
+
+    again = record(session, car_service, booking, kind=PaymentKind.REFUND, idempotency_key="r")
+
+    assert again.id == refund.id
+    assert net_paid(booking_payments(session, booking)) == Decimal("0.00")
+
+
+def test_a_key_racing_past_the_lookup_still_records_once(
+    session: Session, car_service: BusinessConfig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    booking = make_booking(session, CUSTOMER)
+    first = record(session, car_service, booking, idempotency_key="k-race")
+    # As if a second request checked before the first was committed.
+    real = payments_module.payment_with_key
+    calls: list[str] = []
+
+    def missed_once(session: Session, booking: Booking, key: str) -> Payment | None:
+        calls.append(key)
+        return None if len(calls) == 1 else real(session, booking, key)
+
+    monkeypatch.setattr(payments_module, "payment_with_key", missed_once)
+
+    again = record(session, car_service, booking, idempotency_key="k-race")
+
+    assert again.id == first.id
+    assert len(booking_payments(session, booking)) == 1
+
+
+def test_keys_are_per_business(session: Session, car_service: BusinessConfig) -> None:
+    mine, theirs = make_booking(session, CUSTOMER), make_booking(session, CUSTOMER)
+
+    a = record(session, car_service, mine, idempotency_key="same")
+    b = record(session, car_service, theirs, idempotency_key="same")
+
+    assert a.id != b.id
+
+
+def test_a_key_reused_for_another_booking_of_the_business_is_refused(
+    session: Session, car_service: BusinessConfig
+) -> None:
+    first = make_booking(session, CUSTOMER)
+    second = Booking(
+        business_id=first.business_id,
+        source="online",
+        status=first.status,
+        pickup_at=first.pickup_at,
+        ride_ends_at=first.ride_ends_at,
+        fields=first.fields,
+        quote=None,
+        quote_total=None,
+        flags=[],
+    )
+    session.add(second)
+    session.commit()
+    record(session, car_service, first, idempotency_key="k")
+
+    with pytest.raises(PaymentError, match="another booking") as error:
+        record(session, car_service, second, idempotency_key="k")
+
+    assert error.value.field == "idempotency_key"
