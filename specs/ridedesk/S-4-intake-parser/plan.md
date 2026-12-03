@@ -4,11 +4,11 @@
 
 **State:** in progress
 **Updated:** 2026-12-03
-**Now:** Building on `feat/s-4-intake-parser`, branched from `feat/s-2-vertical-config` while S-3 is built in parallel.
-**Done:** Plan.
-**Next:** Tasks 1 to 7, then rebase onto S-3 and open the PR against `feat/s-3-booking-api`.
+**Now:** `feat/s-4-intake-parser` sits on S-3 (`feat/s-3-booking-api`), waiting for S-3's review fixes to land.
+**Done:** Plan, tasks 1 to 7. All checks green locally.
+**Next:** Rebase once onto the final S-3, then open the PR against `feat/s-3-booking-api`.
 **Blockers:** None. Live calls wait on an Anthropic API key (see `project.md`, Needs from people); every test uses the mock.
-**Notes:** S-3 is not in this branch yet. The parse output is shaped by the configured `form_fields`, which are the source of truth for booking fields, so it does not depend on S-3's code. The `ai_calls` migration is self-contained and is re-pointed after S-3's migration when the branches are combined.
+**Notes:** The parse output is shaped by the configured `form_fields`, which are the source of truth for booking fields. Migration `0004_create_ai_calls` revises S-3's `0003`, so there is one Alembic head.
 
 Decided now, built later:
 - Price and payment method are not parsed. Neither is a form field, AI never sets a price, and the owner types his own price in the form (S-6.AC-2). The payment method is chosen in S-12.
