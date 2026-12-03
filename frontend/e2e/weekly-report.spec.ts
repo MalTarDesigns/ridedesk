@@ -5,8 +5,42 @@ const EMAIL = process.env['E2E_OWNER_EMAIL'] ?? 'owner@example.com';
 const PASSWORD = process.env['E2E_OWNER_PASSWORD'] ?? 'demo-password-123';
 // Set to a folder to save 375px screenshots of each step as proof.
 const SCREENSHOTS = process.env['E2E_SCREENSHOT_DIR'];
-// A week with nothing else booked in the demo data: Mon 1 Feb to Sun 7 Feb 2027.
-const WEEK = '2027-W05';
+const DAY = 24 * 60 * 60 * 1000;
+// A week about nine weeks out, clear of the rides the other tests book.
+const MONDAY = (() => {
+  const day = new Date(Date.now() + 63 * DAY);
+  return new Date(
+    Date.UTC(
+      day.getUTCFullYear(),
+      day.getUTCMonth(),
+      day.getUTCDate() - ((day.getUTCDay() + 6) % 7),
+    ),
+  );
+})();
+const plusDays = (days: number) => new Date(MONDAY.getTime() + days * DAY);
+const WEEK = isoWeek(MONDAY);
+const NEXT_WEEK = isoWeek(plusDays(7));
+const TUESDAY = plusDays(1).toISOString().slice(0, 10);
+
+/** The ISO week (YYYY-Www) of a UTC date: the week that holds its Thursday. */
+function isoWeek(date: Date): string {
+  const thursday = new Date(date.getTime() + (3 - ((date.getUTCDay() + 6) % 7)) * DAY);
+  const year = thursday.getUTCFullYear();
+  const week = Math.floor((thursday.getTime() - Date.UTC(year, 0, 1)) / DAY / 7) + 1;
+  return `${year}-W${String(week).padStart(2, '0')}`;
+}
+
+/** The week's dates as the screen writes them, for example "Feb 1 to Feb 7, 2027". */
+function range(monday: Date): string {
+  const format = (date: Date, options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat('en-US', { ...options, timeZone: 'UTC' }).format(date);
+  const sunday = new Date(monday.getTime() + 6 * DAY);
+  return `${format(monday, { month: 'short', day: 'numeric' })} to ${format(sunday, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  })}`;
+}
 
 async function snap(page: Page, name: string) {
   if (SCREENSHOTS)
@@ -35,7 +69,7 @@ test('the owner reads a week, moves between weeks, and the report survives a fai
           pickup: '350 5th Ave, New York',
           dropoff: 'JFK Terminal 4',
           airport: 'JFK',
-          pickup_at: `2027-02-02T${hour}`,
+          pickup_at: `${TUESDAY}T${hour}`,
           passengers: 2,
           vehicle_class: 'sedan',
         },
@@ -58,12 +92,12 @@ test('the owner reads a week, moves between weeks, and the report survives a fai
 
   await page.goto(`/reports?week=${WEEK}`);
   await expect(page.getByRole('heading', { name: 'Weekly report' })).toBeVisible();
-  await expect(page.getByText('Feb 1 to Feb 7, 2027')).toBeVisible();
+  await expect(page.getByText(range(MONDAY))).toBeVisible();
   const bookings = page.getByRole('region', { name: 'Bookings' });
   await expect(bookings.locator('.figure')).toHaveText(String(report.bookings.total));
   const busiest = page.getByRole('region', { name: 'Busiest days' });
   await expect(busiest.getByRole('listitem')).toHaveCount(7);
-  await expect(busiest.locator('.busiest')).toContainText('Tue, Feb 2');
+  await expect(busiest.locator('.busiest')).toContainText('Tue,');
   await expect(page.getByRole('region', { name: 'By trip type' })).toContainText(
     'Airport transfer',
   );
@@ -80,11 +114,17 @@ test('the owner reads a week, moves between weeks, and the report survives a fai
 
   // Next week, then back.
   await page.getByRole('link', { name: 'Next week' }).click();
-  await expect(page).toHaveURL(/week=2027-W06/);
-  await expect(page.getByText('Feb 8 to Feb 14, 2027')).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`week=${NEXT_WEEK}`));
+  await expect(page.getByText(range(plusDays(7)))).toBeVisible();
   await page.getByRole('link', { name: 'Previous week' }).click();
-  await expect(page).toHaveURL(/week=2027-W05/);
-  await expect(page.getByText('Feb 1 to Feb 7, 2027')).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`week=${WEEK}`));
+  await expect(page.getByText(range(MONDAY))).toBeVisible();
+
+  // This week holds the payment recorded above.
+  await page.getByRole('link', { name: 'Back to this week' }).click();
+  await expect(page).toHaveURL(/\/reports$/);
+  await expect(page.getByRole('region', { name: 'Collected' })).toContainText('Zelle');
+  await snap(page, 'this-week');
 
   // Every control is a comfortable tap, and nothing is wider than the phone.
   for (const name of ['Previous week', 'Next week']) {
