@@ -46,7 +46,8 @@ npm ci
 npm run lint && npm run format:check
 npm test                       # unit tests (Vitest)
 npm run build
-npm run e2e                    # Playwright, see "Dashboard" below
+npm run build:widget           # the booking widget, one script in dist/widget/browser/
+npm run e2e                    # Playwright, see "Dashboard" and "Booking widget" below
 ```
 
 ## Configuration
@@ -97,6 +98,7 @@ Every endpoint lives under a version prefix, and each business's resources sit u
 | `POST /v1/businesses/{id}/quotes` | Prices a trip from the business's config: base fare and per mile (distance from the maps adapter), hourly with a minimum, airport flat rates, an after-hours surcharge and gratuity. Returns itemised lines and a total. Saves nothing. |
 | `POST /v1/businesses/{id}/bookings` | Checks the fields against the business's configured form, checks the calendar (409 when the time is taken), prices the trip, computes rule-based flags and saves the booking as `requested`. Online bookings are public; phone bookings are the owner's (see below). |
 | `POST /v1/businesses/{id}/intake/parse` | Reads free text ("Mr. Smith, JFK pickup Fri 9pm, 4 people plus golf bags") into the business's form fields, with a confidence for each, plus the required fields that are missing and the ones that need checking. Books nothing. See [AI intake](#ai-intake). |
+| `GET /v1/businesses/{id}/public-config` | What the booking widget draws: the business name, branding and form fields (select options with their labels), plus `quote_fields`, the keys the quote reads. Nothing else: no prices, payment details, contact details or templates. Public. |
 | `POST /v1/auth/login`, `POST /v1/auth/logout`, `GET /v1/auth/me` | The owner's session. Login answers 204 and sets an `HttpOnly`, `SameSite=Lax` cookie, or 401 with one message whatever was wrong. |
 | `GET /v1/businesses/{id}/bookings` | The owner's bookings by pickup time, optionally within `start` and `end`, or only live rides with no driver or a deactivated one (`unassigned=true`). Owner only. |
 | `GET /v1/businesses/{id}/bookings/{booking_id}` | One booking with its fields, quote, flags and timestamps. Owner only. |
@@ -163,7 +165,7 @@ The owner's app is an Angular workspace in `frontend/`: standalone components, s
 
 **UI library: Angular Material (M3), not Tailwind.** Material is the standard component library on Angular teams, and its components come accessible out of the box: labelled form fields, focus handling and keyboard support that would otherwise be written by hand. Tailwind gives styling only, so each of those would be ours to build and test.
 
-**Mobile first, from design tokens.** The owner works from his phone, so every screen is designed at 375px first and widened with `min-width` media queries only, with touch targets of at least 44px. Every color, spacing step, radius, font size and shadow is a `--rd-*` custom property in `frontend/src/styles/_tokens.scss`, and the Material theme reads its system colors from the same properties. Component styles use tokens only, no raw hex or pixel values. The booking widget (S-10) will set a business's own branding on the same tokens, so one build serves every business.
+**Mobile first, from design tokens.** The owner works from his phone, so every screen is designed at 375px first and widened with `min-width` media queries only, with touch targets of at least 44px. Every color, spacing step, radius, font size and shadow is a `--rd-*` custom property in `frontend/src/styles/_tokens.scss`, and the Material theme reads its system colors from the same properties. Component styles use tokens only, no raw hex or pixel values. The booking widget sets a business's own branding on the same tokens, so one build serves every business.
 
 **Phone bookings in seconds.** The home screen has a quick-add box: the owner types or dictates the booking ("Mr. Smith, JFK pickup Fri 9pm, 4 people, Escalade") and taps "Fill in the form". The note goes to the AI intake parser, and the booking form opens pre-filled, with fields the parser was unsure of (listed as unclear, or below 0.6 confidence) marked "Check this" and required fields it did not find marked "Not in your note". The form is drawn from the business's configured fields, shows the itemised quote and whether the calendar is free as he types, and takes his own price, showing the difference from the quote. When the parser fails or AI is off, the same form opens with the note kept in the notes field, and "Enter by hand" opens it empty without any AI call. The mic button uses the browser's Web Speech API and is not shown where the browser has none. The note travels to the form in memory, not in the URL, so customer details stay out of browser history.
 
@@ -178,3 +180,22 @@ npm start                      # http://localhost:4200, proxies /v1 to RIDEDESK_
 The dev server proxies `/v1` (`frontend/proxy.conf.mjs`) and keeps the browser's `Host` header, so the browser sees one origin, the session cookie is same-origin, the API's origin check passes, and no CORS setup is needed.
 
 The Playwright test logs in at 375px against a real backend seeded with `seed-demo`, books two rides through the public API, then checks the list, the calendar and the detail screen. Seed with `RIDEDESK_OWNER_PASSWORD` set to the same value as `E2E_OWNER_PASSWORD` (the test defaults to `demo-password-123`), start the backend, then run `npm run e2e`. Another spec adds a driver in Settings, finds a ride due in three hours under the Unassigned filter, assigns the driver from the detail screen in one tap, then sends him the ride details by text. A third covers the booking form: manual entry with no AI call, the AI failure path (the backend's mock LLM falls back), and quick-add with the parse answer stubbed in the browser, since the mock LLM cannot be scripted from outside the backend. The inbox spec approves, edits then approves, and declines requests, and checks them against the API afterwards. The settings spec changes a price and a handle and checks the next quote, checks a rejected value is shown under its field and not saved, and checks a second tab with older settings gets a conflict instead of overwriting. Set `E2E_SCREENSHOT_DIR` to save a screenshot of each screen.
+
+## Booking widget
+
+Any website adds booking with one script tag and one element:
+
+```html
+<script type="module" src="https://<where the API is>/ridedesk-widget.js"></script>
+<ridedesk-booking-widget business-id="<the business id>"></ridedesk-booking-widget>
+```
+
+The script is `frontend/dist/widget/browser/main.js` from `npm run build:widget`, hosted under any name. It must load with `type="module"`. The widget calls the API on the origin the script came from; add `api-url="https://api.example.com"` when the script is hosted somewhere else.
+
+- **One build for every business.** At load the widget reads `GET /v1/businesses/{id}/public-config` and draws that business's name, logo, colors, font and form. The colors and font are written onto the same `--rd-*` design tokens as the dashboard, and text on the primary color is black or white, whichever has the higher contrast.
+- **Instant estimate, then a request.** Once the trip details are in, the widget asks the quote endpoint (after a 400 ms pause in typing) and shows the itemised estimate, marked as an estimate the owner confirms. Submit saves the booking as `requested` for the owner to approve and shows "Request received". A rejected field shows its message under the field; a taken time asks for another.
+- **Styles stay apart.** It is an Angular Element (`@angular/elements`) with Shadow DOM, so the page's selectors cannot reach inside and the widget's cannot reach out. `:host { all: initial !important }` stops inherited fonts and colors and the page's `*` rules, and sizes are in `em`, so a page's `html { font-size }` cannot rescale it while the visitor's own browser font size still applies. Plain HTML controls rather than Angular Material: Material's select and datepicker open in an overlay on `document.body`, outside the shadow root, and would roughly double the bundle.
+- **CORS per business.** Each business lists its websites in its config, `widget.allowed_origins` (for example `["https://justifiedtransport.com"]`), set as an override at onboarding. Only the three widget routes answer cross-origin requests, only from those origins, and never with credentials, so the owner's session cookie is never usable from another site. `RIDEDESK_CORS_DEV_ORIGINS` adds origins for every business; its default is the local test pages (`http://localhost:4300`, `http://127.0.0.1:4300`), and production sets it to `[]`.
+- **Bundle size:** one file, about 163 kB raw and 54 kB gzipped (Angular core and Elements, no zone.js). The build warns at 250 kB and fails at 400 kB, and CI checks it is a single file.
+
+Test pages live in `frontend/projects/widget/test-pages/`: `plain.html`, and `hostile.html` with deliberately aggressive global CSS. Replace `BUSINESS_ID` to try them by hand, serving `frontend/` with `python3 -m http.server 4300 --bind 127.0.0.1`. The Playwright tests (`frontend/e2e/widget.spec.ts`, at 375px and 1280px) serve them on their own origin so CORS is exercised for real, book end to end through the embedded widget, and check that the hostile page changes no computed style inside the widget and that the widget changes none outside it.
