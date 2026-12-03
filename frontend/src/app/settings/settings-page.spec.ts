@@ -2,7 +2,7 @@ import { HttpTestingController } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { dashboardProviders } from '../testing/providers';
 import { OwnerSettings, SettingsUpdate } from './settings-api';
-import { SettingsPage } from './settings-page';
+import { SettingsPage, confirmLeave } from './settings-page';
 import { SettingsSection } from './settings-sections';
 
 const URL = '/v1/businesses/b-1/settings';
@@ -197,6 +197,10 @@ describe('SettingsPage', () => {
           // A field on another section's page is named in the summary.
           { loc: ['body', 'hours', 1, 'close'], msg: 'Input should be in a valid time format' },
           { loc: ['body', 'pricing', 'base_fare'], msg: "missing a price for vehicle class 'van'" },
+          {
+            loc: ['body', 'templates', 'confirmation', 'subject'],
+            msg: "unknown variable 'customer'",
+          },
         ],
       },
       { status: 422, statusText: 'Unprocessable Content' },
@@ -206,9 +210,20 @@ describe('SettingsPage', () => {
     expect(errorUnder('Gratuity')).toBe('Input should be less than or equal to 100');
     const alert = el.querySelector('[role="alert"]')?.textContent ?? '';
     expect(alert).toContain('Nothing was saved');
-    // A problem that is not one field is listed in the summary instead.
-    expect(alert).toContain("pricing.base_fare: missing a price for vehicle class 'van'");
-    expect(alert).toContain('hours.1.close: Input should be in a valid time format');
+    // A problem that is not one field is listed in the summary, in the owner's words.
+    expect(alert).toContain("Prices, Base fare: missing a price for vehicle class 'van'");
+    expect(alert).toContain(
+      'Business hours, Friday closes: Input should be in a valid time format',
+    );
+    expect(alert).toContain("Messages, Confirmation subject: unknown variable 'customer'");
+    expect(alert).not.toContain('hours.1');
+    // Problems on another section's page link to it.
+    const links = Array.from(el.querySelectorAll<HTMLAnchorElement>('[role="alert"] a'));
+    expect(links.map((link) => link.textContent?.trim())).toEqual([
+      'Go to Business hours',
+      'Go to Messages',
+    ]);
+    expect(links[0].getAttribute('href')).toMatch(/hours$/);
     expect(field('Gratuity').value).toBe('150');
     expect(document.activeElement).toBe(field('Gratuity'));
   });
@@ -290,5 +305,48 @@ describe('SettingsPage', () => {
     await fixture.whenStable();
 
     expect(headings()).toEqual(['Prices']);
+  });
+
+  it('checks only the section on screen before saving', async () => {
+    // A template the form would call invalid, but this page does not show it.
+    const settings = aSettings({ templates: { confirmation: { subject: '', body: 'Hi' } } });
+    await render('hours', settings);
+    await save();
+
+    expect(http.expectOne(URL).request.method).toBe('PUT');
+  });
+
+  it('knows when the section has edits that are not saved', async () => {
+    await render('payments');
+    const page = fixture.componentInstance;
+    expect(page.hasUnsavedChanges()).toBe(false);
+
+    type('Zelle handle', 'new@example.com');
+    expect(page.hasUnsavedChanges()).toBe(true);
+
+    await save();
+    http.expectOne(URL).flush(aSettings({ version: 4 }));
+    await fixture.whenStable();
+    expect(page.hasUnsavedChanges()).toBe(false);
+  });
+});
+
+describe('confirmLeave', () => {
+  const page = (unsaved: boolean) => ({ hasUnsavedChanges: () => unsaved });
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it('lets the owner leave a section with nothing unsaved without asking', () => {
+    const ask = vi.spyOn(window, 'confirm');
+
+    expect(confirmLeave(page(false))).toBe(true);
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it('asks before dropping unsaved edits, and stays when the owner says no', () => {
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+
+    expect(confirmLeave(page(true))).toBe(false);
+    expect(ask).toHaveBeenCalledWith(expect.stringContaining('not saved'));
   });
 });

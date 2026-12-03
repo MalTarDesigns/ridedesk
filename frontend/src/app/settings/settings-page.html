@@ -16,8 +16,13 @@
             @if (n.tone === 'error') {
               <div class="message error">
                 <p>{{ n.text }}</p>
-                @for (problem of generalProblems(); track problem) {
-                  <p>{{ problem }}</p>
+                @for (problem of generalProblems(); track problem.text) {
+                  <p>
+                    {{ problem.text }}
+                    @if (problem.section; as page) {
+                      <a [routerLink]="['..', page.path]">Go to {{ page.label }}</a>
+                    }
+                  </p>
                 }
                 @if (n.reload) {
                   <button mat-stroked-button type="button" (click)="load()">Reload settings</button>

@@ -1,6 +1,6 @@
 import { Routes } from '@angular/router';
 import { authGuard } from './core/auth.guard';
-import { SETTINGS_SECTIONS } from './settings/settings-sections';
+import { SETTINGS_SECTIONS, confirmLeave } from './settings/settings-sections';
 
 export const routes: Routes = [
   {
@@ -54,6 +54,7 @@ export const routes: Routes = [
             path,
             title: `${label} | Settings | RideDesk`,
             data: { section: path },
+            canDeactivate: [confirmLeave],
             loadComponent: () => import('./settings/settings-page').then((m) => m.SettingsPage),
           })),
           {

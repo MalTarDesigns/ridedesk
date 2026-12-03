@@ -5,7 +5,9 @@ import {
   ValidatorFn,
   Validators,
 } from '@angular/forms';
+import { readableKey } from '../bookings/booking';
 import { FieldProblem, OwnerSettings, SettingsUpdate, Weekday } from './settings-api';
+import { SECTION_OF, SETTINGS_SECTIONS, SettingsSection } from './settings-sections';
 
 export const WEEKDAYS: { day: Weekday; label: string }[] = [
   { day: 'mon', label: 'Monday' },
@@ -147,4 +149,66 @@ export function controlFor(
   if (path.length === 0) return null;
   const control: AbstractControl | null = form.get(path);
   return control instanceof FormControl ? control : null;
+}
+
+/** The controls one section page shows and edits. */
+export function sectionControls(form: SettingsForm, section: SettingsSection): AbstractControl {
+  const controls = form.controls;
+  return {
+    prices: controls.pricing,
+    payments: controls.payment_methods,
+    hours: controls.hours,
+    messages: controls.templates,
+  }[section];
+}
+
+const PRICE_LABELS: Record<string, string> = {
+  base_fare: 'Base fare',
+  per_mile: 'Per mile',
+  hourly: 'Hourly charters',
+  airport_flat_rates: 'Airport flat rates',
+  after_hours: 'After-hours surcharge',
+  gratuity_percent: 'Gratuity',
+  currency: 'Currency',
+};
+
+/**
+ * An API problem in the owner's words: the section, then the field as the form
+ * labels it, for example "Business hours, Friday closes".
+ */
+export function describeProblem(
+  problem: FieldProblem,
+  loaded: OwnerSettings,
+  hourRows: number[],
+): { section: SettingsSection | null; text: string } {
+  const [root, ...rest] = problem.path;
+  const section = SECTION_OF[String(root)] ?? null;
+  if (!section) return { section, text: problem.message };
+  const vehicle = (key: unknown) =>
+    loaded.vehicle_classes.find((v) => v.key === key)?.label ?? String(key);
+
+  let field: string | null = null;
+  if (section === 'prices') {
+    const [name, next, key] = rest;
+    if (name === 'base_fare' && next !== undefined) field = `Base fare, ${vehicle(next)}`;
+    else if (name === 'hourly' && next === 'rate' && key !== undefined)
+      field = `${vehicle(key)} per hour`;
+    else if (name === 'hourly' && next === 'minimum_hours') field = 'Minimum hours';
+    else if (name === 'airport_flat_rates' && typeof next === 'number') {
+      const rate = loaded.pricing.airport_flat_rates[next];
+      field = rate ? `${rate.airport}, ${vehicle(rate.vehicle_class)}` : PRICE_LABELS[name];
+    } else field = PRICE_LABELS[String(name)] ?? null;
+  } else if (section === 'hours' && typeof rest[0] === 'number') {
+    const day = WEEKDAYS[hourRows[rest[0]]]?.label;
+    const part = rest[1] === 'open' ? ' opens' : rest[1] === 'close' ? ' closes' : '';
+    field = day ? day + part : null;
+  } else if (section === 'payments' && typeof rest[0] === 'number') {
+    field = loaded.payment_methods[rest[0]]?.display_name ?? null;
+  } else if (section === 'messages' && rest[0] !== undefined) {
+    const part = rest[1] === 'subject' ? ' subject' : rest[1] === 'body' ? ' message' : '';
+    field = readableKey(String(rest[0])) + part;
+  }
+
+  const label = SETTINGS_SECTIONS.find((s) => s.path === section)!.label;
+  return { section, text: `${field ? `${label}, ${field}` : label}: ${problem.message}` };
 }

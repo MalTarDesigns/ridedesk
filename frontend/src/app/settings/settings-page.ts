@@ -18,20 +18,29 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
+import { RouterLink } from '@angular/router';
 import { NgTemplateOutlet } from '@angular/common';
 import { readableKey } from '../bookings/booking';
 import { AuthService } from '../core/auth.service';
 import { OwnerSettings, SettingsApi, fieldProblems } from './settings-api';
-import { SettingsSection } from './settings-sections';
-import { SettingsForm, WEEKDAYS, buildSettingsForm, controlFor, toUpdate } from './settings-form';
+import { SECTION_OF, SETTINGS_SECTIONS, SettingsSection } from './settings-sections';
+export { confirmLeave } from './settings-sections';
+import {
+  SettingsForm,
+  WEEKDAYS,
+  buildSettingsForm,
+  controlFor,
+  describeProblem,
+  sectionControls,
+  toUpdate,
+} from './settings-form';
 
-/** The section each part of the API's settings belongs to. */
-const SECTION_OF: Record<string, SettingsSection> = {
-  pricing: 'prices',
-  payment_methods: 'payments',
-  hours: 'hours',
-  templates: 'messages',
-};
+/** A problem the form could not put under a field, and the page it belongs to. */
+interface Problem {
+  text: string;
+  /** Set when the problem is on another section's page, to link there. */
+  section: { path: SettingsSection; label: string } | null;
+}
 
 interface Notice {
   tone: 'success' | 'error';
@@ -56,6 +65,7 @@ interface Notice {
     MatInputModule,
     MatProgressSpinnerModule,
     MatSlideToggleModule,
+    RouterLink,
   ],
   templateUrl: './settings-page.html',
   styleUrl: './settings-page.scss',
@@ -81,7 +91,7 @@ export class SettingsPage {
   protected readonly saving = signal(false);
   protected readonly notice = signal<Notice | null>(null);
   /** Problems the API raised that do not belong to a single field. */
-  protected readonly generalProblems = signal<string[]>([]);
+  protected readonly generalProblems = signal<Problem[]>([]);
 
   protected readonly classLabels = computed(
     () => new Map(this.loaded()?.vehicle_classes.map((v) => [v.key, v.label])),
@@ -120,8 +130,11 @@ export class SettingsPage {
     if (!form || !loaded || this.saving()) return;
     this.notice.set(null);
     this.generalProblems.set([]);
-    if (form.invalid) {
-      form.markAllAsTouched();
+    // Only this page's section can hold edits; the others are as loaded, and
+    // the API judges the whole config anyway.
+    const shown = sectionControls(form, this.section());
+    if (shown.invalid) {
+      shown.markAllAsTouched();
       this.notice.set({ tone: 'error', text: 'Some values need fixing before they can be saved.' });
       this.focusFirstError();
       return;
@@ -156,6 +169,11 @@ export class SettingsPage {
     });
   }
 
+  /** True when this section has edits that are not saved, for the leave guard. */
+  hasUnsavedChanges(): boolean {
+    return this.form()?.dirty ?? false;
+  }
+
   /** The message under a field: the API's own words first, then the form's checks. */
   protected errorText(control: AbstractControl): string {
     if (control.hasError('server')) return control.getError('server');
@@ -171,7 +189,8 @@ export class SettingsPage {
   }
 
   private showProblems(form: SettingsForm, error: HttpErrorResponse, hourRows: number[]): void {
-    const general: string[] = [];
+    const general: Problem[] = [];
+    const loaded = this.loaded()!;
     for (const problem of fieldProblems(error)) {
       // A field in another section cannot be seen here, so it goes in the summary.
       const shown = SECTION_OF[String(problem.path[0])] === this.section();
@@ -180,9 +199,12 @@ export class SettingsPage {
         control.setErrors({ server: problem.message });
         control.markAsTouched();
       } else {
-        general.push(
-          problem.path.length ? `${problem.path.join('.')}: ${problem.message}` : problem.message,
-        );
+        const { section, text } = describeProblem(problem, loaded, hourRows);
+        const elsewhere = section && section !== this.section();
+        general.push({
+          text,
+          section: elsewhere ? SETTINGS_SECTIONS.find((s) => s.path === section)! : null,
+        });
       }
     }
     this.generalProblems.set(general);
