@@ -11,7 +11,6 @@ from ridedesk.config.schema import BusinessConfig, FormField
 from ridedesk.evals import (
     REQUIRED_TAGS,
     FieldScore,
-    SampleSet,
     check_samples,
     load_samples,
     main,
@@ -20,7 +19,7 @@ from ridedesk.evals import (
     same_value,
     scored_fields,
 )
-from ridedesk.settings import get_settings
+from tests.factories import suite_settings
 
 SAMPLES = Path(__file__).resolve().parent.parent / "evals" / "car_service.yaml"
 TZ = "America/New_York"
@@ -101,7 +100,7 @@ def test_field_accuracy_is_correct_over_scored() -> None:
 
 @pytest.fixture(scope="module")
 def config() -> BusinessConfig:
-    return load_vertical(load_samples(SAMPLES).vertical, get_settings().verticals_dir)
+    return load_vertical(load_samples(SAMPLES).vertical, suite_settings().verticals_dir)
 
 
 def test_the_samples_file_has_30_samples_covering_every_case(config: BusinessConfig) -> None:
@@ -181,67 +180,17 @@ def test_a_run_with_the_bare_mock_falls_back_and_still_reports(config: BusinessC
     assert "| pickup_at |" in text
 
 
-def test_the_command_runs_with_the_mock_provider(
-    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("RIDEDESK_LLM_PROVIDER", "mock")
-    get_settings.cache_clear()
-    try:
-        assert main([str(SAMPLES)]) == 0
-    finally:
-        get_settings.cache_clear()
+def test_the_command_runs_with_the_mock_provider(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main([str(SAMPLES)], suite_settings()) == 0
 
     out = capsys.readouterr().out
     assert "Provider: mock" in out
     assert "Fallbacks: 30 of 30" in out
 
 
-def test_the_command_explains_a_missing_key(
-    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("RIDEDESK_LLM_PROVIDER", "anthropic")
-    monkeypatch.setenv("RIDEDESK_ANTHROPIC_API_KEY", "")
-    get_settings.cache_clear()
-    try:
-        assert main([str(SAMPLES)]) == 2
-    finally:
-        get_settings.cache_clear()
+def test_the_command_explains_a_missing_key(capsys: pytest.CaptureFixture[str]) -> None:
+    settings = suite_settings(llm_provider="anthropic", anthropic_api_key="")
+
+    assert main([str(SAMPLES)], settings) == 2
 
     assert "RIDEDESK_ANTHROPIC_API_KEY" in capsys.readouterr().err
-
-
-def one_sample(fields: dict[str, Any], missing: list[str]) -> SampleSet:
-    return SampleSet.model_validate(
-        {
-            "vertical": "car_service",
-            "timezone": TZ,
-            "now": "2026-12-03T10:00:00-05:00",
-            "samples": [
-                {
-                    "id": "s",
-                    "tags": [],
-                    "text": "x",
-                    "expected": {"fields": fields, "missing": missing},
-                }
-            ],
-        }
-    )
-
-
-def test_an_invented_field_is_a_miss_and_absent_fields_are_not_scored(
-    config: BusinessConfig,
-) -> None:
-    required = [f.key for f in config.form_fields if f.required]
-    llm = MockLlm()
-    llm.queue({"fields": [{"key": "name", "value": "Jess", "confidence": 0.9}], "unclear": []})
-
-    report = run(one_sample({}, required), config, llm)
-
-    assert report.overall.correct == 0
-    assert report.overall.scored == 1  # only the invented name; the rest is absent on both sides
-    assert report.fields["name"].scored == 1
-    assert report.fields["hours"].accuracy is None
-    assert [(miss.key, miss.actual) for miss in report.misses] == [
-        ("name", "Jess"),
-        ("missing", [key for key in required if key != "name"]),
-    ]

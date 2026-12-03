@@ -29,7 +29,7 @@ from ridedesk.config.schema import BusinessConfig, FormField
 from ridedesk.intake import NUMBER, IntakeParse, parse_intake
 from ridedesk.models import AiCall
 from ridedesk.quoting import local_time
-from ridedesk.settings import get_settings
+from ridedesk.settings import Settings, get_settings
 
 # The kinds of request the samples must cover (S-17.AC-1).
 REQUIRED_TAGS = {
@@ -271,12 +271,12 @@ def render(report: Report) -> str:
     return "\n".join(lines)
 
 
-def main(argv: list[str]) -> int:
+def main(argv: list[str], settings: Settings | None = None) -> int:
     if len(argv) != 1:
         print("usage: python -m ridedesk.evals <samples.yaml>", file=sys.stderr)
         return 2
     path = Path(argv[0])
-    settings = get_settings()
+    settings = settings or get_settings()
     try:
         llm = LLM[settings.llm_provider](settings)
     except ProviderNotConfiguredError as error:
