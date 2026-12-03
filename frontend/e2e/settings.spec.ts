@@ -116,3 +116,21 @@ test('a save from a tab with older settings is refused, not applied over the new
   await other.getByRole('button', { name: 'Save settings' }).click();
   await expect(other.getByRole('status')).toHaveText('Settings saved.');
 });
+
+test('leaving a section with unsaved edits asks first, and staying keeps them', async ({
+  page,
+}) => {
+  await logIn(page);
+  await page.goto('/settings/prices');
+  await page.getByLabel('Per mile').fill('4.75');
+  const sections = page.getByRole('navigation', { name: 'Settings sections' });
+
+  page.once('dialog', (dialog) => void dialog.dismiss());
+  await sections.getByRole('link', { name: 'Business hours' }).click();
+  await expect(page).toHaveURL(/\/settings\/prices$/);
+  await expect(page.getByLabel('Per mile')).toHaveValue('4.75');
+
+  page.once('dialog', (dialog) => void dialog.accept());
+  await sections.getByRole('link', { name: 'Business hours' }).click();
+  await expect(page).toHaveURL(/\/settings\/hours$/);
+});
