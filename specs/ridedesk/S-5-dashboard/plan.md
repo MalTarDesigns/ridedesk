@@ -2,12 +2,12 @@
 
 ## Status
 
-**State:** in progress
+**State:** done (PR open)
 **Updated:** 2026-12-03
-**Now:** Built and green on `feat/s-3-booking-api`; waiting for S-4 to be final, then rebasing onto `feat/s-4-intake-parser` (the PR stack is a straight line).
-**Done:** Tasks 1 to 9. Owner auth, the owner-only bookings list and detail, phone bookings limited to the owner, the Angular dashboard (login, list, calendar, detail), unit tests, Playwright, Docker Compose and CI jobs, README.
-**Next:** Rebase onto S-4: renumber the owners migration after S-4's `0004`, and put the intake parse endpoint behind the owner session (replacing S-4's interim 403). Then open the PR.
-**Blockers:** S-4 review fixes.
+**Now:** PR #5 open against `feat/s-4-intake-parser`, waiting for review.
+**Done:** Tasks 1 to 9. Owner auth (migration `0005`, after S-4's `0004`), the owner-only bookings list and detail, phone bookings and the intake parse endpoint behind the owner session (replacing the interim 403s from S-3 and S-4), the Angular dashboard (login, list, calendar, detail), unit tests, Playwright, Docker Compose and CI jobs, README.
+**Next:** Review and merge after PR #4.
+**Blockers:** None.
 **Notes:** The UI library choice was made by the owner on 12/03/2026: Angular Material (M3), mobile first at 375px, every visual value from design tokens.
 
 Decided now, built later:
@@ -52,7 +52,7 @@ Decided now, built later:
 
 | Path | What |
 |---|---|
-| `backend/ridedesk/models/owner.py`, `migrations/versions/0004_*.py` | `owners` and `owner_sessions` |
+| `backend/ridedesk/models/owner.py`, `migrations/versions/0005_*.py` | `owners` and `owner_sessions` |
 | `backend/ridedesk/auth.py` | Password hashing, sessions, `OwnerDep` |
 | `backend/ridedesk/api/v1/auth.py` | Login, logout, me |
 | `backend/ridedesk/api/v1/bookings.py` | List and detail, owner only (after the rebase onto S-3) |

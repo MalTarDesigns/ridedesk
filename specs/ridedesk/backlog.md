@@ -4,9 +4,9 @@
 
 **State:** in progress
 **Updated:** 2026-12-03
-**Now:** S-4 PR #4 open, stacked on S-3 (PR #3), which is stacked on S-2 (PR #2). S-1 merged 11/28/2026 (PR #1).
+**Now:** S-5 PR #5 open, stacked on S-4 (PR #4), which is stacked on S-3 (PR #3), then S-2 (PR #2). S-1 merged 11/28/2026 (PR #1).
 **Done:** Stories written from the build prompt's phases 1 to 9. Backlog approved 11/23/2026. One Notion Action Task per story, each under the RideDesk project and the parent task "RideDesk: backlog and build".
-**Next:** Merge PR #2, PR #3 and PR #4, in order.
+**Next:** Merge PR #2, PR #3, PR #4 and PR #5, in order.
 **Blockers:** S-19 is blocked on the website URL and platform (see `project.md`, Needs from people).
 **Notes:** Tickets: the Notion Action Task "RideDesk: backlog and build" tracks the project. Each story also has its own Notion Action Task, linked on its Ticket line. Stories are not mirrored as GitHub issues. Phase grouping: phase 1 is S-1 to S-3, phase 2 is S-4, phase 3 is S-5 to S-9, phase 4 is S-10, phase 5 is S-11 to S-14, phase 6 is S-15 and S-16, phase 7 is S-17, phase 8 is S-18 and S-19, and phase 9 is S-20.
 
@@ -88,7 +88,7 @@ Subtasks:
 - [x] Add the parse endpoint with tests for good output, bad JSON, timeout and low confidence
 
 ### S-5: Angular app, owner login and the bookings dashboard
-Tier: Full · Depends on: S-3 · Status: todo · Ticket: [Notion](https://app.notion.com/p/421cb0375bc8814990ddeafbea22daaf) · PR: none
+Tier: Full · Depends on: S-3 · Status: in progress (PR open) · Ticket: [Notion](https://app.notion.com/p/421cb0375bc8814990ddeafbea22daaf) · PR: https://github.com/MalTarDesigns/ridedesk/pull/5
 Outcome: The owner logs in on his phone and sees his bookings in a list and on a calendar, and can open a booking's detail screen.
 
 Acceptance criteria:
@@ -99,11 +99,11 @@ Acceptance criteria:
 - S-5.AC-5: The README says whether Angular Material or Tailwind was chosen, and why.
 
 Subtasks:
-- [ ] Choose Angular Material or Tailwind and record the reason
-- [ ] Create the `frontend/` workspace with the dashboard app and an API client service
-- [ ] Add owner auth on the backend (hashed password, session or token) and a login screen
-- [ ] Build the bookings list, the calendar view and the booking detail screen, mobile first
-- [ ] Add the unit test runner and Playwright, and wire both into CI
+- [x] Choose Angular Material or Tailwind and record the reason
+- [x] Create the `frontend/` workspace with the dashboard app and an API client service
+- [x] Add owner auth on the backend (hashed password, session or token) and a login screen
+- [x] Build the bookings list, the calendar view and the booking detail screen, mobile first
+- [x] Add the unit test runner and Playwright, and wire both into CI
 
 ### S-6: Manual booking form and quick-add
 Tier: Standard · Depends on: S-4, S-5 · Status: todo · Ticket: [Notion](https://app.notion.com/p/421cb0375bc8815e9b3cce00c75c12a5) · PR: none
