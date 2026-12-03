@@ -5,10 +5,23 @@
 **State:** done, PR open against `feat/s-13-stripe`
 **Updated:** 2026-12-03
 **Now:** Branch `feat/s-14-reminders`, rebased onto the final S-13 (`feat/s-13-stripe` d20f298, PR #13), pushed, PR #15 (https://github.com/MalTarDesigns/ridedesk/pull/15) opened against it.
-**Done:** Tasks 1 to 6, then the rebases. Verify green on a fresh database: ruff, ruff format, mypy strict, pytest 919 passed and 15 skipped (live providers without keys, and the `disabled` senders). Frontend lint, format, 197 dashboard and 29 widget unit tests, build and all 16 Playwright tests, the reminders spec included. Migration `s14_reminders` downgrades to `s13_payment_links` and upgrades again, one head (`tmp/s14-migration.txt`). Screenshots at 375px: `tmp/s14-inbox-reminders.png`, `tmp/s14-inbox-reminders-done.png`.
-**Next:** Review, then the owner merges in order.
+**Done:** Tasks 1 to 6, then the rebases. Verify green on a fresh database: ruff, ruff format, mypy strict, pytest 934 passed and 15 skipped (live providers without keys, and the `disabled` senders). Frontend lint, format, 202 dashboard and 29 widget unit tests, build and all 16 Playwright tests, the reminders spec included, on a fresh database. Migration `s14_reminders` downgrades to `s13_payment_links` and upgrades again, one head (`tmp/s14-migration.txt`). Screenshots at 375px: `tmp/s14-inbox-reminders.png`, `tmp/s14-inbox-reminders-done.png`.
+**Next:** The owner merges in order. Review changes are below.
 **Blockers:** none.
 **Notes:** The Alembic revision id is `s14_reminders`, chained after `s13_payment_links`.
+
+Review changes (PR #15):
+- The booking's message list shows the four statuses: "Waiting for approval" (neutral) for `pending`, "Skipped" for `skipped`, and it is titled "Messages".
+- Each payment link row records the message that carried it (`payment_links.message_id`, added by `s14_reminders`), so one message's links can be turned off alone.
+- The job locks each ride and reads it again (status, pickup, no reminder yet) before writing its reminder. Auto-send locks the reminder and checks it again before sending, which also closes the race between an owner's skip and the job's send.
+- Links from text that is never sent (a losing run, a render failure) are stored on their own commit, then turned off one by one; a provider failure is logged with the link reference and the error type only, never fails the job, and leaves the row active for `deactivate_links` to retry.
+- The job first retires pending reminders whose ride was cancelled or has started: stored `skipped` with the reason "the ride is no longer coming up", links turned off. Skip also turns off the reminder's links.
+- Approval renders the reminder again, with the same message id as the idempotency key, so the customer gets the current wording and payment lines; the old text's links are turned off.
+- A template that fails to render counts as not sendable and stores nothing, so a fixed template is picked up by the next run.
+- `reminders.hours_before` is at most 168 (a week), which bounds the job's first scan.
+- The job endpoint checks for the header before revealing 503, and production needs a job secret of at least 32 characters.
+- The queue moves focus to the next card, or the heading, after a card leaves; tracks busy cards separately; drops a card on a 409 that says it was already sent or skipped; and speaks of upcoming rides rather than tomorrow.
+- Tests: concurrent runs with a link template (one live link per ride), the losing-race path with and without a provider failure, a ride cancelled while the job waits for its lock, auto-send re-checks, retirement, a real two-thread approval (one 200, one 409, one email), approval after pickup, re-rendering on approval, skip turning off links, the render-failure retry, and the jobs endpoint test running at a fixed far-future time.
 
 Changed at the rebase:
 - The S-11 send function in its final form (its own session for the message row, the message id as the email idempotency key, the recipient length check, one-line subjects) is split into `compose` and `deliver`. Confirmations and driver messages behave exactly as before. A reminder is composed and claimed in the job's own session, so the idempotency key is the reminder's id whether it is sent by the job or on approval.
