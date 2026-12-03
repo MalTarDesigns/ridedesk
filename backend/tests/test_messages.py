@@ -309,3 +309,41 @@ def test_a_disabled_sms_channel_leaves_email_working(
     message = send_booking_confirmation(session, adapters, car_service, booking)
 
     assert message.status == "sent"
+
+
+TOO_LONG_EMAIL = "a" * 250 + "@example.com"
+
+
+def test_a_customer_email_too_long_to_send_is_refused(
+    session: Session, adapters: Adapters, car_service: BusinessConfig
+) -> None:
+    # Stored before the form cap, or written by another path: refused, not truncated.
+    booking = make_booking(session, {**CUSTOMER, "email": TOO_LONG_EMAIL})
+
+    with pytest.raises(MessageError, match="longer than 254 characters"):
+        send_booking_confirmation(session, adapters, car_service, booking)
+
+    assert outbox(adapters) == []
+    assert session.scalars(select(Message).where(Message.booking_id == booking.id)).all() == []
+
+
+@pytest.mark.parametrize(
+    ("driver", "channel"),
+    [
+        (DriverContact(name="Sam", email=TOO_LONG_EMAIL), Channel.EMAIL),
+        (DriverContact(name="Sam", phone="+1 " + "5" * 300), Channel.SMS),
+    ],
+)
+def test_a_driver_contact_too_long_to_send_is_refused(
+    session: Session,
+    adapters: Adapters,
+    car_service: BusinessConfig,
+    driver: DriverContact,
+    channel: Channel,
+) -> None:
+    booking = make_booking(session, CUSTOMER)
+
+    with pytest.raises(MessageError, match="longer than 254 characters"):
+        send_driver_details(session, adapters, car_service, booking, driver, channel)
+
+    assert outbox(adapters) == []

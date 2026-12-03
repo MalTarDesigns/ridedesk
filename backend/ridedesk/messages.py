@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from ridedesk.adapters.messages import Disabled, EmailMessage, SendResult, SmsMessage
 from ridedesk.adapters.registry import Adapters
+from ridedesk.booking_form import MAX_EMAIL
 from ridedesk.config.schema import BusinessConfig
 from ridedesk.models import (
     Booking,
@@ -182,6 +183,9 @@ def _send(
     logged, not raised: the booking change that asked for the message has
     already happened, and the owner sees the failure beside the booking.
     """
+    if len(recipient) > MAX_EMAIL:
+        # No real address or number is this long; refuse rather than truncate.
+        raise MessageError(f"the recipient is longer than {MAX_EMAIL} characters")
     sender = adapters.email if channel == Channel.EMAIL else adapters.sms
     if isinstance(sender, Disabled):
         raise MessageError(f"{channel} is turned off for this deployment")
