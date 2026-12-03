@@ -91,3 +91,8 @@ class Booking(TenantMixin, TimestampMixin, Base):
     # For response-time reporting: set when the owner first acts, and on approval.
     first_response_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # A draft reply and suggested flags for an unusual online request. Shown to
+    # the owner only: never sent, and never merged into `flags`.
+    ai_suggestion: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    # The event that holds the calendar once the booking is confirmed.
+    calendar_event_id: Mapped[str | None] = mapped_column(String(255))
