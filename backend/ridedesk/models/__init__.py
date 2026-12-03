@@ -4,6 +4,7 @@ from ridedesk.models.ai_call import AiCall
 from ridedesk.models.booking import HOLDS_CALENDAR, Booking, BookingSource, BookingStatus
 from ridedesk.models.business import Business
 from ridedesk.models.config_override import BusinessConfigOverride
+from ridedesk.models.driver import Driver
 from ridedesk.models.message import Channel, Message, MessageStatus, RecipientKind
 from ridedesk.models.owner import Owner, OwnerSession
 
@@ -16,6 +17,7 @@ __all__ = [
     "Business",
     "BusinessConfigOverride",
     "Channel",
+    "Driver",
     "Message",
     "MessageStatus",
     "Owner",

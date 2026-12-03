@@ -8,6 +8,7 @@ from sqlalchemy import (
     Boolean,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     Numeric,
     String,
@@ -59,6 +60,9 @@ class Booking(TenantMixin, TimestampMixin, Base):
                 "status IN (" + ", ".join(f"'{held}'" for held in sorted(HOLDS_CALENDAR)) + ")"
             ),
         ),
+        # The driver must belong to the same business. A null driver_id is not
+        # checked (Postgres MATCH SIMPLE), so a booking can stay unassigned.
+        ForeignKeyConstraint(["driver_id", "business_id"], ["drivers.id", "drivers.business_id"]),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
@@ -80,7 +84,7 @@ class Booking(TenantMixin, TimestampMixin, Base):
     # The owner's choice on a phone booking: the confirmation is sent right after
     # the booking is saved, and its outcome is in the messages table.
     send_confirmation: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
-    # Assigned later. The drivers table and this column's foreign key arrive in S-7.
+    # Assigned later by the owner, from the business's own drivers.
     driver_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     # For response-time reporting: set when the owner first acts, and on approval.
     first_response_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

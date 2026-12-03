@@ -145,3 +145,34 @@ def test_messages_only_store_known_channels_kinds_and_statuses(
             )
     finally:
         engine.dispose()
+
+
+def test_a_booking_cannot_point_at_another_businesss_driver(database_url: str) -> None:
+    engine = create_engine(database_url)
+    new_business = (
+        "INSERT INTO businesses (id, slug, name, timezone, vertical) VALUES "
+        "(gen_random_uuid(), 'fk-' || gen_random_uuid(), 'X', 'UTC', 'x') RETURNING id"
+    )
+    try:
+        with engine.connect() as conn:
+            ours = conn.execute(text(new_business)).scalar_one()
+            theirs = conn.execute(text(new_business)).scalar_one()
+            their_driver = conn.execute(
+                text(
+                    "INSERT INTO drivers (id, business_id, name, phone) VALUES"
+                    " (gen_random_uuid(), :business, 'Sam', '+1 555 0101') RETURNING id"
+                ),
+                {"business": theirs},
+            ).scalar_one()
+            with pytest.raises(IntegrityError, match="fk_bookings_driver_id_drivers"):
+                conn.execute(
+                    text(
+                        "INSERT INTO bookings (id, business_id, source, status, pickup_at,"
+                        " ride_ends_at, fields, flags, driver_id) VALUES (gen_random_uuid(),"
+                        " :business, 'online', 'requested', now(), now() + interval '1 hour',"
+                        " '{}', '[]', :driver)"
+                    ),
+                    {"business": ours, "driver": their_driver},
+                )
+    finally:
+        engine.dispose()
