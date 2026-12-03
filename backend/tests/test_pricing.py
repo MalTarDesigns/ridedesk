@@ -14,6 +14,7 @@ from ridedesk.pricing import (
     Trip,
     after_hours_surcharge,
     airport_flat_rate,
+    billed_hours,
     distance_fare,
     gratuity,
     hourly_fare,
@@ -247,3 +248,8 @@ def test_price_names_what_it_is_missing(changes: dict[str, Any], missing: list[s
 def test_an_unknown_vehicle_class_cannot_be_priced() -> None:
     with pytest.raises(PricingError, match="unknown vehicle class 'limo'"):
         price(trip(vehicle_class="limo"), pricing())
+
+
+@pytest.mark.parametrize(("hours", "billed"), [("1", "2"), ("2", "2"), ("3.5", "3.5")])
+def test_billed_hours_are_at_least_the_minimum(hours: str, billed: str) -> None:
+    assert billed_hours(pricing(), Decimal(hours)) == Decimal(billed)

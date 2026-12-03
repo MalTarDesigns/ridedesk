@@ -17,7 +17,7 @@ from ridedesk.booking_form import FormError, validate_fields
 from ridedesk.config.schema import PICKUP_AT
 from ridedesk.flags import Flag, FlagFacts, evaluate_flags
 from ridedesk.models import Booking, BookingSource, BookingStatus
-from ridedesk.pricing import Quote
+from ridedesk.pricing import Quote, billed_hours
 from ridedesk.quoting import local_time, quote_trip, trip_details_from_fields
 
 router = APIRouter(tags=["bookings"])
@@ -95,7 +95,11 @@ def create_booking(
 
     priced = quote_trip(details, config, adapters.maps, business.timezone)
 
-    window = ride_window(pickup_at, priced.route.minutes if priced.route else None, details.hours)
+    window = ride_window(
+        pickup_at,
+        priced.route.minutes if priced.route else None,
+        billed_hours(config.pricing, details.hours) if details.hours else None,
+    )
     if not is_available(adapters.calendar, business.id, window):
         raise HTTPException(status.HTTP_409_CONFLICT, "That time is not available")
 

@@ -87,9 +87,14 @@ def distance_fare(pricing: Pricing, vehicle_class: str, miles: Decimal) -> list[
     ]
 
 
+def billed_hours(pricing: Pricing, hours: Decimal) -> Decimal:
+    """The hours charged, and held on the calendar: at least the minimum."""
+    return max(hours, Decimal(pricing.hourly.minimum_hours))
+
+
 def hourly_fare(pricing: Pricing, vehicle_class: str, hours: Decimal) -> QuoteLine:
     minimum = pricing.hourly.minimum_hours
-    billed = max(hours, Decimal(minimum))
+    billed = billed_hours(pricing, hours)
     rate = pricing.hourly.rate[vehicle_class]
     label = f"{billed} hours at {rate} per hour"
     if hours < minimum:

@@ -151,6 +151,20 @@ def test_a_taken_time_is_refused_through_the_calendar(api: Api) -> None:
     assert book(api, api.business()).status_code == 201
 
 
+def test_an_hourly_ride_holds_the_billed_hours(api: Api) -> None:
+    # One hour booked, two billed (the minimum), so a 13:30 event clashes with a noon pickup.
+    business = api.business()
+    start = datetime.fromisoformat(FIELDS["pickup_at"]).replace(tzinfo=ZoneInfo(TIMEZONE))
+    api.app.state.adapters.calendar.add_event(
+        calendar_id(business), start + timedelta(minutes=90), start + timedelta(hours=3), "ride"
+    )
+
+    response = book(api, business, hours=1, airport=None)
+
+    assert response.status_code == 409
+    assert api.bookings(business) == []
+
+
 def test_rule_based_flags_are_stored_with_thresholds_from_config(api: Api) -> None:
     business = api.business(overrides={"flags": {"long_distance_miles": 1}})
     soon = datetime.now(ZoneInfo(TIMEZONE)) + timedelta(hours=2)
