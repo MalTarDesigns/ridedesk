@@ -25,9 +25,8 @@ from ridedesk.messages import (
     send_driver_details,
 )
 from ridedesk.models import Booking, BookingStatus, Business, Channel, Message
-from ridedesk.settings import Settings
 from ridedesk.templates import STANDARD_VARIABLES
-from tests.factories import minimal_config
+from tests.factories import minimal_config, suite_settings
 
 VERTICALS = Path(__file__).resolve().parent.parent / "verticals"
 TIMEZONE = "America/New_York"
@@ -45,7 +44,7 @@ def session(database_url: str) -> Iterator[Session]:
 
 @pytest.fixture
 def adapters() -> Adapters:
-    return build_adapters(Settings())
+    return build_adapters(suite_settings())
 
 
 def outbox(adapters: Adapters) -> list[Any]:
@@ -291,7 +290,7 @@ def test_a_disabled_channel_is_refused_and_nothing_is_stored(
     channel: Channel,
     driver: DriverContact,
 ) -> None:
-    adapters = build_adapters(Settings.model_validate({setting: "disabled"}))
+    adapters = build_adapters(suite_settings(**{setting: "disabled"}))
     booking = make_booking(session, CUSTOMER)
 
     with pytest.raises(MessageError, match=f"{channel} is turned off"):
@@ -303,7 +302,7 @@ def test_a_disabled_channel_is_refused_and_nothing_is_stored(
 def test_a_disabled_sms_channel_leaves_email_working(
     session: Session, car_service: BusinessConfig
 ) -> None:
-    adapters = build_adapters(Settings(_env_file=None, sms_provider="disabled"))
+    adapters = build_adapters(suite_settings(sms_provider="disabled"))
     booking = make_booking(session, CUSTOMER)
 
     message = send_booking_confirmation(session, adapters, car_service, booking)

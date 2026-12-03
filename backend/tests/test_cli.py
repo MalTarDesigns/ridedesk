@@ -9,6 +9,7 @@ from ridedesk.auth import verify_password
 from ridedesk.cli import DEMO_SLUG, main
 from ridedesk.models import Business, Owner
 from ridedesk.settings import Settings
+from tests.factories import suite_settings
 
 PASSWORD = "a long cli password"  # noqa: S105  (a test fixture, not a secret)
 
@@ -16,7 +17,7 @@ PASSWORD = "a long cli password"  # noqa: S105  (a test fixture, not a secret)
 @pytest.fixture
 def settings(database_url: str, monkeypatch: pytest.MonkeyPatch) -> Settings:
     monkeypatch.setenv("RIDEDESK_OWNER_PASSWORD", PASSWORD)
-    return Settings(database_url=database_url)
+    return suite_settings(database_url=database_url)
 
 
 @pytest.fixture

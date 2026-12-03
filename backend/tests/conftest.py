@@ -13,8 +13,8 @@ from sqlalchemy.engine import make_url
 
 import ridedesk.models  # noqa: F401  (registers every model on Base.metadata)
 from ridedesk.main import create_app
-from ridedesk.settings import Settings
 from tests.api_helpers import TEST_VERTICAL, Api, api_config
+from tests.factories import suite_settings
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 
@@ -61,7 +61,7 @@ def database_url() -> Iterator[str]:
 @pytest.fixture
 def client(database_url: str) -> Iterator[TestClient]:
     # https, so the client sends back the Secure session cookie like a browser does.
-    app = create_app(Settings(database_url=database_url))
+    app = create_app(suite_settings(database_url=database_url))
     with TestClient(app, base_url="https://testserver") as test_client:
         yield test_client
 
@@ -78,7 +78,7 @@ def api(database_url: str, tmp_path: Path) -> Iterator[Api]:
     (tmp_path / f"{TEST_VERTICAL}.yaml").write_text(yaml.safe_dump(api_config()))
 
     app = create_app(
-        Settings(database_url=database_url, verticals_dir=tmp_path, calendar_provider="mock")
+        suite_settings(database_url=database_url, verticals_dir=tmp_path, calendar_provider="mock")
     )
     engine = create_engine(database_url)
     try:
