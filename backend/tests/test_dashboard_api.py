@@ -1,5 +1,6 @@
 """The owner's dashboard routes: bookings list and detail, and phone bookings."""
 
+import json
 import uuid
 from typing import Any
 
@@ -7,7 +8,7 @@ import pytest
 
 from ridedesk.auth import SESSION_COOKIE
 from tests.api_helpers import Api, local_noon
-from tests.test_bookings_api import book
+from tests.test_bookings_api import FIELDS, book
 
 
 def owner_routes(business_id: uuid.UUID) -> list[str]:
@@ -132,5 +133,74 @@ def test_an_online_request_needs_no_login(api: Api) -> None:
     api.client.cookies.delete(SESSION_COOKIE)
 
     response: Any = book(api, business, source="online")
+
+    assert response.status_code == 201
+
+
+def test_the_list_rejects_a_window_without_a_timezone(api: Api) -> None:
+    business = api.business()
+    api.log_in_as_owner(business)
+
+    naive = api.client.get(
+        f"/v1/businesses/{business}/bookings", params={"start": "2026-12-01T00:00:00"}
+    )
+    aware = api.client.get(
+        f"/v1/businesses/{business}/bookings", params={"start": "2026-12-01T00:00:00Z"}
+    )
+
+    assert naive.status_code == 422
+    assert aware.status_code == 200
+
+
+@pytest.mark.parametrize("content_type", [None, "text/plain"])
+def test_a_phone_booking_must_be_sent_as_json(api: Api, content_type: str | None) -> None:
+    # An HTML form on another site can send text/plain, but not JSON.
+    business = api.business()
+    api.log_in_as_owner(business)
+    body = json.dumps({"source": "phone", "fields": FIELDS})
+    headers = {"Content-Type": content_type} if content_type else {}
+
+    response = api.client.post(f"/v1/businesses/{business}/bookings", content=body, headers=headers)
+
+    assert response.status_code == 422
+    assert api.bookings(business) == []
+
+
+def test_a_phone_booking_from_another_site_is_refused(api: Api) -> None:
+    business = api.business()
+    api.log_in_as_owner(business)
+
+    response = api.client.post(
+        f"/v1/businesses/{business}/bookings",
+        json={"source": "phone", "fields": FIELDS},
+        headers={"Origin": "https://evil.example"},
+    )
+
+    assert response.status_code == 403
+    assert api.bookings(business) == []
+
+
+def test_a_phone_booking_from_the_dashboard_origin_is_accepted(api: Api) -> None:
+    business = api.business()
+    api.log_in_as_owner(business)
+
+    response = api.client.post(
+        f"/v1/businesses/{business}/bookings",
+        json={"source": "phone", "fields": FIELDS},
+        headers={"Origin": "https://testserver"},
+    )
+
+    assert response.status_code == 201
+
+
+def test_an_online_booking_from_another_site_is_still_accepted(api: Api) -> None:
+    # The booking widget (S-10) posts from the business's own website.
+    business = api.business()
+
+    response = api.client.post(
+        f"/v1/businesses/{business}/bookings",
+        json={"fields": FIELDS},
+        headers={"Origin": "https://some-car-service.example"},
+    )
 
     assert response.status_code == 201

@@ -2,8 +2,8 @@ import uuid
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
-from fastapi import APIRouter, HTTPException, Query, status
-from pydantic import BaseModel, ConfigDict
+from fastapi import APIRouter, HTTPException, Query, Request, status
+from pydantic import AwareDatetime, BaseModel, ConfigDict
 from sqlalchemy import select
 
 from ridedesk.api.deps import (
@@ -13,7 +13,12 @@ from ridedesk.api.deps import (
     SessionDep,
     unprocessable,
 )
-from ridedesk.auth import MaybeOwnerDep, OwnedBusinessIdDep, ensure_owns_business
+from ridedesk.auth import (
+    MaybeOwnerDep,
+    OwnedBusinessIdDep,
+    check_same_origin,
+    ensure_owns_business,
+)
 from ridedesk.availability import is_available, ride_window
 from ridedesk.booking_form import FormError, validate_fields
 from ridedesk.config.schema import PICKUP_AT
@@ -59,6 +64,7 @@ class BookingOut(BaseModel):
     response_model=BookingOut,
     responses={
         status.HTTP_401_UNAUTHORIZED: {"description": "A phone booking without the owner's login"},
+        status.HTTP_403_FORBIDDEN: {"description": "A phone booking sent from another site"},
         status.HTTP_404_NOT_FOUND: {"description": "No business with that id"},
         status.HTTP_409_CONFLICT: {"description": "The business is not free at that time"},
         status.HTTP_422_UNPROCESSABLE_CONTENT: {
@@ -73,6 +79,7 @@ def create_booking(
     adapters: AdaptersDep,
     session: SessionDep,
     owner: MaybeOwnerDep,
+    request: Request,
 ) -> BookingOut:
     """Save a booking request for the owner to review.
 
@@ -84,6 +91,9 @@ def create_booking(
         if owner is None:
             raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not logged in")
         ensure_owns_business(owner, business.id)
+        # Only owner writes are checked: online requests come from the widget on
+        # the business's own website, another origin by design.
+        check_same_origin(request)
     try:
         fields = validate_fields(config.form_fields, body.fields)
         details = trip_details_from_fields(fields)
@@ -143,8 +153,9 @@ def create_booking(
 def list_bookings(
     business_id: OwnedBusinessIdDep,
     session: SessionDep,
-    start: datetime | None = None,
-    end: datetime | None = None,
+    # Instants need a timezone; a naive time would be read differently by each server.
+    start: AwareDatetime | None = None,
+    end: AwareDatetime | None = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 200,
 ) -> list[BookingOut]:
     """The owner's bookings by pickup time, optionally within [start, end)."""

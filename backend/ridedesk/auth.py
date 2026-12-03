@@ -12,11 +12,13 @@ import binascii
 import hashlib
 import hmac
 import secrets
+import threading
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
+from urllib.parse import urlsplit
 
-from fastapi import Cookie, Depends, HTTPException, status
+from fastapi import Cookie, Depends, HTTPException, Request, status
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
@@ -32,12 +34,16 @@ SESSION_TTL = timedelta(days=30)
 # stored with each hash, so raising them later keeps old hashes verifiable.
 _SCRYPT_N, _SCRYPT_R, _SCRYPT_P = 2**15, 8, 1
 _SCRYPT_MAXMEM = 64 * 1024 * 1024
+# At most this many hashes at once. Each needs 32 MiB and real CPU time, so a
+# burst of logins queues here instead of exhausting the server's memory.
+_SCRYPT_SLOTS = threading.BoundedSemaphore(4)
 
 
 def _scrypt(password: str, salt: bytes, n: int, r: int, p: int) -> bytes:
-    return hashlib.scrypt(
-        password.encode(), salt=salt, n=n, r=r, p=p, maxmem=_SCRYPT_MAXMEM, dklen=32
-    )
+    with _SCRYPT_SLOTS:
+        return hashlib.scrypt(
+            password.encode(), salt=salt, n=n, r=r, p=p, maxmem=_SCRYPT_MAXMEM, dklen=32
+        )
 
 
 def hash_password(password: str) -> str:
@@ -135,10 +141,31 @@ def get_optional_owner(
 MaybeOwnerDep = Annotated[Owner | None, Depends(get_optional_owner)]
 
 
-def get_current_owner(owner: MaybeOwnerDep) -> Owner:
+_SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+
+def check_same_origin(request: Request) -> None:
+    """Refuse a write that a browser says came from another site (403).
+
+    Backs up SameSite=Lax, which already stops other sites sending the session
+    cookie on a POST. A browser always sends Origin on a cross-site POST, and
+    the dashboard is served from the API's own host (the dev server proxies
+    /v1 and keeps the Host header), so a mismatch means another site. Requests
+    without Origin are not from a browser page and pass. Bodies must also be
+    JSON, which FastAPI enforces and a plain HTML form cannot send.
+    """
+    if request.method in _SAFE_METHODS:
+        return
+    origin = request.headers.get("origin")
+    if origin is not None and urlsplit(origin).netloc != request.headers.get("host"):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Cross-site request refused")
+
+
+def get_current_owner(request: Request, owner: MaybeOwnerDep) -> Owner:
     """The logged-in owner, or 401. Every dashboard route depends on this."""
     if owner is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not logged in")
+    check_same_origin(request)
     return owner
 
 

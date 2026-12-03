@@ -1,3 +1,4 @@
+import json
 import uuid
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
@@ -139,3 +140,94 @@ def test_login_rejects_unknown_body_fields(client: TestClient) -> None:
     )
 
     assert response.status_code == 422
+
+
+def test_login_ends_the_session_the_browser_already_holds(
+    client: TestClient, owner: Owner, db: Session
+) -> None:
+    login(client, owner.email)
+    old_token = client.cookies[SESSION_COOKIE]
+
+    assert login(client, owner.email) == 204
+
+    # One live session, and the replaced token no longer works.
+    assert len(db.scalars(select(OwnerSession).where(OwnerSession.owner_id == owner.id)).all()) == 1
+    new_token = client.cookies[SESSION_COOKIE]
+    client.cookies.clear()
+    client.cookies.set(SESSION_COOKIE, old_token)
+    assert client.get("/v1/auth/me").status_code == 401
+    client.cookies.clear()
+    client.cookies.set(SESSION_COOKIE, new_token)
+    assert client.get("/v1/auth/me").status_code == 200
+
+
+def test_repeated_failures_for_an_email_are_throttled(client: TestClient, owner: Owner) -> None:
+    for _ in range(10):
+        assert login(client, owner.email, "not the password") == 401
+
+    response = client.post("/v1/auth/login", json={"email": owner.email, "password": PASSWORD})
+
+    # Even the right password waits, so guessing cannot continue at full speed.
+    assert response.status_code == 429
+    assert 0 < int(response.headers["Retry-After"]) <= 15 * 60
+    assert SESSION_COOKIE not in response.cookies
+
+
+def test_failures_from_one_address_are_throttled_across_emails(
+    client: TestClient, owner: Owner
+) -> None:
+    for i in range(10):
+        assert login(client, f"nobody-{i}@example.com", "not the password") == 401
+
+    assert login(client, owner.email) == 429
+
+
+def test_a_successful_login_resets_the_count(client: TestClient, owner: Owner) -> None:
+    for _ in range(9):
+        login(client, owner.email, "not the password")
+    assert login(client, owner.email) == 204
+    for _ in range(9):
+        login(client, owner.email, "not the password")
+
+    assert login(client, owner.email) == 204
+
+
+def test_login_needs_a_json_body(client: TestClient, owner: Owner) -> None:
+    body = json.dumps({"email": owner.email, "password": PASSWORD})
+
+    no_type = client.post("/v1/auth/login", content=body)
+    as_text = client.post("/v1/auth/login", content=body, headers={"Content-Type": "text/plain"})
+
+    assert no_type.status_code == 422
+    assert as_text.status_code == 422
+    assert SESSION_COOKIE not in client.cookies
+
+
+def test_login_from_another_site_is_refused(client: TestClient, owner: Owner) -> None:
+    response = client.post(
+        "/v1/auth/login",
+        json={"email": owner.email, "password": PASSWORD},
+        headers={"Origin": "https://evil.example"},
+    )
+
+    assert response.status_code == 403
+    assert SESSION_COOKIE not in client.cookies
+
+
+def test_login_from_its_own_origin_is_accepted(client: TestClient, owner: Owner) -> None:
+    response = client.post(
+        "/v1/auth/login",
+        json={"email": owner.email, "password": PASSWORD},
+        headers={"Origin": "https://testserver"},
+    )
+
+    assert response.status_code == 204
+
+
+def test_logout_from_another_site_is_refused(client: TestClient, owner: Owner) -> None:
+    login(client, owner.email)
+
+    response = client.post("/v1/auth/logout", headers={"Origin": "https://evil.example"})
+
+    assert response.status_code == 403
+    assert client.get("/v1/auth/me").status_code == 200

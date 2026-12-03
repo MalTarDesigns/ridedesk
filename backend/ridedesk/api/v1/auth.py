@@ -11,10 +11,13 @@ from ridedesk.auth import (
     SESSION_TTL,
     OwnerDep,
     authenticate,
+    check_same_origin,
     end_session,
+    normalize_email,
     start_session,
 )
 from ridedesk.db import get_session
+from ridedesk.login_throttle import LoginThrottle
 from ridedesk.models import Business
 from ridedesk.settings import Settings
 
@@ -40,15 +43,50 @@ class Me(BaseModel):
 @router.post(
     "/login",
     status_code=status.HTTP_204_NO_CONTENT,
-    responses={status.HTTP_401_UNAUTHORIZED: {"description": "Email or password is incorrect"}},
+    dependencies=[Depends(check_same_origin)],
+    responses={
+        status.HTTP_401_UNAUTHORIZED: {"description": "Email or password is incorrect"},
+        status.HTTP_403_FORBIDDEN: {"description": "Sent from another site"},
+        status.HTTP_429_TOO_MANY_REQUESTS: {
+            "description": "Too many failed logins for this email or address; see Retry-After"
+        },
+    },
 )
-def login(body: LoginRequest, request: Request, response: Response, session: SessionDep) -> None:
-    """Start a session and set it as an HttpOnly cookie."""
+def login(
+    body: LoginRequest,
+    request: Request,
+    response: Response,
+    session: SessionDep,
+    current: Annotated[str | None, Cookie(alias=SESSION_COOKIE)] = None,
+) -> None:
+    """Start a session and set it as an HttpOnly cookie.
+
+    After 10 failures in 15 minutes for one email, or from one address, login
+    answers 429 until the oldest failure is 15 minutes old.
+    """
+    throttle: LoginThrottle = request.app.state.login_throttle
+    now = datetime.now(UTC)
+    address = request.client.host if request.client else "unknown"
+    keys = (f"email:{normalize_email(body.email)}", f"ip:{address}")
+    wait = throttle.retry_after(keys, now)
+    if wait is not None:
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            "Too many attempts. Try again later.",
+            headers={"Retry-After": str(wait)},
+        )
     owner = authenticate(session, body.email, body.password)
     if owner is None:
+        throttle.record_failure(keys, now)
         # One message for both cases, so the form does not reveal which emails exist.
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Email or password is incorrect")
-    token = start_session(session, owner, datetime.now(UTC))
+    # Clearing the address too lets a real owner who mistyped carry on; the
+    # per-email count still bounds guesses against any one account.
+    throttle.clear(keys)
+    if current:
+        # A browser holds one session: the one it had ends when a new one starts.
+        end_session(session, current)
+    token = start_session(session, owner, now)
     session.commit()
     settings: Settings = request.app.state.settings
     response.set_cookie(
@@ -62,7 +100,12 @@ def login(body: LoginRequest, request: Request, response: Response, session: Ses
     )
 
 
-@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+@router.post(
+    "/logout",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(check_same_origin)],
+    responses={status.HTTP_403_FORBIDDEN: {"description": "Sent from another site"}},
+)
 def logout(
     response: Response,
     session: SessionDep,

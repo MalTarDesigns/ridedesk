@@ -265,3 +265,16 @@ def test_calls_are_kept_when_the_request_fails_after_them(
         parse(api, business)
 
     assert [call.status for call in calls(api, business)] == ["ok"]
+
+
+def test_a_parse_from_another_site_is_refused(api: Api, llm: MockLlm) -> None:
+    business = owned(api)
+
+    response = api.client.post(
+        f"/v1/businesses/{business}/intake/parse",
+        json={"text": SAMPLE},
+        headers={"Origin": "https://evil.example"},
+    )
+
+    assert response.status_code == 403
+    assert llm.calls == []
