@@ -1,0 +1,75 @@
+// Design tokens: the only place a color, spacing step, radius, font size or
+// shadow is written down. Components read the --rd-* custom properties, and
+// styles.scss feeds the same properties into the Angular Material theme.
+//
+// Custom properties rather than Sass variables, because they can change at
+// runtime: the booking widget (S-10) sets the business's own colors and font
+// on these names, so one build serves every business.
+
+// Media queries cannot read custom properties, so the breakpoints are Sass.
+// Mobile first: styles start at 375px and add these with min-width only.
+$breakpoint-md: 40rem;
+$breakpoint-lg: 64rem;
+
+:root {
+  // Brand
+  --rd-color-primary: #1f3a5f;
+  --rd-color-on-primary: #ffffff;
+  --rd-color-primary-container: #d6e3f7;
+  --rd-color-on-primary-container: #0b1d33;
+  --rd-color-accent: #8a6a12;
+
+  // Surfaces and text
+  --rd-color-background: #f6f7f9;
+  --rd-color-surface: #ffffff;
+  --rd-color-surface-muted: #eef1f5;
+  --rd-color-text: #1a1c1f;
+  --rd-color-text-muted: #4f5662;
+  --rd-color-border: #d5dae1;
+
+  // Meaning. Each pair passes WCAG AA (4.5:1) for small text.
+  --rd-color-error: #b3261e;
+  --rd-color-on-error: #ffffff;
+  --rd-color-warning-surface: #fff1d6;
+  --rd-color-on-warning-surface: #6b4500;
+  --rd-color-success-surface: #dcf3e3;
+  --rd-color-on-success-surface: #145c32;
+  --rd-color-neutral-surface: #e7e9ed;
+  --rd-color-on-neutral-surface: #3d434c;
+
+  // Spacing scale, 4px steps at the default root size
+  --rd-space-1: 0.25rem;
+  --rd-space-2: 0.5rem;
+  --rd-space-3: 0.75rem;
+  --rd-space-4: 1rem;
+  --rd-space-5: 1.5rem;
+  --rd-space-6: 2rem;
+  --rd-space-8: 3rem;
+
+  // Shape
+  --rd-radius-sm: 0.5rem;
+  --rd-radius-md: 0.75rem;
+  --rd-radius-pill: 999rem;
+  --rd-border-width: 1px;
+
+  // Type
+  --rd-font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --rd-font-size-xs: 0.75rem;
+  --rd-font-size-sm: 0.875rem;
+  --rd-font-size-md: 1rem;
+  --rd-font-size-lg: 1.25rem;
+  --rd-font-size-xl: 1.5rem;
+  --rd-font-weight-regular: 400;
+  --rd-font-weight-medium: 500;
+  --rd-font-weight-bold: 600;
+  --rd-line-height: 1.5;
+
+  // Elevation
+  --rd-shadow-1: 0 1px 2px rgb(16 24 40 / 8%), 0 1px 3px rgb(16 24 40 / 6%);
+  --rd-shadow-2: 0 4px 12px rgb(16 24 40 / 10%);
+
+  // Layout
+  --rd-touch-target: 2.75rem; // 44px, the smallest comfortable tap area
+  --rd-content-max-width: 60rem;
+  --rd-form-max-width: 24rem;
+}

@@ -1,0 +1,23 @@
+<h1>Upcoming bookings</h1>
+
+@let s = state();
+@switch (s.status) {
+  @case ('loading') {
+    <mat-spinner class="rd-spinner" diameter="40" aria-label="Loading bookings" />
+  }
+  @case ('error') {
+    <div class="rd-notice" role="alert">
+      <p>{{ s.message }}</p>
+      <button mat-stroked-button type="button" (click)="retry()">Try again</button>
+    </div>
+  }
+  @case ('done') {
+    <ul class="list" aria-label="Upcoming bookings">
+      @for (booking of s.value; track booking.id) {
+        <li><app-booking-card [booking]="booking" [timeZone]="owner()!.timezone" /></li>
+      } @empty {
+        <li class="rd-notice">No upcoming bookings yet. New requests show up here.</li>
+      }
+    </ul>
+  }
+}

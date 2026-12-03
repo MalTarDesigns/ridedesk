@@ -1,0 +1,90 @@
+<a mat-button routerLink="/bookings" class="back">Back to bookings</a>
+
+@let s = state();
+@switch (s.status) {
+  @case ('loading') {
+    <mat-spinner class="rd-spinner" diameter="40" aria-label="Loading the booking" />
+  }
+  @case ('error') {
+    <div class="rd-notice" role="alert">
+      <p>This booking could not be loaded. It may not exist, or the connection dropped.</p>
+    </div>
+  }
+  @case ('done') {
+    @if (view(); as v) {
+      <article>
+        <header class="summary">
+          <h1>{{ v.name }}</h1>
+          <p class="when">{{ v.pickupAt }}</p>
+          <p class="tags">
+            <span class="rd-tag" [attr.data-status]="v.status">{{ v.statusLabel }}</span>
+            <span class="rd-tag">{{ v.source }}</span>
+          </p>
+        </header>
+
+        @if (v.flags.length) {
+          <section aria-labelledby="flags-title">
+            <h2 id="flags-title">Needs a look</h2>
+            <ul class="flags">
+              @for (flag of v.flags; track flag.key) {
+                <li>
+                  <strong>{{ flag.label }}</strong>
+                  <span>{{ flag.reason }}</span>
+                </li>
+              }
+            </ul>
+          </section>
+        }
+
+        <section aria-labelledby="quote-title">
+          <h2 id="quote-title">Quote</h2>
+          @if (v.quote; as quote) {
+            <dl class="rows">
+              @for (line of quote.lines; track $index) {
+                <div>
+                  <dt>{{ line.label }}</dt>
+                  <dd>{{ line.amount }}</dd>
+                </div>
+              }
+              <div class="total">
+                <dt>Total</dt>
+                <dd>{{ quote.total }}</dd>
+              </div>
+            </dl>
+          } @else {
+            <p class="muted">No quote yet. Some pricing details are missing.</p>
+          }
+        </section>
+
+        <section aria-labelledby="request-title">
+          <h2 id="request-title">Request</h2>
+          <dl class="rows stacked">
+            @for (field of v.fields; track field.key) {
+              <div>
+                <dt>{{ field.label }}</dt>
+                <dd>{{ field.value }}</dd>
+              </div>
+            }
+          </dl>
+        </section>
+
+        <section aria-labelledby="driver-title">
+          <h2 id="driver-title">Driver</h2>
+          <p class="muted">Not assigned yet.</p>
+        </section>
+
+        <section aria-labelledby="timeline-title">
+          <h2 id="timeline-title">Timeline</h2>
+          <dl class="rows">
+            @for (item of v.timeline; track item.label) {
+              <div>
+                <dt>{{ item.label }}</dt>
+                <dd>{{ item.value }}</dd>
+              </div>
+            }
+          </dl>
+        </section>
+      </article>
+    }
+  }
+}

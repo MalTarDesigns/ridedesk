@@ -1,0 +1,59 @@
+import { HttpTestingController } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { aBooking } from '../testing/fixtures';
+import { dashboardProviders } from '../testing/providers';
+import { BookingDetail } from './booking-detail';
+
+describe('BookingDetail', () => {
+  let http: HttpTestingController;
+
+  async function render(id = 'k-1') {
+    TestBed.configureTestingModule({ providers: dashboardProviders() });
+    http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(BookingDetail);
+    fixture.componentRef.setInput('id', id);
+    await fixture.whenStable();
+    return fixture;
+  }
+
+  afterEach(() => http.verify());
+
+  it('shows the request, the itemised quote, the flags and the timeline', async () => {
+    const fixture = await render();
+    http.expectOne('/v1/businesses/b-1/bookings/k-1').flush(aBooking());
+    await fixture.whenStable();
+    const text: string = fixture.nativeElement.textContent;
+
+    expect(fixture.nativeElement.querySelector('h1').textContent).toContain('Ada Lovelace');
+    expect(text).toContain('Airport flat rate');
+    expect(text).toContain('$150.00');
+    expect(text).toContain('$180.00');
+    expect(text).toContain('8 passengers (flagged at 7 or more)');
+    expect(text).toContain('350 5th Ave');
+    expect(text).toContain('Not assigned yet.');
+    expect(text).toContain('Thu, Dec 3, 8:00 AM');
+    // Empty answers are left out.
+    expect(text).not.toContain('Notes');
+  });
+
+  it('explains a booking without a quote', async () => {
+    const fixture = await render();
+    http.expectOne('/v1/businesses/b-1/bookings/k-1').flush(aBooking({ quote: null, flags: [] }));
+    await fixture.whenStable();
+
+    expect(fixture.nativeElement.textContent).toContain('No quote yet');
+    expect(fixture.nativeElement.textContent).not.toContain('Needs a look');
+  });
+
+  it('says so when the booking cannot be loaded', async () => {
+    const fixture = await render('missing');
+    http
+      .expectOne('/v1/businesses/b-1/bookings/missing')
+      .flush(null, { status: 404, statusText: 'Not Found' });
+    await fixture.whenStable();
+
+    expect(fixture.nativeElement.querySelector('[role="alert"]').textContent).toContain(
+      'could not be loaded',
+    );
+  });
+});

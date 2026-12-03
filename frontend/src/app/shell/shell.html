@@ -1,0 +1,25 @@
+<header>
+  <mat-toolbar class="toolbar">
+    <span class="business">{{ owner()?.business_name }}</span>
+    <button mat-button type="button" (click)="logout()">Log out</button>
+  </mat-toolbar>
+  <nav mat-tab-nav-bar [tabPanel]="panel" aria-label="Bookings views" mat-stretch-tabs>
+    @for (tab of tabs; track tab.path) {
+      <a
+        mat-tab-link
+        [routerLink]="tab.path"
+        routerLinkActive
+        #active="routerLinkActive"
+        [active]="active.isActive"
+      >
+        {{ tab.label }}
+      </a>
+    }
+  </nav>
+</header>
+
+<mat-tab-nav-panel #panel>
+  <main class="content">
+    <router-outlet />
+  </main>
+</mat-tab-nav-panel>
