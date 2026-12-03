@@ -40,24 +40,54 @@ test('the owner finds a logged AI call, filters by status and reads its prompt',
   await expect(page).toHaveURL(/\/settings\/ai-log$/);
   await expect(page.getByRole('heading', { name: 'AI log' })).toBeVisible();
 
-  const newest = page.getByRole('list', { name: 'AI calls' }).getByRole('link').first();
-  await expect(newest).toContainText('Read a request');
-  await expect(newest).toContainText('Error');
+  // Other specs log AI calls in parallel, so find this call by its prompt
+  // through the API, then look for its card on screen.
+  const logged = await (
+    await page.request.get(`/v1/businesses/${businessId}/ai-calls`, {
+      params: { purpose: 'intake_parse', status: 'error', limit: 100 },
+    })
+  ).json();
+  let callId = '';
+  for (const item of logged.items) {
+    const detail = await (
+      await page.request.get(`/v1/businesses/${businessId}/ai-calls/${item.id}`)
+    ).json();
+    if (detail.input.user.includes(marker)) callId = item.id;
+  }
+  expect(callId).not.toBe('');
+  const card = page.locator(`a.card[href="/settings/ai-log/${callId}"]`);
+
+  await expect(card).toContainText('Read a request');
+  await expect(card).toContainText('Error');
   // The mock reports no usage for a call that never replied.
-  await expect(newest).toContainText('unknown');
+  await expect(card).toContainText('unknown');
   // The list never shows a prompt.
   await expect(page.getByText(marker)).toHaveCount(0);
   await snap(page, 'list');
+
+  // The purpose filter offers every purpose the backend logs.
+  await page.getByRole('combobox', { name: 'Purpose' }).click();
+  await expect(page.getByRole('option')).toHaveText([
+    'All',
+    'Read a request',
+    'Inbox suggestion',
+    'Weekly summary',
+  ]);
+  await page.getByRole('option', { name: 'Read a request' }).click();
+  await expect(page).toHaveURL(/purpose=intake_parse/);
 
   await page.getByRole('combobox', { name: 'Status' }).click();
   await page.getByRole('option', { name: 'Error', exact: true }).click();
   await expect(page).toHaveURL(/status=error/);
   const cards = page.getByRole('list', { name: 'AI calls' }).getByRole('link');
-  await expect(cards.first()).toContainText('Error');
-  for (const card of await cards.all()) await expect(card).toContainText('Error');
+  await expect(card).toBeVisible();
+  for (const each of await cards.all()) {
+    await expect(each).toContainText('Read a request');
+    await expect(each).toContainText('Error');
+  }
   await snap(page, 'filtered');
 
-  await cards.first().click();
+  await card.click();
   await expect(page.getByRole('heading', { name: 'Read a request' })).toBeVisible();
   await expect(page.getByLabel('User prompt')).toContainText(marker);
   await expect(page.getByLabel('System prompt')).toContainText('Never extract');
