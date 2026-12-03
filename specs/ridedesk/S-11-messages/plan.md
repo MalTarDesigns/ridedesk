@@ -4,7 +4,7 @@
 
 **State:** backend core done, rebased onto the real adapters branch; wiring waits for S-6, S-7 and S-8
 **Updated:** 2026-12-03
-**Now:** Branch `feat/s-11-messages` is rebased onto `feat/real-adapters` (which sits on S-5, PR #5) and pushed, with no PR yet.
+**Now:** PR #6 is open, stacked on `feat/real-adapters` (which sits on S-5, PR #5): https://github.com/MalTarDesigns/ridedesk/pull/6
 **Done:** Tasks 1 to 7. Verify green: ruff, ruff format, mypy strict, pytest 400 passed and 10 skipped on top of the real adapters (the S-11 skips are the live Resend contract run, which needs a key, and the two `disabled` senders, which send nothing by design; the rest are other providers' live runs). Frontend lint, format, 47 unit tests and build green. Migration `s11_messages` downgrades to `real_adapters_ride_ends_at` and upgrades again (`tmp/s11-migration.txt`).
 **Next:** The list under "Left for after S-6, S-7 and S-8".
 **Blockers:** S-8 (approval inbox), S-6 (phone booking form) and S-7 (drivers) are not in this branch's base.
