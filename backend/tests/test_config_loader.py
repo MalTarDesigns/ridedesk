@@ -137,7 +137,7 @@ def test_a_vertical_name_cannot_reach_outside_the_folder(verticals_dir: Path) ->
 @pytest.mark.parametrize(
     ("overrides", "path", "message"),
     [
-        ({"pricing": {"per_mile": "free"}}, ("pricing", "per_mile"), "valid decimal"),
+        ({"pricing": {"per_mile": "free"}}, ("pricing", "per_mile"), "plain amount"),
         # Cross-section rules carry their own path too.
         (
             {"pricing": {"base_fare": {"van": "10.00"}}},
