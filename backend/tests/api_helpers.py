@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from ridedesk.adapters.maps import MapsError, Route
 from ridedesk.auth import create_owner
 from ridedesk.config.loader import save_overrides
-from ridedesk.models import Booking, Business
+from ridedesk.models import Booking, Business, Message
 from tests.factories import minimal_config
 
 TEST_VERTICAL = "api_vertical"
@@ -106,4 +106,9 @@ class Api:
     def bookings(self, business_id: uuid.UUID) -> list[Booking]:
         with Session(self.engine) as session:
             rows = session.scalars(select(Booking).where(Booking.business_id == business_id))
+            return list(rows)
+
+    def messages(self, business_id: uuid.UUID) -> list[Message]:
+        with Session(self.engine) as session:
+            rows = session.scalars(select(Message).where(Message.business_id == business_id))
             return list(rows)

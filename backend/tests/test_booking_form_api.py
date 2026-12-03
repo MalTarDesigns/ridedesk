@@ -1,5 +1,6 @@
 """What the owner's booking form needs: its config, a live preview, and phone bookings."""
 
+import dataclasses
 import logging
 import uuid
 from datetime import datetime, timedelta
@@ -11,9 +12,10 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import OperationalError
 
+from ridedesk.adapters.messages import EmailMessage, SendResult
 from ridedesk.auth import SESSION_COOKIE
 from ridedesk.availability import calendar_id, is_available
-from tests.api_helpers import TIMEZONE, Api, local_noon
+from tests.api_helpers import TIMEZONE, Api, api_config, local_noon
 from tests.test_bookings_api import FIELDS, book
 
 TRIP = {
@@ -299,3 +301,76 @@ def test_the_business_is_locked_from_the_calendar_check_to_the_save(
 
     assert phone_booking(api, business).status_code == 201
     assert seen == [True]
+
+
+# The confirmation the owner asks for
+
+
+def test_a_chosen_confirmation_is_emailed_after_the_booking_is_saved(api: Api) -> None:
+    business = api.business()
+    api.log_in_as_owner(business)
+
+    response = phone_booking(api, business, send_confirmation=True)
+
+    assert response.status_code == 201
+    assert response.json()["confirmation"] == {"sent": True, "problem": None}
+    [email] = api.app.state.adapters.email.outbox
+    assert email.to == FIELDS["email"]
+    [message] = api.messages(business)
+    assert (message.type, message.status) == ("confirmation", "sent")
+    assert str(message.booking_id) == response.json()["id"]
+
+
+def test_no_confirmation_goes_out_unless_the_owner_asks(api: Api) -> None:
+    business = api.business()
+    api.log_in_as_owner(business)
+
+    response = phone_booking(api, business, send_confirmation=False)
+
+    assert response.json()["confirmation"] is None
+    assert api.app.state.adapters.email.outbox == []
+    assert api.messages(business) == []
+
+
+def test_a_confirmation_with_nowhere_to_go_does_not_fail_the_booking(api: Api) -> None:
+    form = [
+        {**field, "required": False} if field["key"] == "email" else field
+        for field in api_config()["form_fields"]
+    ]
+    business = api.business(overrides={"form_fields": form})
+    api.log_in_as_owner(business)
+    fields = {key: value for key, value in FIELDS.items() if key != "email"}
+
+    response = api.client.post(
+        f"/v1/businesses/{business}/bookings",
+        json={"source": "phone", "fields": fields, "send_confirmation": True},
+    )
+
+    assert response.status_code == 201
+    assert response.json()["status"] == "confirmed"
+    assert response.json()["confirmation"] == {
+        "sent": False,
+        "problem": "the booking has no customer email",
+    }
+    [saved] = api.bookings(business)
+    assert saved.send_confirmation is True
+    assert api.messages(business) == []
+
+
+class DownEmail:
+    def send(self, message: EmailMessage) -> SendResult:
+        raise RuntimeError("provider unavailable")
+
+
+def test_a_provider_failure_is_reported_and_the_booking_kept(api: Api) -> None:
+    business = api.business()
+    api.log_in_as_owner(business)
+    api.app.state.adapters = dataclasses.replace(api.app.state.adapters, email=DownEmail())
+
+    response = phone_booking(api, business, send_confirmation=True)
+
+    assert response.status_code == 201
+    assert response.json()["confirmation"] == {"sent": False, "problem": "provider unavailable"}
+    assert len(api.bookings(business)) == 1
+    [message] = api.messages(business)
+    assert message.status == "failed"

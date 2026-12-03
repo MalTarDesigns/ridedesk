@@ -11,6 +11,12 @@ from tests.api_helpers import Api, local_noon
 from tests.test_bookings_api import FIELDS, book
 
 
+def without_confirmation(created: dict[str, Any]) -> dict[str, Any]:
+    """A create response as list and detail return it: they have no confirmation outcome."""
+    assert created["confirmation"] is None
+    return {key: value for key, value in created.items() if key != "confirmation"}
+
+
 def owner_routes(business_id: uuid.UUID) -> list[str]:
     return [
         "/v1/auth/me",
@@ -42,7 +48,8 @@ def test_the_list_returns_the_owners_bookings_by_pickup_time(api: Api) -> None:
 
     assert response.status_code == 200
     assert [b["id"] for b in response.json()] == [sooner["id"], later["id"]]
-    assert response.json()[0] == sooner  # the same shape the create endpoint returns
+    # The same shape the create endpoint returns, less its confirmation outcome.
+    assert response.json()[0] == without_confirmation(sooner)
 
 
 def test_the_list_filters_by_a_pickup_window(api: Api) -> None:
@@ -82,7 +89,7 @@ def test_the_detail_returns_one_booking(api: Api) -> None:
     response = api.client.get(f"/v1/businesses/{business}/bookings/{created['id']}")
 
     assert response.status_code == 200
-    assert response.json() == created
+    assert response.json() == without_confirmation(created)
 
 
 def test_the_detail_of_an_unknown_booking_is_404(api: Api) -> None:

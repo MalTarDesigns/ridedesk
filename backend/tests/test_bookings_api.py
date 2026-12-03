@@ -304,5 +304,5 @@ def test_the_openapi_document_lists_both_endpoints_with_schemas(api: Api) -> Non
     assert bookings["requestBody"]["content"]["application/json"]["schema"]["$ref"].endswith(
         "/BookingCreate"
     )
-    assert schema_ref(bookings, "201").endswith("/BookingOut")
+    assert schema_ref(bookings, "201").endswith("/BookingCreated")
     assert {"404", "409", "422"} <= bookings["responses"].keys()
