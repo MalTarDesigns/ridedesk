@@ -95,6 +95,8 @@ def record_payment(
     if amount <= 0:
         raise PaymentError("amount", "the amount must be more than zero")
     if kind == PaymentKind.REFUND:
+        # Lock the booking so two refunds at once cannot both pass the check.
+        session.execute(select(Booking.id).where(Booking.id == booking.id).with_for_update())
         paid = net_paid(booking_payments(session, booking))
         if amount > paid:
             raise PaymentError("amount", f"a refund cannot be more than the {paid} paid")
