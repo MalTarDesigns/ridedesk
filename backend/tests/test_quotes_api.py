@@ -1,10 +1,11 @@
 import uuid
+from dataclasses import replace
 from decimal import Decimal
 from typing import Any
 
 import pytest
 
-from ridedesk.adapters.maps import MockMaps
+from ridedesk.adapters.maps import MockMaps, Route
 from ridedesk.pricing import cents
 from tests.api_helpers import Api, local_noon
 
@@ -157,3 +158,27 @@ def test_text_inputs_are_trimmed(api: Api) -> None:
 
     assert response.status_code == 200
     assert response.json()["total"] == "144.00"
+
+
+class FarMaps:
+    """A maps provider with an absurd distance, as a bad geocode might give."""
+
+    def distance(self, origin: str, destination: str) -> Route:
+        return Route(miles=Decimal("9999999"), minutes=60)
+
+
+def test_a_total_too_large_to_store_is_unpriceable_not_a_crash(api: Api) -> None:
+    # 9,999,999 miles at $99,999.99 a mile would not fit the bookings' money column.
+    business = api.business(overrides={"pricing": {"per_mile": "99999.99"}})
+    api.app.state.adapters = replace(api.app.state.adapters, maps=FarMaps())
+
+    response = quote(api, business, dropoff=DROPOFF)
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == [
+        {
+            "loc": ["body", "total"],
+            "msg": "We could not price this trip. You can still send your request.",
+            "type": "value_error",
+        }
+    ]

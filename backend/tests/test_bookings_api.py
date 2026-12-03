@@ -1,4 +1,5 @@
 import uuid
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -314,3 +315,21 @@ def test_the_openapi_document_lists_both_endpoints_with_schemas(api: Api) -> Non
         "BookingReceipt",
     ]
     assert {"404", "409", "422"} <= bookings["responses"].keys()
+
+
+def test_a_booking_whose_total_is_too_large_to_store_is_saved_unpriced(api: Api) -> None:
+    from tests.test_quotes_api import FarMaps
+
+    business = api.business(overrides={"pricing": {"per_mile": "99999.99"}})
+    api.app.state.adapters = replace(api.app.state.adapters, maps=FarMaps())
+
+    fields = {**FIELDS, "dropoff": "Somewhere far"}
+    del fields["airport"]  # a distance trip, not the airport flat rate
+    response = api.client.post(f"/v1/businesses/{business}/bookings", json={"fields": fields})
+
+    assert response.status_code == 201, response.text
+    assert response.json()["estimate"] is None
+    [saved] = api.bookings(business)
+    assert saved.quote is None
+    assert saved.quote_total is None
+    assert "missing_info" in [flag["key"] for flag in saved.flags]

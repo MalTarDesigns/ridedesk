@@ -24,6 +24,11 @@ URGENT_MAPS_STATUSES = frozenset({401, 403, 429})
 # only logged.
 DISTANCE_UNKNOWN = "We could not work out the distance. You can still send your request."
 
+# The largest total the bookings' Numeric(10, 2) money columns hold. A larger
+# one (a bad geocode times a high per-mile rate) is treated as unpriceable.
+MAX_TOTAL = Decimal("99999999.99")
+TOTAL_TOO_LARGE = "We could not price this trip. You can still send your request."
+
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
 
 
@@ -116,4 +121,7 @@ def quote_trip(
         quote = price(trip, config.pricing)
     except PricingError as error:
         return PricedTrip(trip, route, None, error.missing, str(error))
+    if quote.total > MAX_TOTAL:
+        logger.warning("quote total %s is too large to store", quote.total)
+        return PricedTrip(trip, route, None, ["total"], TOTAL_TOO_LARGE)
     return PricedTrip(trip, route, quote, [], None)
