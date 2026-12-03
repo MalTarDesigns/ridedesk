@@ -2,11 +2,11 @@
 
 ## Status
 
-**State:** in progress
+**State:** done, waiting for the rebase and PR
 **Updated:** 2026-12-03
-**Now:** Branch `feat/s-14-reminders`, from `feat/s-11-messages` (b9216fd). Built beside S-12, ahead of S-6 to S-10.
-**Done:** nothing yet.
-**Next:** Tasks 1 to 6.
+**Now:** Branch `feat/s-14-reminders`, from `feat/s-11-messages` (b9216fd), pushed with no PR yet. Built beside S-12, ahead of S-6 to S-10.
+**Done:** Tasks 1 to 6. Verify green: ruff, ruff format, mypy strict, pytest 440 passed and 10 skipped (the same live-provider and `disabled` skips as S-11). Frontend lint, format, 54 unit tests and build green. Migration `s14_reminders` downgrades to `s11_messages` and upgrades again (`tmp/s14-migration.txt`). A run against a seeded dev database wrote two pending reminders, a second run wrote none, and the endpoint answered 401 without the header and 403 with a wrong one (`tmp/s14-job-run.txt`). Screenshots at 375px: `tmp/s14-reminders-375.png`, `tmp/s14-reminders-sent-375.png`.
+**Next:** Rebase onto the branch the coordinator names, re-point `down_revision`, then move `ReminderQueue` into the S-8 inbox.
 **Blockers:** none. The S-8 approval inbox is not in this branch's base, so the reminders screen is its own route for now.
 **Notes:** The Alembic revision id is `s14_reminders`, chained after `s11_messages`. When other branches land between them it is re-pointed after whichever revision is then the head.
 

@@ -135,6 +135,18 @@ A method of kind `automatic` (the car service config calls it `card`) that is tu
 
 No test calls Stripe. The adapter's tests use a fake client, the webhook tests sign fixtures with a test secret, and the payments contract suite runs against Stripe test mode only when `RIDEDESK_STRIPE_SECRET_KEY` is set.
 
+## Reminders
+
+Customers get a reminder before their ride, approved by the owner at first and automatic once he turns that on. The rules live in the config's `reminders` section (`hours_before`, `auto_send`) and the text in its `reminder` template.
+
+- **The job.** `POST /v1/jobs/reminders` writes a reminder for every ride in a calendar-holding status (`HOLDS_CALENDAR`) whose pickup is within `hours_before` from now. Times are stored in UTC, so the window is exact; the business timezone is used in the text the customer reads. It returns counts (`created`, `sent`, `failed`, `awaiting_approval`, `not_sendable`) and logs no customer data. Cloud Scheduler calls it, for example every 15 minutes (S-18).
+- **The guard.** The caller sends `X-RideDesk-Job-Secret`, compared in constant time with `RIDEDESK_JOB_SECRET`: 401 without the header, 403 with a wrong one, 503 when no secret is set. Production refuses to start without one.
+- **Approval or auto-send.** By default (`auto_send: false`) a reminder is stored `pending` and the owner sends or skips it from the inbox's "Reminders to approve" section. With `auto_send: true` it is sent at once and stored `sent` or `failed`.
+- **Never twice.** A partial unique index allows one `reminder` message per booking, whatever its status. The job inserts the reminder before sending it, so a concurrent run that reaches the same ride hits the index and moves on. A failed reminder is not retried; the owner sees it in the booking's messages.
+- A ride with no customer email, or a deployment with email `disabled`, gets nothing stored, so the next run picks it up once that is fixed. A vertical without a `reminder` template sends no reminders.
+
+Pending reminders are `messages` rows (status `pending`, then `sent`, `failed` or `skipped`), so the booking's message list shows them too. The design is in `specs/ridedesk/S-14-reminders/plan.md`.
+
 ## API
 
 Every endpoint lives under a version prefix, and each business's resources sit under its id:
@@ -161,6 +173,9 @@ Every endpoint lives under a version prefix, and each business's resources sit u
 | `GET /v1/businesses/{id}/bookings/{booking_id}/payments` | The booking's payment status, total, paid, balance, deposit, refunded, credit, recorded payments (newest first) and the manual methods to pick from. Owner only. |
 | `POST /v1/businesses/{id}/bookings/{booking_id}/payments` | Records a payment received or a refund given (`kind`, `method`, `amount`, optional `note`, and an `idempotency_key` uuid) and returns the new summary. A repeated key returns the first payment. 422 names the field for an unknown or non-manual method, a bad amount, a refund above what was paid, or a new payment on a declined or cancelled booking. Owner only. |
 | `POST /v1/webhooks/stripe` | Stripe's events. Verifies the signature, then records a completed card payment or a refund against its booking once, and flags disputes. No owner session. See [Card payments with Stripe](#card-payments-with-stripe). |
+| `GET /v1/businesses/{id}/reminders` | Reminders waiting for approval, for rides still coming up, soonest first. Owner only. |
+| `POST /v1/businesses/{id}/reminders/{reminder_id}/approve`, `.../skip` | Sends the reminder (answering `sent` or `failed`) or marks it `skipped`. 409 when it is no longer pending, the ride was cancelled or has started, or email is off. Owner only. |
+| `POST /v1/jobs/reminders` | Runs the reminder job. Needs the `X-RideDesk-Job-Secret` header, not an owner session. See [Reminders](#reminders). |
 
 Owner-only routes answer 401 without a session, and 404 for another business's id, so other tenants' ids are not confirmed to exist. The session is a random token in an `HttpOnly` cookie, and only its SHA-256 is stored, and logging in again ends the session the browser held before. Trade-off: unlike a JWT in `localStorage`, a script cannot read it, so an XSS bug cannot steal the session, and logout really ends it; the cost is one database read per request.
 
@@ -210,7 +225,7 @@ The mock LLM is the default, and every test uses it. To call Claude, set `RIDEDE
 
 ## Dashboard
 
-The owner's app is an Angular workspace in `frontend/`: standalone components, signals, the built-in control flow, strict TypeScript, zoneless change detection and `OnPush` throughout. It has a login screen, the upcoming bookings list (with an All or Unassigned filter kept in the URL, and a "Needs a driver" badge), a month calendar, a booking detail screen where one tap on a driver assigns him and another sends him the ride details by text or email, the inbox, where the owner approves, edits then approves, or declines online requests, and Settings: prices, payment methods, business hours, messages and the driver list, one page each. `BookingsApi` is the typed client for the endpoints above.
+The owner's app is an Angular workspace in `frontend/`: standalone components, signals, the built-in control flow, strict TypeScript, zoneless change detection and `OnPush` throughout. It has a login screen, the upcoming bookings list (with an All or Unassigned filter kept in the URL, and a "Needs a driver" badge), a month calendar, a booking detail screen where one tap on a driver assigns him and another sends him the ride details by text or email, the inbox, where the owner approves, edits then approves, or declines online requests and sends or skips the reminders waiting for approval, and Settings: prices, payment methods, business hours, messages and the driver list, one page each. `BookingsApi` is the typed client for the endpoints above.
 
 **UI library: Angular Material (M3), not Tailwind.** Material is the standard component library on Angular teams, and its components come accessible out of the box: labelled form fields, focus handling and keyboard support that would otherwise be written by hand. Tailwind gives styling only, so each of those would be ours to build and test.
 
