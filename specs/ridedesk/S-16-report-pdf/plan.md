@@ -4,8 +4,8 @@
 
 **State:** done, in review
 **Updated:** 2026-12-03
-**Now:** [PR #17](https://github.com/MalTarDesigns/ridedesk/pull/17), stacked on `feat/s-15-weekly-report` (PR #16, ecd8a3a).
-**Done:** Tasks 1 to 5, the rebase onto the final S-15, and the PR #17 review changes (see Review changes). Verify green: ruff, ruff format, mypy strict, pytest 1013 passed and 15 skipped (live provider runs that need keys), `tmp/s16-backend-checks.txt`. Frontend lint, format, 207 dashboard and 29 widget unit tests, both builds green (`tmp/s16-frontend-checks.txt`). Full Playwright suite 17 passed at 375px and 1280px on a fresh database and backend (`tmp/s16-e2e.txt`, screenshot `tmp/s16-report-375.png`; rendered samples `tmp/s16-report.pdf`, one page, and `tmp/s16-report-long.pdf`, 100 drivers over four pages). Alembic has one head, `s14_reminders`; no migration.
+**Now:** [PR #17](https://github.com/MalTarDesigns/ridedesk/pull/17), stacked on `feat/s-15-weekly-report` (PR #16, 714867f, the final S-15).
+**Done:** Tasks 1 to 5, the PR #17 review changes (see Review changes), and the rebase onto the final S-15. S-15's new per-method `refunded` figure is not shown on the screen, so the PDF leaves it out too; `amount` stays payments less refunds on both. Verify green: ruff, ruff format, mypy strict, pytest 1039 passed and 15 skipped (live provider runs that need keys), `tmp/s16-backend-checks.txt`. Frontend lint, format, 213 dashboard and 29 widget unit tests, both builds green (`tmp/s16-frontend-checks.txt`). Full Playwright suite 17 passed at 375px and 1280px on a fresh database and a freshly started backend (`tmp/s16-e2e.txt`, screenshot `tmp/s16-report-375.png`; rendered samples `tmp/s16-report.pdf`, one page, and `tmp/s16-report-long.pdf`, 100 drivers over four pages). Alembic has one head, `s14_reminders`; no migration.
 **Next:** Merge after PR #16.
 **Blockers:** None.
 **Notes:** No migration. The PDF renders the `WeeklyReport` that `weekly_report()` returns, the same object the screen reads, so the two cannot disagree on a number. Money and durations are formatted in Python to match the screen's `formatMoney` and `formatDuration`, rounding minutes half up as `Math.round` does.
@@ -50,6 +50,6 @@ From the PR #17 review, each fixed test first:
 5. **Page breaks.** Headings start a new page when their first row would not fit, every page has a footer, and the rule is only drawn where the heading made room. Tests: 100 drivers run to several pages with every count and a footer per page; a sweep of 0 to 44 extra trip types never ends a page on a heading (it fails with the keep-with-next check removed).
 6. **Untrusted text.** Driver name, payment method name and trip type label with non-Latin-1 characters render as `?`.
 7. **Whole-line assertions** throughout, plus `test_the_pdf_shows_the_same_numbers_as_the_json_report`, which builds the expected lines from the JSON report for the same week.
-8. **Download PDF** sits just below the week nav, outside it.
+8. **Download PDF** sits just below the week nav, outside it. Since S-15 keeps the nav on screen while the next week loads, the link is built from the same shown report as the range beside it, so it always downloads the week the bar names.
 9. **Production image.** The README says the S-18 image must install with `uv sync --frozen --no-dev`, so pypdf stays out of it.
 10. The plan's sentence about colors now says what the PDF does.
