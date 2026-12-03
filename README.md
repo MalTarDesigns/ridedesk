@@ -305,3 +305,9 @@ The script is `frontend/dist/widget/browser/main.js` from `npm run build:widget`
 - **Bundle size:** one file, about 167 kB raw and 55 kB gzipped (Angular core and Elements, no zone.js). The build warns at 250 kB and fails at 400 kB, and CI checks it is a single file.
 
 Test pages live in `frontend/projects/widget/test-pages/`: `plain.html`, and `hostile.html` with deliberately aggressive global CSS. Replace `BUSINESS_ID` to try them by hand, serving `frontend/` with `python3 -m http.server 4300 --bind 127.0.0.1`. Start the backend with `RIDEDESK_CORS_DEV_ORIGINS` set as in `.env.example`, or the pages' calls are refused. The Playwright tests (`frontend/e2e/widget.spec.ts`, at 375px and 1280px) serve them on their own origin so CORS is exercised for real, book end to end through the embedded widget, and check that the hostile page changes no computed style inside the widget and that the widget changes none outside it.
+
+## Deploy
+
+Production runs on Google Cloud Run. `backend/Dockerfile.prod` is the production image (multi-stage, non-root, listens on `$PORT`), and CI builds it on every PR, migrates a database with it and calls `/v1/health`. `.github/workflows/deploy.yml` deploys on merge to `main`: build and push to Artifact Registry, run `alembic upgrade head` as a Cloud Run job, then roll out the new revision. It signs in with Workload Identity Federation, so no service account key exists, and it stays switched off until the repository variable `DEPLOY_ENABLED` is `true`.
+
+Setup from an empty project, with every paid step marked: [`docs/deploy.md`](docs/deploy.md). Database host (Neon or Cloud SQL) and why: [`docs/decisions/database-host.md`](docs/decisions/database-host.md).
