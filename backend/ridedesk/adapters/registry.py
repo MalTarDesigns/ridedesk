@@ -59,9 +59,11 @@ CALENDAR: dict[str, Callable[[Settings], CalendarProvider]] = {
 
 
 def _resend(settings: Settings) -> EmailSender:
-    if settings.resend_api_key is None or not settings.email_from:
+    # An empty value (a copied .env.example) counts as missing.
+    key = settings.resend_api_key.get_secret_value() if settings.resend_api_key else ""
+    if not key or not settings.email_from:
         raise ProviderNotConfiguredError("set RIDEDESK_RESEND_API_KEY and RIDEDESK_EMAIL_FROM")
-    return ResendEmail(settings.resend_api_key.get_secret_value(), settings.email_from)
+    return ResendEmail(key, settings.email_from)
 
 
 EMAIL: dict[str, Callable[[Settings], EmailSender]] = {

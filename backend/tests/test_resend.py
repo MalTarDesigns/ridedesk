@@ -76,7 +76,12 @@ def test_the_key_never_appears_in_an_error() -> None:
 
 @pytest.mark.parametrize(
     "env",
-    [{}, {"RIDEDESK_RESEND_API_KEY": "re_x"}, {"RIDEDESK_EMAIL_FROM": "rides@example.com"}],
+    [
+        {},
+        {"RIDEDESK_RESEND_API_KEY": "re_x"},
+        {"RIDEDESK_EMAIL_FROM": "rides@example.com"},
+        {"RIDEDESK_RESEND_API_KEY": "", "RIDEDESK_EMAIL_FROM": "rides@example.com"},
+    ],
 )
 def test_resend_needs_both_a_key_and_a_sender(
     monkeypatch: pytest.MonkeyPatch, env: dict[str, str]
