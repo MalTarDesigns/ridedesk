@@ -2,18 +2,24 @@
 
 ## Status
 
-**State:** in progress
+**State:** done
 **Updated:** 2026-12-03
-**Now:** Building on `feat/s-7-drivers`, branched from S-5 (`77f82ce`). Runs in parallel with S-6, S-8, S-9 and S-10.
-**Done:** Plan.
-**Next:** Tasks 1 to 8.
+**Now:** Built and green on `feat/s-7-drivers`, branched from S-5 (`77f82ce`). Waiting for the rebase onto the final S-6 branch, then the PR.
+**Done:** Tasks 1 to 8. Backend: ruff, ruff format, mypy strict, pytest 262 passed (36 new). Frontend: lint, format check, 61 unit tests (22 new), build, Playwright 2 passed at 375px (`tmp/s7-*.png`). Migration up, down and up again (`tmp/s7-migration-downgrade.txt`).
+**Next:** Rebase onto the branch the coordinator names, then open the PR.
 **Blockers:** None.
 **Notes:** The migration is `s7_drivers` on top of `0004`. The coordinator re-points it into one line when the parallel stories are rebased.
+
+Changes while building:
+- Editing a driver is a `PUT` of the whole driver, not a `PATCH`: the form always has every field, and it avoids telling "left out" from "set to null".
+- The window rule compares in UTC. A test written in New York time caught that Python adds and compares two times in the same zone by wall clock, which made the window 25 hours across the November clock change.
+- The Material button behind `#addButton` is a component, so focus code reads its `ElementRef` explicitly. Playwright surfaced the console error; a unit test now checks where focus goes.
 
 Decided now, built later:
 - Sending the driver the `driver_assignment` message when he is assigned: S-11 (notifications).
 - The rest of the Settings page (prices, payment handles, hours, wording): S-9, which extends the `/settings` shell added here.
 - Showing the driver's name on the bookings list cards: not needed for the acceptance criteria, so the list shows only the warning badge.
+- Blocking assignment on declined or cancelled rides: not needed yet. They never get the warning badge, and S-8 owns the status rules.
 
 ## Approach
 
@@ -27,7 +33,7 @@ Decided now, built later:
 |---|---|
 | `GET /v1/businesses/{id}/drivers` | All drivers, active first, then by name |
 | `POST /v1/businesses/{id}/drivers` | Add one (name and phone required, email optional) |
-| `PATCH /v1/businesses/{id}/drivers/{driver_id}` | Edit, and deactivate or reactivate with `active` |
+| `PUT /v1/businesses/{id}/drivers/{driver_id}` | Edit, and deactivate or reactivate with `active` (the whole driver is sent, so there is no partial-update logic) |
 | `PUT /v1/businesses/{id}/bookings/{booking_id}/driver` | `{"driver_id": ...}` assigns or changes the driver, `null` unassigns |
 
 There is no delete route. Assigning an inactive driver, or one from another business, is a 422 on `driver_id`. The bookings list gains `?unassigned=true`.

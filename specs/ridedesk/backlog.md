@@ -124,7 +124,7 @@ Subtasks:
 - [x] Add Playwright tests for quick-add, AI failure and manual entry
 
 ### S-7: Drivers and driver assignment
-Tier: Standard · Depends on: S-5 · Status: todo · Ticket: [Notion](https://app.notion.com/p/421cb0375bc881499a63f7a8a9a975b1) · PR: none
+Tier: Standard · Depends on: S-5 · Status: built, waiting for rebase and PR · Ticket: [Notion](https://app.notion.com/p/421cb0375bc881499a63f7a8a9a975b1) · PR: none yet · Plan: [S-7-drivers/plan.md](S-7-drivers/plan.md)
 Outcome: The owner keeps a driver list, assigns a driver to a ride in one tap, and sees which upcoming rides still need one.
 
 Acceptance criteria:
@@ -134,11 +134,11 @@ Acceptance criteria:
 - S-7.AC-4: API and component tests cover assignment and the warning window.
 
 Subtasks:
-- [ ] Add the `drivers` model, migration and endpoints
-- [ ] Build the driver list in Settings
-- [ ] Add one-tap assignment on the booking detail screen
-- [ ] Add the Unassigned filter and the warning badge, with the window from config
-- [ ] Add tests
+- [x] Add the `drivers` model, migration and endpoints
+- [x] Build the driver list in Settings
+- [x] Add one-tap assignment on the booking detail screen
+- [x] Add the Unassigned filter and the warning badge, with the window from config
+- [x] Add tests
 
 ### S-8: Online request inbox and approval gate
 Tier: Standard · Depends on: S-4, S-5 · Status: todo · Ticket: [Notion](https://app.notion.com/p/421cb0375bc8817abcddf83922ae08ec) · PR: none
