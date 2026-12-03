@@ -62,7 +62,7 @@ class MockPayments:
 def minor_units(amount: Decimal) -> int:
     """The amount in cents, as Stripe takes it. Refuses a fraction of a cent."""
     cents = amount * 100
-    if cents != cents.to_integral_value():
+    if not cents.is_finite() or cents != cents.to_integral_value():
         raise ValueError(f"{amount} is not a whole number of cents")
     return int(cents)
 

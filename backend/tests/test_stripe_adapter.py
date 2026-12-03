@@ -72,11 +72,12 @@ def test_a_non_positive_amount_never_reaches_stripe(amount: Decimal) -> None:
     assert links.sent == []
 
 
-def test_an_amount_finer_than_a_cent_is_refused() -> None:
+@pytest.mark.parametrize("amount", ["10.005", "Infinity"])
+def test_an_amount_that_is_not_whole_cents_is_refused(amount: str) -> None:
     stripe, links = fake_stripe()
 
     with pytest.raises(ValueError):
-        stripe.create_link(Decimal("10.005"), "USD", "AB12CD34")
+        stripe.create_link(Decimal(amount), "USD", "AB12CD34")
     assert links.sent == []
 
 
@@ -94,3 +95,17 @@ def test_the_stripe_provider_builds_with_a_key() -> None:
     settings = Settings(payments_provider="stripe", stripe_secret_key=SecretStr("sk_test_x"))
 
     assert isinstance(registry.PAYMENTS["stripe"](settings), StripePayments)
+
+
+@pytest.mark.parametrize("key", ["sk_live_x", "rk_live_x"])
+def test_a_live_key_is_refused_outside_production(key: str) -> None:
+    with pytest.raises(ValueError, match="live key"):
+        Settings(stripe_secret_key=SecretStr(key))
+
+    production = Settings(
+        env="production",
+        email_provider="disabled",
+        sms_provider="disabled",
+        stripe_secret_key=SecretStr(key),
+    )
+    assert production.stripe_secret_key is not None

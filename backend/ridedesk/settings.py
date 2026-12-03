@@ -80,6 +80,14 @@ class Settings(BaseSettings):
                 )
         return self
 
+    @model_validator(mode="after")
+    def _stripe_live_keys_only_in_production(self) -> Self:
+        # A live key outside production would charge real cards from a laptop.
+        key = self.stripe_secret_key.get_secret_value() if self.stripe_secret_key else ""
+        if self.env != "production" and key.startswith(("sk_live_", "rk_live_")):
+            raise ValueError("RIDEDESK_STRIPE_SECRET_KEY is a live key: use a test key (sk_test_)")
+        return self
+
 
 @lru_cache
 def get_settings() -> Settings:
