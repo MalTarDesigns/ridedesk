@@ -33,7 +33,8 @@ class Message(TenantMixin, TimestampMixin, Base):
         one_of("status", MessageStatus),
         # Messages are read per booking ("what went out for this ride"), always
         # inside one business, so one composite index replaces the mixin's.
-        Index("ix_messages_business_id_booking_id", "business_id", "booking_id"),
+        # booking_id leads so the cascade from a deleted booking uses it too.
+        Index("ix_messages_booking_id_business_id", "booking_id", "business_id"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)

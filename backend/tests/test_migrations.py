@@ -94,6 +94,8 @@ def test_bookings_only_store_known_sources_and_statuses(
 
 
 def test_messages_have_one_index_for_a_booking(database_url: str) -> None:
+    # booking_id leads, so deleting a booking finds its messages by index for the
+    # cascade, and every read is still scoped to the business.
     engine = create_engine(database_url)
     try:
         indexes = inspect(engine).get_indexes("messages")
@@ -101,7 +103,7 @@ def test_messages_have_one_index_for_a_booking(database_url: str) -> None:
         engine.dispose()
 
     assert [(index["name"], index["column_names"]) for index in indexes] == [
-        ("ix_messages_business_id_booking_id", ["business_id", "booking_id"])
+        ("ix_messages_booking_id_business_id", ["booking_id", "business_id"])
     ]
 
 

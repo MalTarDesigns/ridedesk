@@ -56,7 +56,7 @@ These need code that is not in this branch's base. Each is a call into what this
 | `provider_message_id`, `sent_at`, `error` | The provider's id and the time on success, the reason on failure |
 | `created_at`, `updated_at` | From the mixin |
 
-One composite index on `(business_id, booking_id)` serves "what went out for this booking".
+One composite index on `(booking_id, business_id)` serves "what went out for this booking", and with `booking_id` leading, the cascade from a deleted booking uses it too.
 
 **5. Send service.** In `ridedesk/messages.py`:
 
