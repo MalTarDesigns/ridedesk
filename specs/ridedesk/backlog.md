@@ -172,7 +172,7 @@ Subtasks:
 - [x] Add tests
 
 ### S-10: Embeddable booking widget
-Tier: Full · Depends on: S-3 · Status: in review · Ticket: [Notion](https://app.notion.com/p/421cb0375bc88125bae6fd876236255f) · PR: none yet (ready on `feat/s-10-widget`, opened after the wave rebase)
+Tier: Full · Depends on: S-3 · Status: in review · Ticket: [Notion](https://app.notion.com/p/421cb0375bc88125bae6fd876236255f) · PR: pending
 Outcome: Any website can add a script tag and get a booking widget that takes its branding and fields from the API, shows an instant quote, and confirms the request.
 
 Acceptance criteria:

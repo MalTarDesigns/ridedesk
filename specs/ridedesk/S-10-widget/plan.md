@@ -4,11 +4,16 @@
 
 **State:** done
 **Updated:** 2026-12-03
-**Now:** Built and green on `feat/s-10-widget` (from S-5's `77f82ce`). Waiting for the coordinator's rebase target, then the PR.
-**Done:** Tasks 1 to 8. Verify green: ruff, ruff format, mypy strict, pytest 254 passed; frontend lint, format, unit tests (dashboard 39, widget 21), both builds; Playwright 5 passed (the widget booking and isolation tests at 375px and 1280px, plus S-5's login test). The widget is one file, `main.js`, 163 kB raw, 54 kB gzipped. Evidence: `tmp/s10-frontend-checks.txt`, `tmp/s10-e2e.txt`, `tmp/s10-*.png`.
-**Next:** Rebase onto the branch the coordinator names, then open the PR.
+**Now:** Rebased onto `feat/s-9-settings` (PR #10) and green; PR open against it.
+**Done:** Tasks 1 to 8, then the rebase changes below. Verify green after the rebase: ruff, ruff format, mypy strict, pytest 653 passed (10 skipped live contract tests); frontend lint, format, unit tests (dashboard 169, widget 22), both builds; Playwright 13 passed (the widget booking and isolation tests at 375px and 1280px, plus every dashboard test). The widget is one file, `main.js`, 163 kB raw, 54 kB gzipped. Evidence: `tmp/s10-frontend-checks.txt`, `tmp/s10-e2e.txt`, `tmp/s10-*.png`.
+**Next:** Merge after PR #10.
 **Blockers:** None.
 **Notes:** The hostile page caught a real leak on its first run: the tokens were in `rem`, so the page's `html { font-size: 24px }` scaled the whole widget by 1.5. The tokens mixin now takes a `$unit`; the dashboard keeps `rem` and the widget uses `em`, relative to the host's reset `medium` size, which still follows the visitor's browser font setting. The widget's breakpoint is a container query (`min-width`), because the widget's width is the column the website gives it, not the viewport. Runs in parallel with S-6 to S-9 and rebases once onto the branch the coordinator names before its PR. No migration: the allowed origins live in the business config, which already has per-business overrides.
+
+Changes at the rebase onto S-9:
+- Customers get a receipt from `POST bookings`: `booking_number`, `status` and `estimate` (currency and total, or null when it could not be priced). The business's logged-in owner still gets the whole booking. Flags, their reasons, the breakdown and the stored fields never reach a customer. Tests: `test_a_customer_gets_a_receipt_without_internal_details`, `test_a_request_that_cannot_be_priced_has_no_estimate`, `test_the_owner_still_gets_the_full_booking_back`. Tests that act on a customer's request look its id up from the booking number (`Api.requested_id`).
+- The widget shows the booking number on the confirmation, and shows the API's customer-safe message when the distance cannot be worked out (a 422 at `distance`) instead of a generic one.
+- S-5's Origin check guards owner writes only. `test_an_allowed_site_can_book_while_owner_routes_refuse_it`: an allowed site books (201 with CORS headers) while a phone booking from it is refused (403).
 
 Decided now, built later:
 - Who hosts the bundle in production (the API, a CDN or the website itself): S-18 and S-19. The widget calls the API on the origin it was loaded from unless `api-url` says otherwise, so either works.
