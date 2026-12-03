@@ -26,12 +26,12 @@ class TripDetails(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     pickup_at: datetime
-    vehicle_class: str | None = None
+    vehicle_class: Text | None = None
     pickup: Text | None = None
     dropoff: Text | None = None
     passengers: int | None = Field(default=None, ge=1)
     hours: Decimal | None = Field(default=None, gt=0, le=24)
-    airport: str | None = None
+    airport: Text | None = None
 
 
 @dataclass(frozen=True)

@@ -2,6 +2,8 @@ import uuid
 from decimal import Decimal
 from typing import Any
 
+import pytest
+
 from ridedesk.adapters.maps import MockMaps
 from ridedesk.pricing import cents
 from tests.api_helpers import Api, local_noon
@@ -109,3 +111,20 @@ def test_a_drop_off_without_a_pickup_names_the_pickup(api: Api) -> None:
 
     assert response.status_code == 422
     assert [item["loc"] for item in response.json()["detail"]] == [["body", "pickup"]]
+
+
+@pytest.mark.parametrize("key", ["vehicle_class", "airport"])
+def test_text_inputs_are_bounded(api: Api, key: str) -> None:
+    response = quote(api, api.business(), dropoff=DROPOFF, **{key: "x" * 2001})
+
+    assert response.status_code == 422
+    [problem] = response.json()["detail"]
+    assert problem["loc"] == ["body", key]
+    assert problem["type"] == "string_too_long"
+
+
+def test_text_inputs_are_trimmed(api: Api) -> None:
+    response = quote(api, api.business(), vehicle_class=" sedan ", airport=" JFK ")
+
+    assert response.status_code == 200
+    assert response.json()["total"] == "144.00"
