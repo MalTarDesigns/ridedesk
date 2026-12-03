@@ -4,7 +4,7 @@
 
 **State:** done
 **Updated:** 2026-12-03
-**Now:** Rebased onto `feat/s-11-messages` (`b9216fd`), green locally, PR opening against that branch.
+**Now:** PR #7 open against `feat/s-11-messages`: https://github.com/MalTarDesigns/ridedesk/pull/7
 **Done:** Tasks 1 to 9. Backend 429 passed and 10 skipped (contract tests without keys), frontend 79 unit tests, Playwright 4 tests (3 new: manual entry, AI failure, quick-add; plus the S-5 one), all green locally. Screenshots in `tmp/s6-*.png`.
 **Next:** CI green on the PR, then merge in stack order.
 **Blockers:** None.

@@ -106,7 +106,7 @@ Subtasks:
 - [x] Add the unit test runner and Playwright, and wire both into CI
 
 ### S-6: Manual booking form and quick-add
-Tier: Standard · Depends on: S-4, S-5 · Status: in progress (PR open) · Ticket: [Notion](https://app.notion.com/p/421cb0375bc8815e9b3cce00c75c12a5) · PR: none
+Tier: Standard · Depends on: S-4, S-5 · Status: in progress (PR open) · Ticket: [Notion](https://app.notion.com/p/421cb0375bc8815e9b3cce00c75c12a5) · PR: https://github.com/MalTarDesigns/ridedesk/pull/7
 Outcome: The owner enters a phone booking in seconds by typing or dictating it, reviews the pre-filled form and taps Book. A plain manual form always works.
 
 Acceptance criteria:
