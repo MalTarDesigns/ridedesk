@@ -92,6 +92,8 @@ def quote_trip(
         miles=route.miles if route else None,
         hours=details.hours,
         airport=details.airport,
+        pickup=details.pickup,
+        dropoff=details.dropoff,
     )
     try:
         quote = price(trip, config.pricing)

@@ -40,6 +40,9 @@ class Trip:
     miles: Decimal | None
     hours: Decimal | None
     airport: str | None
+    # Only read to say which address is missing when there is no distance.
+    pickup: str | None = None
+    dropoff: str | None = None
 
 
 class PricingError(ValueError):
@@ -147,7 +150,8 @@ def fare_lines(trip: Trip, pricing: Pricing) -> list[QuoteLine]:
     if vehicle_class is None:
         missing.append("vehicle_class")
     if trip.hours is None and trip.miles is None:
-        missing.append("dropoff")
+        # A distance needs both addresses, so name whichever the request left out.
+        missing += [key for key in ("pickup", "dropoff") if not getattr(trip, key)]
     raise PricingError("not enough to price this trip: " + ", ".join(missing), missing)
 
 

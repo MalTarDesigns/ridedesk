@@ -102,3 +102,10 @@ def test_a_pickup_time_the_clocks_skip_is_rejected(api: Api) -> None:
 
     assert response.status_code == 422
     assert response.json()["detail"][0]["loc"] == ["body", "pickup_at"]
+
+
+def test_a_drop_off_without_a_pickup_names_the_pickup(api: Api) -> None:
+    response = quote(api, api.business(), pickup=None, dropoff=DROPOFF)
+
+    assert response.status_code == 422
+    assert [item["loc"] for item in response.json()["detail"]] == [["body", "pickup"]]

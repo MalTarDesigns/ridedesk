@@ -230,9 +230,11 @@ def test_after_hours_uses_the_local_pickup_time() -> None:
 @pytest.mark.parametrize(
     ("changes", "missing"),
     [
-        ({"miles": None}, ["dropoff"]),
+        ({"miles": None, "pickup": "1 Main St"}, ["dropoff"]),
+        ({"miles": None, "dropoff": "500 Park Ave"}, ["pickup"]),
+        ({"miles": None}, ["pickup", "dropoff"]),
         ({"vehicle_class": None}, ["vehicle_class"]),
-        ({"vehicle_class": None, "miles": None}, ["vehicle_class", "dropoff"]),
+        ({"vehicle_class": None, "miles": None}, ["vehicle_class", "pickup", "dropoff"]),
     ],
 )
 def test_price_names_what_it_is_missing(changes: dict[str, Any], missing: list[str]) -> None:
