@@ -1,9 +1,10 @@
 import uuid
 from collections.abc import Iterator
 from datetime import datetime
+from enum import StrEnum
 
 from fastapi import Request
-from sqlalchemy import DateTime, ForeignKey, MetaData, func
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, MetaData, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 
 # Stable constraint names, so Alembic can generate reliable migrations.
@@ -37,6 +38,12 @@ class TenantMixin:
     business_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("businesses.id", ondelete="CASCADE"), index=True
     )
+
+
+def one_of(column: str, values: type[StrEnum]) -> CheckConstraint:
+    """Hold a string column to an enum's values, as `ck_<table>_<column>_known`."""
+    allowed = ", ".join(f"'{value}'" for value in values)
+    return CheckConstraint(f"{column} IN ({allowed})", name=f"{column}_known")
 
 
 def get_session(request: Request) -> Iterator[Session]:

@@ -5,7 +5,6 @@ from enum import StrEnum
 from typing import Any
 
 from sqlalchemy import (
-    CheckConstraint,
     DateTime,
     ForeignKey,
     Index,
@@ -17,7 +16,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
-from ridedesk.db import Base, TenantMixin, TimestampMixin
+from ridedesk.db import Base, TenantMixin, TimestampMixin, one_of
 
 
 class BookingSource(StrEnum):
@@ -38,18 +37,13 @@ class BookingStatus(StrEnum):
 HOLDS_CALENDAR: frozenset[BookingStatus] = frozenset({BookingStatus.CONFIRMED})
 
 
-def _one_of(column: str, values: type[StrEnum]) -> CheckConstraint:
-    allowed = ", ".join(f"'{value}'" for value in values)
-    return CheckConstraint(f"{column} IN ({allowed})", name=f"{column}_known")
-
-
 class Booking(TenantMixin, TimestampMixin, Base):
     """One ride request, from either source, with its quote and flags."""
 
     __tablename__ = "bookings"
     __table_args__ = (
-        _one_of("source", BookingSource),
-        _one_of("status", BookingStatus),
+        one_of("source", BookingSource),
+        one_of("status", BookingStatus),
         # Bookings are read per business by pickup time (calendar, upcoming
         # rides), so one composite index replaces the mixin's plain one.
         Index("ix_bookings_business_id_pickup_at", "business_id", "pickup_at"),
