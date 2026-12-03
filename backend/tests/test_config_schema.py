@@ -181,6 +181,7 @@ def test_the_car_service_defaults_are_valid_and_marked_placeholder() -> None:
 
     assert config.placeholder is True
     assert {v.key for v in config.vehicle_classes} == {"sedan", "suv", "sprinter"}
+    assert config.drivers.warning_hours == 24
 
 
 def test_templates_may_use_form_fields_and_standard_variables() -> None:
@@ -235,3 +236,18 @@ def test_a_form_field_may_not_take_a_standard_template_variables_name(key: str) 
 def test_pickup_at_is_both_a_form_field_and_a_standard_variable() -> None:
     # Allowed on purpose: templates get the pickup time formatted in the business timezone.
     validate_config(minimal_config(), source="test")
+
+
+def test_the_no_driver_warning_defaults_to_24_hours() -> None:
+    # Optional, so configs written before drivers existed stay valid.
+    assert validate_config(minimal_config(), source="test").drivers.warning_hours == 24
+
+
+def test_the_no_driver_warning_window_must_be_positive() -> None:
+    data = minimal_config()
+    data["drivers"] = {"warning_hours": 0}
+
+    with pytest.raises(ConfigError) as caught:
+        validate_config(data, source="test")
+
+    assert "drivers.warning_hours" in str(caught.value)

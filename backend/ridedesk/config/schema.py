@@ -173,6 +173,11 @@ class Reminders(Strict):
     auto_send: StrictBool = False
 
 
+class Drivers(Strict):
+    # The dashboard warns about a live ride with no driver this close to pickup.
+    warning_hours: StrictInt = Field(default=24, gt=0)
+
+
 class Reports(Strict):
     metrics: list[Key]
 
@@ -190,6 +195,7 @@ class BusinessConfig(Strict):
     agent: Agent
     reminders: Reminders
     reports: Reports
+    drivers: Drivers = Drivers()
 
     @model_validator(mode="after")
     def _check_references(self) -> Self:

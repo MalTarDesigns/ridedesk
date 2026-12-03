@@ -152,3 +152,7 @@ reminders:
 
 reports:
   metrics: [bookings, revenue, by_trip_type, by_payment_method, busiest_days, response_time, rides_per_driver]
+
+drivers:
+  # Warn on the dashboard about a ride with no driver this many hours before pickup.
+  warning_hours: 24
