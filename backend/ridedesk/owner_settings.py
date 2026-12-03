@@ -169,7 +169,7 @@ def _settings(config: BusinessConfig, version: int) -> OwnerSettings:
 
 
 def _out_of_scope(current: BusinessConfig, update: SettingsUpdate) -> list[tuple[FieldPath, str]]:
-    """Changes Settings does not make: the currency, or methods and templates it lacks."""
+    """Changes Settings does not make: the currency, payment method keys, new templates."""
     problems: list[tuple[FieldPath, str]] = []
     if update.pricing.currency != current.pricing.currency:
         problems.append((("pricing", "currency"), "the currency cannot be changed in Settings"))
@@ -186,6 +186,9 @@ def _out_of_scope(current: BusinessConfig, update: SettingsUpdate) -> list[tuple
                 (("payment_methods", index, "key"), f"payment method {item.key!r} is listed twice")
             )
         seen.add(item.key)
+    # Payment records refer to methods by key, so none may be renamed or removed.
+    for key in sorted(known_methods - seen):
+        problems.append((("payment_methods",), f"missing payment method {key!r}"))
 
     for key in update.templates:
         if key not in current.templates:

@@ -1,7 +1,7 @@
 """add a version to business config overrides
 
 Revision ID: s9_config_override_version
-Revises: 0004
+Revises: s8_review
 Create Date: 2026-12-03
 """
 
@@ -11,7 +11,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "s9_config_override_version"
-down_revision: str | None = "0004"
+down_revision: str | None = "s8_review"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

@@ -6,7 +6,10 @@ from decimal import Decimal
 from typing import Any
 
 import pytest
+from sqlalchemy.orm import Session
 
+from ridedesk.config.loader import resolve_config
+from ridedesk.models import Business
 from tests.api_helpers import Api
 
 
@@ -234,6 +237,18 @@ def test_an_invalid_value_is_rejected_at_its_field_and_the_old_config_stays(api:
             ["body", "templates", "invoice"],
             "unknown message template 'invoice'",
         ),
+        # S-11's template check runs on every save: a typo is caught at its field.
+        (
+            lambda u: u["templates"]["confirmation"].update(subject="Hi {customer}"),
+            ["body", "templates", "confirmation", "subject"],
+            "unknown variable 'customer'",
+        ),
+        # A method cannot be removed, since payment records refer to its key.
+        (
+            lambda u: u.update(payment_methods=[]),
+            ["body", "payment_methods"],
+            "missing payment method 'cash'",
+        ),
     ],
 )
 def test_a_rule_breaking_save_names_the_field_and_stores_nothing(
@@ -295,3 +310,37 @@ def test_a_save_from_a_stale_version_is_refused_with_a_conflict(api: Api) -> Non
     assert response.status_code == 409
     after = load(api, business_id)
     assert (after["pricing"]["per_mile"], after["version"]) == ("3.75", 1)
+
+
+def test_a_payment_method_cannot_be_renamed(api: Api) -> None:
+    business_id = owned_business(api)
+    before = load(api, business_id)
+    update = as_update(before)
+    update["payment_methods"][0]["key"] = "cash_on_pickup"
+
+    response = save(api, business_id, update)
+
+    assert sorted(map(str, error_locs(response))) == sorted(
+        map(str, [["body", "payment_methods", 0, "key"], ["body", "payment_methods"]])
+    )
+    assert load(api, business_id) == before
+
+
+def test_a_saved_payment_method_keeps_everything_but_its_handle_and_switch(api: Api) -> None:
+    business_id = owned_business(api)
+    update = as_update(load(api, business_id))
+    update["payment_methods"][0].update(handle="$TestRides", enabled=False)
+    assert save(api, business_id, update).status_code == 200
+
+    with Session(api.engine) as session:
+        business = session.get_one(Business, business_id)
+        config = resolve_config(session, business, api.verticals_dir)
+
+    [method] = config.payment_methods
+    assert (method.key, method.kind, method.display_name, method.instructions) == (
+        "cash",
+        "manual",
+        "Cash",
+        "Pay the driver.",
+    )
+    assert (method.handle, method.enabled) == ("$TestRides", False)
