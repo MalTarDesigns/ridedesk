@@ -139,6 +139,19 @@ def test_a_left_out_optional_field_is_empty_and_a_missing_quote_is_named(
     assert variables["pickup_time"] == "6:30 PM"
 
 
+@pytest.mark.parametrize("total", ["120.00", None])
+def test_the_owners_price_is_the_total_the_customer_is_told(
+    session: Session, car_service: BusinessConfig, total: str | None
+) -> None:
+    booking = make_booking(session, CUSTOMER, total=total)
+    booking.owner_price = Decimal("150.00")
+    business = session.get_one(Business, booking.business_id)
+
+    variables = booking_variables(car_service, business, booking)
+
+    assert variables["quote_total"] == "USD 150.00"
+
+
 def test_payment_instructions_list_only_enabled_manual_methods(
     session: Session, car_service: BusinessConfig
 ) -> None:
