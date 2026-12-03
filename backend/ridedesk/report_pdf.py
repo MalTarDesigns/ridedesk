@@ -1,9 +1,10 @@
-"""The weekly report as a one-page PDF (S-16).
+"""The weekly report as a PDF (S-16).
 
 It renders the `WeeklyReport` the screen reads, with the same labels and
 sections in the same order, so the PDF and the screen show the same numbers.
 The AI summary is not stored, so it is not in the PDF, and the PDF never calls
-the model.
+the model. A normal week fits on one A4 page; a long one runs on, with each
+section heading kept with its first row and a footer on every page.
 """
 
 from datetime import date
@@ -18,42 +19,67 @@ from ridedesk.reports import WeeklyReport
 SOURCE_LABELS = {"online": "Online", "phone": "Phone"}
 BLACK = "#000000"
 GREY = "#555555"
-LINE = 6  # row height in mm, so a full week fits on one A4 page
+MARGIN = 18  # mm
+LINE = 6  # row height in mm, so a normal week fits on one A4 page
+HEADING_GAP = 4
+RULE_GAP = 3
+ELLIPSIS = "..."  # the built-in fonts have no single-character ellipsis
 
 
 def render_weekly_pdf(report: WeeklyReport, config: BusinessConfig) -> bytes:
-    """The report as PDF bytes, branded with the business's name and colors."""
+    """The report as PDF bytes, with the business's name and branding colors."""
     branding = config.profile.branding
-    pdf = _Page(branding.primary_color, branding.accent_color)
-    pdf.title_block(config.profile.name, _range(report.starts_on, report.ends_on))
-    for metric in report.metrics:
-        section = SECTIONS.get(metric)
-        if section is not None:
+    week = _range(report.starts_on, report.ends_on)
+    pdf = _Page(config.profile.name, week, branding.primary_color, branding.accent_color)
+    pdf.title_block()
+    for metric, section in SECTIONS:
+        if metric in report.metrics:
             section(pdf, report)
     return bytes(pdf.output())
 
 
 class _Page(FPDF):
-    def __init__(self, primary: str, accent: str) -> None:
+    def __init__(self, business: str, week: str, primary: str, accent: str) -> None:
         super().__init__(format="A4")
+        self.business, self.week = _latin1(business), week
+        # Colors draw the rules only, so text stays readable whatever the brand colors.
         self.primary, self.accent = primary, accent
         self.set_title("Weekly report")
-        self.set_margins(18, 18)
-        self.set_auto_page_break(auto=True, margin=18)
+        self.set_margins(MARGIN, MARGIN)
+        self.set_auto_page_break(auto=True, margin=MARGIN)
         self.add_page()
 
-    def title_block(self, name: str, week: str) -> None:
+    def footer(self) -> None:
+        """Business, week and page number on every page, inside the bottom margin."""
+        self.set_y(-MARGIN + 6)
+        self.set_font("Helvetica", "", 9)
+        self.set_text_color(GREY)
+        page = f"Page {self.page_no()} of {{nb}}"
+        page_width = self.get_string_width(f"Page {self.page_no()} of 999") + 2 * self.c_margin
+        width = self.epw - page_width
+        self.cell(width, LINE, self._fit(f"{self.business}, {self.week}", width))
+        self.cell(page_width, LINE, page, align="R")
+        self.set_text_color(BLACK)
+
+    def title_block(self) -> None:
         self.set_font("Helvetica", "B", 20)
-        self.cell(text=_latin1(name), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        self.multi_cell(0, 9, self.business, new_x=XPos.LMARGIN, new_y=YPos.NEXT)
         self.set_font("Helvetica", "", 12)
         self.set_text_color(GREY)
-        self.cell(text=f"Weekly report, {week}", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        self.cell(text=f"Weekly report, {self.week}", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
         self.set_text_color(BLACK)
         self._rule(self.primary, 1.2)
 
     def heading(self, title: str, figure: str | None = None) -> None:
-        """A section title, with its headline figure on the same line."""
-        self.ln(4)
+        """A section title, with its headline figure on the same line.
+
+        Starts a new page when the title, its rule and a first row would not
+        fit, so a heading never ends a page on its own.
+        """
+        if self.will_page_break(HEADING_GAP + LINE + RULE_GAP + LINE):
+            self.add_page()
+        else:
+            self.ln(HEADING_GAP)
         self.set_font("Helvetica", "B", 13)
         self._pair(title, figure or "")
         self._rule(self.accent, 0.4)
@@ -68,16 +94,29 @@ class _Page(FPDF):
         self.set_text_color(BLACK)
 
     def _pair(self, label: str, value: str) -> None:
+        """One line: the label, cut short to its column, and the value on the right."""
         width = self.epw * 0.7
-        self.cell(width, LINE, _latin1(label))
-        self.cell(self.epw - width, LINE, _latin1(value), align="R")
+        self.cell(width, LINE, self._fit(label, width))
+        self.cell(self.epw - width, LINE, self._fit(value, self.epw - width), align="R")
         self.ln(LINE)
 
+    def _fit(self, text: str, width: float) -> str:
+        """The text, cut with an ellipsis when it is wider than a cell of `width`."""
+        text = _latin1(text)
+        room = width - 2 * self.c_margin
+        if self.get_string_width(text) <= room:
+            return text
+        while text and self.get_string_width(text.rstrip() + ELLIPSIS) > room:
+            text = text[:-1]
+        return text.rstrip() + ELLIPSIS
+
     def _rule(self, color: str, width: float) -> None:
+        # Only drawn after a title or a heading that heading() made room for, so
+        # it never lands in the bottom margin.
         self.set_draw_color(color)
         self.set_line_width(width)
         self.line(self.l_margin, self.get_y() + 1, self.l_margin + self.epw, self.get_y() + 1)
-        self.ln(3)
+        self.ln(RULE_GAP)
 
 
 def _bookings(pdf: _Page, report: WeeklyReport) -> None:
@@ -138,20 +177,26 @@ def _rides_per_driver(pdf: _Page, report: WeeklyReport) -> None:
         pdf.row(row.name or "Unassigned", str(row.rides))
 
 
-# Keyed by the config's `reports.metrics`, the same keys the screen reads.
-SECTIONS = {
-    "bookings": _bookings,
-    "revenue": _revenue,
-    "by_payment_method": _collected,
-    "response_time": _response_time,
-    "busiest_days": _busiest_days,
-    "by_trip_type": _by_trip_type,
-    "rides_per_driver": _rides_per_driver,
-}
+# In the screen's order (weekly-report.html), keyed by the config's
+# `reports.metrics`, which picks the sections but not their order.
+SECTIONS = (
+    ("bookings", _bookings),
+    ("revenue", _revenue),
+    ("by_payment_method", _collected),
+    ("response_time", _response_time),
+    ("busiest_days", _busiest_days),
+    ("by_trip_type", _by_trip_type),
+    ("rides_per_driver", _rides_per_driver),
+)
 
 
 def _money(amount: Decimal, currency: str) -> str:
-    """Like the screen's en-US currency format: `$1,234.50`, `-$50.00`, `EUR 9.00`."""
+    """`$1,234.50` and `-$50.00` for USD, as the screen writes them.
+
+    Any other currency prints its ISO code and two decimals (`EUR 1,234.50`):
+    amounts are stored to the cent, and the built-in font has no euro sign. The
+    screen uses the currency's own symbol and minor units there instead.
+    """
     sign = "-" if amount < 0 else ""
     symbol = "$" if currency == "USD" else f"{currency} "
     return f"{sign}{symbol}{abs(amount):,.2f}"
