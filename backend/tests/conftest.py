@@ -3,6 +3,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+import yaml
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
@@ -13,6 +14,7 @@ from sqlalchemy.engine import make_url
 import ridedesk.models  # noqa: F401  (registers every model on Base.metadata)
 from ridedesk.main import create_app
 from ridedesk.settings import Settings
+from tests.api_helpers import TEST_VERTICAL, Api, api_config
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 
@@ -60,3 +62,19 @@ def database_url() -> Iterator[str]:
 def client(database_url: str) -> Iterator[TestClient]:
     with TestClient(create_app(Settings(database_url=database_url))) as test_client:
         yield test_client
+
+
+@pytest.fixture
+def api(database_url: str, tmp_path: Path) -> Iterator[Api]:
+    """The app with a test vertical, plus a copy of every real vertical file."""
+    for real in (BACKEND_DIR / "verticals").glob("*.yaml"):
+        (tmp_path / real.name).write_text(real.read_text())
+    (tmp_path / f"{TEST_VERTICAL}.yaml").write_text(yaml.safe_dump(api_config()))
+
+    app = create_app(Settings(database_url=database_url, verticals_dir=tmp_path))
+    engine = create_engine(database_url)
+    try:
+        with TestClient(app) as test_client:
+            yield Api(test_client, app, engine, tmp_path)
+    finally:
+        engine.dispose()
