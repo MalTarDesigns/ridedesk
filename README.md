@@ -8,7 +8,7 @@ RideDesk is a full-stack system built as a series of small, reviewed pull reques
 
 - **Frontend:** Angular 22 with standalone components, signals, zoneless change detection and `OnPush` throughout, Angular Material (M3) on design tokens, mobile first at 375px. The booking widget is an Angular Element in Shadow DOM, one script of about 55 kB gzipped.
 - **Backend:** Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2 and Alembic on Postgres, typed with mypy strict. Multi-tenant from the first table.
-- **Applied AI:** Claude reads messy requests into booking fields, drafts replies and suggests flags. Code checks every answer, AI never sets a price, every call has a fallback, and every call is logged with its tokens, latency and cost. A 30-sample eval set and a per-field scoring command are ready, and run once an Anthropic key exists.
+- **Applied AI:** Claude does four small jobs: it reads messy requests into booking fields, drafts replies to unusual requests, suggests flags, and writes an optional weekly summary. Code checks every answer, AI never sets a price, every call has a fallback, and every call is logged with its tokens, latency and cost. A 30-sample eval set and a per-field scoring command are ready, and run once an Anthropic key exists.
 - **Engineering:** every external service sits behind an adapter with a mock, so no test needs an API key. Shared contract tests are written for each adapter; their live runs wait on provider keys. CI runs lint, types, unit and database tests, Playwright end to end, a Docker Compose smoke test and the production images on every PR.
 
 The reasons behind each choice, with trade-offs and file paths: [`docs/design-decisions.md`](docs/design-decisions.md).
