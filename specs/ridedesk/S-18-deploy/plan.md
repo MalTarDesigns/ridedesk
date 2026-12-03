@@ -4,7 +4,7 @@
 
 **State:** in progress (deploy-ready, stopped before anything is created)
 **Updated:** 2026-12-03
-**Now:** Final rebase onto S-17 (PR #18, `6726248`). PR open against `feat/s-17-evals`, waiting on review and on the owner.
+**Now:** Final rebase onto S-17 (PR #18, `6726248`). PR #19 open against `feat/s-17-evals` (https://github.com/MalTarDesigns/ridedesk/pull/19), waiting on review and on the owner.
 **Done:** Tasks 1 to 6, then the deferred work once S-5 to S-17 were in the base:
 - `frontend/Dockerfile.prod` and `frontend/nginx/`: Node 24 build of the dashboard and widget, nginx-unprivileged on `$PORT`, SPA fallback, `/v1/` proxied to the API (not served by nginx), the widget at `/ridedesk-widget.js` with `Access-Control-Allow-Origin: *` and a 5 minute cache, security headers with a CSP. The dashboard's production build turns off critical CSS inlining, whose inline script the CSP would block.
 - A `web` job in `deploy.yml` after the API, and CI checks for the web image (non-root, headers, fallback, proxy, 404 on a missing build file).
