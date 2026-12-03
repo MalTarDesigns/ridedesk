@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { firstValueFrom } from 'rxjs';
 import { aBooking } from '../testing/fixtures';
-import { BookingsApi } from './bookings-api';
+import { BOOKINGS_LIMIT, BookingsApi } from './bookings-api';
 
 describe('BookingsApi', () => {
   let api: BookingsApi;
@@ -30,16 +30,17 @@ describe('BookingsApi', () => {
     const request = http.expectOne((r) => r.url === '/v1/businesses/b-1/bookings');
     expect(request.request.params.get('start')).toBe('2026-12-01T00:00:00.000Z');
     expect(request.request.params.get('end')).toBe('2027-01-01T00:00:00.000Z');
+    expect(request.request.params.get('limit')).toBe(String(BOOKINGS_LIMIT));
     request.flush([aBooking()]);
 
     expect(await result).toEqual([aBooking()]);
   });
 
-  it('sends no range when none is given', () => {
+  it('sends only the limit when no range is given', () => {
     api.list('b-1').subscribe();
 
-    const request = http.expectOne('/v1/businesses/b-1/bookings');
-    expect(request.request.params.keys()).toEqual([]);
+    const request = http.expectOne((r) => r.url === '/v1/businesses/b-1/bookings');
+    expect(request.request.params.keys()).toEqual(['limit']);
     request.flush([]);
   });
 

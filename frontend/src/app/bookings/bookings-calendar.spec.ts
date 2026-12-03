@@ -2,6 +2,7 @@ import { HttpTestingController } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { aBooking } from '../testing/fixtures';
 import { dashboardProviders } from '../testing/providers';
+import { BOOKINGS_LIMIT } from './bookings-api';
 import { BookingsCalendar } from './bookings-calendar';
 
 describe('BookingsCalendar', () => {
@@ -59,6 +60,17 @@ describe('BookingsCalendar', () => {
     expect(day(el, 'Saturday, December 5').getAttribute('aria-pressed')).toBe('true');
     expect(el.querySelector('h2')!.textContent).toContain('Saturday, December 5');
     expect(el.querySelector('app-booking-card')!.textContent).toContain('10:00 AM');
+  });
+
+  it('says when the month has more bookings than were loaded', async () => {
+    const fixture = await render();
+    const full = Array.from({ length: BOOKINGS_LIMIT }, (_, i) => aBooking({ id: `k-${i}` }));
+    http.expectOne(listUrl).flush(full);
+    await fixture.whenStable();
+
+    expect(fixture.nativeElement.querySelector('[role="status"]').textContent).toContain(
+      `Showing the first ${BOOKINGS_LIMIT} bookings this month.`,
+    );
   });
 
   it('loads the next month when paging forward', async () => {

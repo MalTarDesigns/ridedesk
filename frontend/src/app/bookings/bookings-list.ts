@@ -6,7 +6,7 @@ import { switchMap } from 'rxjs';
 import { AuthService } from '../core/auth.service';
 import { BookingCard } from './booking-card';
 import { ViewState, Booking } from './booking';
-import { BookingsApi } from './bookings-api';
+import { BOOKINGS_LIMIT, BookingsApi } from './bookings-api';
 import { toViewState } from './load-state';
 
 /** Upcoming bookings, soonest pickup first. */
@@ -21,6 +21,8 @@ export class BookingsList {
   private readonly api = inject(BookingsApi);
   // The route guard only lets a logged-in owner in, so the owner is set here.
   protected readonly owner = inject(AuthService).owner;
+
+  protected readonly limit = BOOKINGS_LIMIT;
 
   // Bumped by "Try again"; switchMap drops a request still in flight.
   private readonly reload = signal(0);

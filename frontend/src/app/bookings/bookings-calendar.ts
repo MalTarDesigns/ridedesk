@@ -6,7 +6,7 @@ import { switchMap } from 'rxjs';
 import { AuthService } from '../core/auth.service';
 import { Booking, ViewState, localDateKey } from './booking';
 import { BookingCard } from './booking-card';
-import { BookingsApi } from './bookings-api';
+import { BOOKINGS_LIMIT, BookingsApi } from './bookings-api';
 import {
   Month,
   addMonths,
@@ -32,6 +32,7 @@ export class BookingsCalendar {
   private readonly api = inject(BookingsApi);
   protected readonly owner = inject(AuthService).owner;
   protected readonly weekdays = WEEKDAYS;
+  protected readonly limit = BOOKINGS_LIMIT;
 
   // Days are the business's days, so a ride at 11pm in New York sits on that day
   // even when the phone is set to another timezone.

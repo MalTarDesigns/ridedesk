@@ -2,6 +2,7 @@ import { HttpTestingController } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { aBooking } from '../testing/fixtures';
 import { dashboardProviders } from '../testing/providers';
+import { BOOKINGS_LIMIT } from './bookings-api';
 import { BookingsList } from './bookings-list';
 
 describe('BookingsList', () => {
@@ -37,6 +38,25 @@ describe('BookingsList', () => {
     expect(cards[0].textContent).toContain('Large group');
     expect(cards[0].getAttribute('href')).toBe('/bookings/k-1');
     expect(cards[1].textContent).toContain('No quote');
+  });
+
+  it('says when only the first bookings are shown', async () => {
+    const fixture = await render();
+    const full = Array.from({ length: BOOKINGS_LIMIT }, (_, i) => aBooking({ id: `k-${i}` }));
+    http.expectOne(listUrl).flush(full);
+    await fixture.whenStable();
+
+    expect(fixture.nativeElement.querySelector('[role="status"]').textContent).toContain(
+      `Showing the first ${BOOKINGS_LIMIT} bookings.`,
+    );
+  });
+
+  it('shows no such notice below the limit', async () => {
+    const fixture = await render();
+    http.expectOne(listUrl).flush([aBooking()]);
+    await fixture.whenStable();
+
+    expect(fixture.nativeElement.textContent).not.toContain('Showing the first');
   });
 
   it('says when there are no bookings', async () => {

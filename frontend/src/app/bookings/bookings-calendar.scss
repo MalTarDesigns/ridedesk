@@ -15,6 +15,10 @@
   }
 }
 
+.rd-notice {
+  margin-bottom: var(--rd-space-3);
+}
+
 .month {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));

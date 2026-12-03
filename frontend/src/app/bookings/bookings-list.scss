@@ -5,6 +5,10 @@ h1 {
   font-size: var(--rd-font-size-lg);
 }
 
+.rd-notice {
+  margin-bottom: var(--rd-space-3);
+}
+
 .list {
   display: grid;
   gap: var(--rd-space-3);

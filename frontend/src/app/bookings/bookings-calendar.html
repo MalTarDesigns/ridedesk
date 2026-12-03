@@ -9,6 +9,11 @@
 </div>
 
 @let s = state();
+@if (s.status === 'done' && s.value.length >= limit) {
+  <p class="rd-notice" role="status">
+    Showing the first {{ limit }} bookings this month. Some days may have more.
+  </p>
+}
 @if (s.status === 'error') {
   <div class="rd-notice" role="alert">
     <p>{{ s.message }}</p>
