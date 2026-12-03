@@ -39,7 +39,11 @@ test('the owner marks a deposit, the balance and a refund from his phone', async
     },
   });
   expect(booked.status(), await booked.text()).toBe(201);
-  const booking = await booked.json();
+  // The customer gets only a receipt, so find the booking the way the owner does.
+  const list = await page.request.get(`/v1/businesses/${businessId}/bookings`);
+  const booking = (await list.json()).find(
+    (b: { fields: Record<string, unknown> }) => b.fields['name'] === name,
+  );
   const total = Number(booking.quote.total);
 
   await page.goto(`/bookings/${booking.id}`);
