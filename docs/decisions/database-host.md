@@ -41,14 +41,18 @@ All prices were read from the official pricing pages on **2026-12-03**, in USD. 
 | Compute size | Up to 2 CU (8 GB RAM) | Up to 16 CU (64 GB RAM) |
 | Scale to zero | After 5 minutes idle, cannot be turned off | After 5 minutes idle, can be disabled |
 | Storage | 1 GB per project | $0.35 per GB-month |
-| Instant restore (history window) | Up to 6 hours or 1 GB of changes | Up to 7 days, $0.20 per GB-month of changes kept |
+| Instant restore (history window) | No charge, up to 6 hours, limited to 1 GB of change history | Up to 7 days, $0.20 per GB-month of change history |
 | Network transfer (egress) | 5 GB per project per month | 500 GB per project per month, then $0.09 per GB |
 
 - One CU is about 4 GB of RAM with its CPU. The smallest compute is 0.25 CU.
 - **On Free, using up the 100 CU-hours or the 5 GB of transfer suspends the compute until the next billing period.** For a production booking system that is an outage, not a slowdown.
 - Neon's own example for an always-on database: with scale to zero disabled, the minimum is about 182.5 CU-hours a month (730 hours at 0.25 CU).
 
-**Estimate for RideDesk on Launch:** if the database is awake about 8 hours a day at 0.25 CU, that is 60 CU-hours, $6.36, plus 1 GB of storage at $0.35, so **about $7 a month**. Always on, it would be about 182.5 CU-hours, $19.35, plus storage. The awake hours are an assumption; the real figure shows in Neon's usage page after the first month.
+**The reminder job sets a floor.** Cloud Scheduler calls the reminder endpoint every 15 minutes (S-14, `docs/deploy.md` step 15), each call queries the database, and Neon suspends only after 5 idle minutes, so the compute is awake at least 5 minutes in every 15: about 8 hours a day, 243 hours a month, about 61 CU-hours at 0.25 CU.
+
+**Estimate for RideDesk on Launch:** that floor is about $6.45 a month of compute, plus 1 GB of storage at $0.35, so **at least about $6.80 a month**, and more with real use (the owner's dashboard and customers' quotes keep it awake longer, and busy moments scale it above 0.25 CU). Always on, it would be about 182.5 CU-hours, $19.35, plus storage. The real figure shows in Neon's usage page after the first month.
+
+**On Free,** the reminder job alone uses about 61 of the 100 monthly CU-hours, leaving about 39 (about 156 hours at 0.25 CU) for everything else. That is enough for setup and the owner's trial, and another reason to move to Launch before the widget goes live. A longer interval lowers the floor (hourly is about 15 CU-hours) at the cost of later reminders.
 
 ### Cloud Run, for context (source: <https://cloud.google.com/run/pricing>)
 
@@ -70,7 +74,7 @@ The app already handles both cases: the engine uses `pool_pre_ping=True`, so a c
 ## Backups and restore
 
 - **Cloud SQL:** automated daily backups, billed at $0.08 per GiB used, with point-in-time recovery available. Restoring creates or overwrites an instance.
-- **Neon:** restore to any point inside the history window (6 hours or 1 GB of changes on Free, up to 7 days on Launch), by branching from that moment, which takes seconds and leaves the current data untouched. Launch also lists scheduled snapshots at $0.09 per GB-month.
+- **Neon:** restore to any point inside the history window, by branching from that moment, which takes seconds and leaves the current data untouched. On Free the window is up to 6 hours, limited to 1 GB of change history, at no charge; on Launch up to 7 days, at $0.20 per GB-month of change history (<https://neon.com/docs/introduction/plans>, "Instant restore", checked 2026-12-03). Free has 1 manual snapshot; Launch lists 100, at $0.09 per GB-month.
 - **Either way:** a nightly `pg_dump` to storage the owner controls is cheap insurance and is a follow-up, not part of S-18.
 
 ## Other points
@@ -86,7 +90,7 @@ The app already handles both cases: the engine uses `pool_pre_ping=True`, so a c
 
 Why:
 
-1. **Cost follows use.** RideDesk is idle most of the day. Neon Launch is estimated at about $7 a month against about $9.45 for the smallest Cloud SQL instance, and Free costs nothing during setup. The smallest Cloud SQL tier that is not shared core would cost far more.
+1. **Cost follows use.** RideDesk is idle most of the day. Neon Launch has a floor of about $6.80 a month with the reminder job running every 15 minutes, against about $9.45 for the smallest Cloud SQL instance, and Free costs nothing during setup. The smallest Cloud SQL tier that is not shared core would cost far more.
 2. **Neither side has an SLA at this price.** The only Cloud SQL instance in this range is shared core, which Google excludes from the SLA, and Neon's pricing page lists SLAs on its Scale plan, not on Free or Launch.
 3. **Restore is easier.** Restoring to a point in time is a branch, not a new instance.
 4. **Launch removes the one real risk of Free.** On Free, using up the monthly compute suspends the database until the next month. On Launch there is no such stop, and scale to zero can be turned off if wake-up delay ever matters.

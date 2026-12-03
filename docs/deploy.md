@@ -25,7 +25,7 @@ The workflow only swaps the image. Service settings (secrets, service account, d
 | Artifact Registry | 0.5 GiB of storage (<https://cloud.google.com/artifact-registry/pricing>) | $0.000136986 per GiB hour, about $0.10 per GiB-month |
 | Secret Manager | 6 active secret versions and 10,000 access operations a month (<https://cloud.google.com/secret-manager/pricing>) | $0.000082192 per version hour (about $0.06 per version-month), $0.03 per 10,000 accesses |
 | Cloud Scheduler | 3 jobs a month per billing account (<https://cloud.google.com/scheduler/pricing>) | $0.10 per job a month |
-| Database | Neon Free: $0 | Neon Launch about $7 a month at RideDesk's use, or Cloud SQL `db-f1-micro` about $9.45 |
+| Database | Neon Free: $0 (the reminder job uses about 61 of its 100 CU-hours, step 6) | Neon Launch at least about $6.80 a month with the reminder job, or Cloud SQL `db-f1-micro` about $9.45 |
 
 Expect the total to be the database plus a few cents until traffic grows. Step 1 adds a budget alert so a surprise shows up in email, not on the invoice.
 
@@ -45,6 +45,7 @@ export REPO="ridedesk"                   # Artifact Registry repository
 export GITHUB_REPO="MalTarDesigns/ridedesk"
 export RUN_SA="ridedesk-run@${PROJECT_ID}.iam.gserviceaccount.com"
 export DEPLOY_SA="ridedesk-deploy@${PROJECT_ID}.iam.gserviceaccount.com"
+export WEB_SA="ridedesk-web@${PROJECT_ID}.iam.gserviceaccount.com"
 export PLACEHOLDER_IMAGE="us-docker.pkg.dev/cloudrun/container/hello"
 ```
 
@@ -93,13 +94,15 @@ Every deploy pushes a new image tagged with the commit SHA. To stay near the fre
 
 ## 4. Service accounts
 
-Two accounts, each with only what it needs:
+Three accounts, each with only what it needs:
 
 - `ridedesk-run`: the identity the API and the migration job run as. Reads secrets, and connects to Cloud SQL if that is the database.
-- `ridedesk-deploy`: the identity GitHub Actions uses. Pushes images, updates and runs the job, deploys the service.
+- `ridedesk-web`: the identity the web service (nginx) runs as. It gets no roles at all, apart from reading its one secret (step 7). Without it, the web service would run as the project's default compute account, which usually holds broad Editor rights.
+- `ridedesk-deploy`: the identity GitHub Actions uses. Pushes images, updates and runs the job, deploys the services.
 
 ```bash
 gcloud iam service-accounts create ridedesk-run --display-name="RideDesk runtime"
+gcloud iam service-accounts create ridedesk-web --display-name="RideDesk web (nginx), no roles"
 gcloud iam service-accounts create ridedesk-deploy --display-name="RideDesk deploy (GitHub Actions)"
 
 # Deploy account: push images to this repository only
@@ -110,9 +113,11 @@ gcloud artifacts repositories add-iam-policy-binding "$REPO" --location="$REGION
 gcloud projects add-iam-policy-binding "$PROJECT_ID" \
   --member="serviceAccount:$DEPLOY_SA" --role="roles/run.developer"
 
-# Deploy account: deploy revisions that run as the runtime account
-gcloud iam service-accounts add-iam-policy-binding "$RUN_SA" \
-  --member="serviceAccount:$DEPLOY_SA" --role="roles/iam.serviceAccountUser"
+# Deploy account: deploy revisions that run as the runtime and web accounts
+for sa in "$RUN_SA" "$WEB_SA"; do
+  gcloud iam service-accounts add-iam-policy-binding "$sa" \
+    --member="serviceAccount:$DEPLOY_SA" --role="roles/iam.serviceAccountUser"
+done
 
 # Runtime account, only if the database is Cloud SQL
 gcloud projects add-iam-policy-binding "$PROJECT_ID" \
@@ -123,9 +128,11 @@ The runtime account gets access to each secret in step 7, one secret at a time, 
 
 ## 5. Workload Identity Federation for GitHub Actions
 
-GitHub Actions signs in to Google with a short-lived OIDC token. There is no JSON key to leak or rotate. The pool only accepts tokens from this repository, and the deploy account only trusts tokens issued to jobs in its `production` environment.
+GitHub Actions signs in to Google with a short-lived OIDC token. There is no JSON key to leak or rotate. The provider only accepts tokens from this repository, owned by this owner (checked by its numeric id, which survives a rename, unlike the name), for a run on `main`. The deploy account only trusts tokens issued to jobs in its `production` environment. GitHub's token claims (`repository`, `repository_owner_id`, `ref`) are listed at <https://docs.github.com/en/actions/reference/security/oidc>.
 
 ```bash
+export GITHUB_OWNER_ID=$(gh api "repos/$GITHUB_REPO" --jq .owner.id)
+
 gcloud iam workload-identity-pools create github \
   --location=global --display-name="GitHub Actions"
 
@@ -133,8 +140,8 @@ gcloud iam workload-identity-pools providers create-oidc ridedesk \
   --location=global --workload-identity-pool=github \
   --display-name="ridedesk repository" \
   --issuer-uri="https://token.actions.githubusercontent.com" \
-  --attribute-mapping="google.subject=assertion.sub,attribute.repository=assertion.repository" \
-  --attribute-condition="assertion.repository == '${GITHUB_REPO}'"
+  --attribute-mapping="google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.repository_owner_id=assertion.repository_owner_id,attribute.ref=assertion.ref" \
+  --attribute-condition="assertion.repository == '${GITHUB_REPO}' && assertion.repository_owner_id == '${GITHUB_OWNER_ID}' && assertion.ref == 'refs/heads/main'"
 
 gcloud iam service-accounts add-iam-policy-binding "$DEPLOY_SA" \
   --role="roles/iam.workloadIdentityUser" \
@@ -157,6 +164,8 @@ Follow the option the owner approved.
 2. Create a database `ridedesk` and a role `ridedesk` (the default role works too).
 3. Copy two connection strings from the Connect dialog: the **pooled** one (host contains `-pooler`) for the API and the **direct** one for migrations. Change the scheme from `postgresql://` to `postgresql+psycopg://` and keep the query string (`sslmode=require`).
 4. Before the widget goes live, move the project to the Launch plan (go-live checklist). On Free, using up the monthly 100 CU-hours suspends the database until the next month.
+
+**The reminder job keeps Neon awake at least 8 hours a day.** Cloud Scheduler calls the reminder endpoint every 15 minutes (step 15), each call queries the database, and Neon suspends only after 5 idle minutes, so the compute runs at least 5 minutes in every 15: about 243 hours a month, or about 61 CU-hours at the smallest size (0.25 CU). On Launch that floor is about $6.45 a month of compute at $0.106 per CU-hour, before any real use and before storage. On Free it uses about 61 of the 100 monthly CU-hours, leaving about 39 (about 156 hours at 0.25 CU) for the dashboard, the widget and everything else. A longer interval lowers the floor (hourly is about 15 CU-hours) at the cost of reminders going out later. Prices from <https://neon.com/pricing>, checked 2026-12-03.
 
 ### Option B: Cloud SQL **[PAID, about $9.45 a month]**
 
@@ -188,8 +197,9 @@ Every setting the API reads (`backend/ridedesk/settings.py`, listed in `.env.exa
 | `RIDEDESK_DATABASE_URL` | Pooled Neon URL, or the Cloud SQL socket URL | Secret `ridedesk-database-url` |
 | `RIDEDESK_DATABASE_URL` (migration job only) | Direct Neon URL. With Cloud SQL, reuse `ridedesk-database-url` | Secret `ridedesk-database-url-direct` |
 | `RIDEDESK_SESSION_COOKIE_SECURE` | `true` (the default). The owner's session cookie is HTTPS only. Never `false` in production | Default |
-| `RIDEDESK_OWNER_ORIGINS` | `["https://app.<domain>"]`, the dashboard's public origin (and the web service's `run.app` URL while there is no custom domain). The API sees nginx's Host, not the browser's, so owner writes are checked against this list | Env var |
-| `RIDEDESK_TRUSTED_PROXY_HOPS` | `2` with the record DNS-only, `3` behind the Cloudflare proxy (see "How requests flow"). Confirm with the check in step 12 | Env var |
+| `RIDEDESK_OWNER_ORIGINS` | `["https://app.<domain>"]`, the dashboard's public origin, plus the web service's `run.app` URLs while they are in use. A service has two: the one `gcloud run services describe` prints (`https://ridedesk-web-<hash>-<region code>.a.run.app`) and the deterministic one (`https://ridedesk-web-PROJECT_NUMBER.REGION.run.app`, <https://cloud.google.com/run/docs/triggering/https-request>); list each that people open. The API sees nginx's Host, not the browser's, so owner writes are checked against this list. Values are normalized (lowercase scheme and host, no trailing slash); anything with a path is refused at startup | Env var |
+| `RIDEDESK_TRUSTED_PROXY_HOPS` | `2` with the record DNS-only, `3` behind the Cloudflare proxy (see "How requests flow"). These values follow from how each proxy is expected to append to `X-Forwarded-For`; Google's and Cloudflare's documentation do not state it outright, so they are unverified until the mandatory check in step 12 passes | Env var |
+| `RIDEDESK_PROXY_SECRET` | A random hex value of at least 32 characters (`openssl rand -hex 32`). nginx sends it in `X-RideDesk-Proxy`; only requests carrying it are read with every hop, anything else with one (Cloud Run's front end). Required in production above 1 hop. Hex only, since nginx's config quotes it | Secret `ridedesk-proxy-secret`, also given to the web service as `PROXY_SECRET` |
 | `RIDEDESK_CORS_DEV_ORIGINS` | `[]`, set explicitly. It is empty unless set; local runs and CI set it to the widget test pages. In production each business lists its own website in `widget.allowed_origins` | Env var |
 | `RIDEDESK_MAPS_PROVIDER` | `google`. The mock makes distances up, so per-mile prices would be wrong | Env var |
 | `RIDEDESK_GOOGLE_MAPS_API_KEY` | Google Maps Platform key, Routes API only, with a daily quota (go-live checklist) | Secret `ridedesk-google-maps-api-key` |
@@ -216,7 +226,7 @@ Create each secret without the value touching your shell history or the screen (
 ```bash
 for name in ridedesk-database-url ridedesk-database-url-direct \
     ridedesk-google-maps-api-key ridedesk-resend-api-key ridedesk-anthropic-api-key \
-    ridedesk-stripe-secret-key ridedesk-job-secret; do
+    ridedesk-stripe-secret-key ridedesk-job-secret ridedesk-proxy-secret; do
   echo "Value for $name:"
   read -rs VALUE && printf '%s' "$VALUE" | gcloud secrets create "$name" --data-file=- && unset VALUE
   gcloud secrets add-iam-policy-binding "$name" \
@@ -224,9 +234,24 @@ for name in ridedesk-database-url ridedesk-database-url-direct \
 done
 ```
 
-`ridedesk-stripe-webhook-secret` is created in step 15, once the Stripe endpoint exists. Nine secrets in all, three over the free six, so about $0.18 a month at the listed price.
+The web service reads `ridedesk-proxy-secret` too:
 
-To rotate a value, add a version (`gcloud secrets versions add NAME --data-file=-`) and disable the old one. The service reads `:latest` when a new revision starts, so redeploy (or run the workflow) after a rotation.
+```bash
+gcloud secrets add-iam-policy-binding ridedesk-proxy-secret \
+  --member="serviceAccount:$WEB_SA" --role="roles/secretmanager.secretAccessor"
+```
+
+`ridedesk-stripe-webhook-secret` is created in step 15, once the Stripe endpoint exists. That makes 9 secrets: the 8 the app reads, plus the proxy secret. Secret Manager bills per active version (enabled or disabled) beyond 6 free per billing account, at about $0.06 a version a month, so 9 single-version secrets cost about $0.18 a month (<https://cloud.google.com/secret-manager/pricing>).
+
+**Rotating a value.** Add a version, redeploy so the services read it (`:latest` is read when a revision starts), then **destroy** the old version. A disabled version still counts as active and is still billed; a destroyed one is free and cannot be read again (<https://cloud.google.com/sdk/gcloud/reference/secrets/versions/destroy>).
+
+```bash
+read -rs VALUE && printf '%s' "$VALUE" | gcloud secrets versions add NAME --data-file=- && unset VALUE
+gh workflow run deploy.yml --ref main      # or: gcloud run services update ... to start a new revision
+gcloud secrets versions destroy OLD_VERSION --secret=NAME
+```
+
+Rotating `ridedesk-job-secret` also needs the scheduler's header changed in the same step (step 15), or every reminder call fails with 401 until it is. Rotating `ridedesk-proxy-secret` needs both services redeployed; until both run the new value, browser traffic is read with one hop.
 
 ## 8. Migration job **[PAID above the Cloud Run free tier]**
 
@@ -253,7 +278,7 @@ gcloud run deploy ridedesk-api \
   --service-account="$RUN_SA" \
   --allow-unauthenticated \
   --cpu=1 --memory=512Mi --min-instances=0 --max-instances=1 \
-  --set-secrets=RIDEDESK_DATABASE_URL=ridedesk-database-url:latest,RIDEDESK_GOOGLE_MAPS_API_KEY=ridedesk-google-maps-api-key:latest,RIDEDESK_RESEND_API_KEY=ridedesk-resend-api-key:latest,RIDEDESK_ANTHROPIC_API_KEY=ridedesk-anthropic-api-key:latest,RIDEDESK_STRIPE_SECRET_KEY=ridedesk-stripe-secret-key:latest,RIDEDESK_JOB_SECRET=ridedesk-job-secret:latest \
+  --set-secrets=RIDEDESK_DATABASE_URL=ridedesk-database-url:latest,RIDEDESK_GOOGLE_MAPS_API_KEY=ridedesk-google-maps-api-key:latest,RIDEDESK_RESEND_API_KEY=ridedesk-resend-api-key:latest,RIDEDESK_ANTHROPIC_API_KEY=ridedesk-anthropic-api-key:latest,RIDEDESK_STRIPE_SECRET_KEY=ridedesk-stripe-secret-key:latest,RIDEDESK_JOB_SECRET=ridedesk-job-secret:latest,RIDEDESK_PROXY_SECRET=ridedesk-proxy-secret:latest \
   --set-env-vars='^;^RIDEDESK_MAPS_PROVIDER=google;RIDEDESK_EMAIL_PROVIDER=resend;RIDEDESK_EMAIL_FROM=Example Car Service <bookings@VERIFIED_DOMAIN>;RIDEDESK_SMS_PROVIDER=disabled;RIDEDESK_PAYMENTS_PROVIDER=stripe;RIDEDESK_LLM_PROVIDER=anthropic;RIDEDESK_CORS_DEV_ORIGINS=[];RIDEDESK_TRUSTED_PROXY_HOPS=2'
 # Cloud SQL only: add --add-cloudsql-instances="$SQL_CONNECTION"
 export API_URL=$(gcloud run services describe ridedesk-api --region="$REGION" --format='value(status.url)')
@@ -271,7 +296,7 @@ export API_URL=$(gcloud run services describe ridedesk-api --region="$REGION" --
 `frontend/Dockerfile.prod` builds the dashboard and the widget with Node 24 and serves them with `nginxinc/nginx-unprivileged` (uid 101, listening on `$PORT`). Its config is `frontend/nginx/`:
 
 - **The dashboard** is a single-page app: any path that is not a file gets `index.html`, sent with `Cache-Control: no-cache` so a release shows up on the next load. Build files with a content hash in the name are cached for a year.
-- **`/v1/` is proxied to the API, never served by nginx.** The dashboard calls relative `/v1/...` URLs, so the browser sees one origin: the session cookie stays first-party and the dashboard needs no CORS. nginx sets `Host` to the API's own host (Cloud Run routes on it), which is why the API needs `RIDEDESK_OWNER_ORIGINS`.
+- **`/v1/` is proxied to the API, never served by nginx** (`location ^~ /v1/`, so no other location can take a `/v1` path). The dashboard calls relative `/v1/...` URLs, so the browser sees one origin: the session cookie stays first-party and the dashboard needs no CORS. nginx sets `Host` to the API's own host (Cloud Run routes on it), which is why the API needs `RIDEDESK_OWNER_ORIGINS`. It verifies the API's TLS certificate against the system CA bundle (`proxy_ssl_verify on`, depth 3), re-resolves the API's name every 60 seconds through the container's DNS server instead of once at start, and adds `X-RideDesk-Proxy` with the proxy secret, replacing any value the client sent.
 - **The widget** is at a stable path, `/ridedesk-widget.js`, with `Access-Control-Allow-Origin: *` (browsers fetch a cross-origin ES module in CORS mode) and `Cache-Control: public, max-age=300`, so a release reaches every site within five minutes. It calls `/v1` on the origin it was loaded from, so its API calls go through the same proxy.
 - **Security headers** on every response: a Content Security Policy (`default-src 'self'`, no inline scripts, inline styles allowed because Angular writes component styles into `<style>` tags, `https:` images for business logos, `frame-ancestors 'none'`), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, HSTS, and a `Permissions-Policy` that keeps the microphone for quick-add dictation. For the CSP to hold, the dashboard's production build turns off critical CSS inlining, which would otherwise add an inline script.
 
@@ -280,9 +305,11 @@ Why not Cloud Storage plus Cloud CDN: HTTPS and a custom domain there need a glo
 ```bash
 gcloud run deploy ridedesk-web \
   --image="$PLACEHOLDER_IMAGE" --region="$REGION" \
+  --service-account="$WEB_SA" \
   --allow-unauthenticated \
   --cpu=1 --memory=256Mi --min-instances=0 --max-instances=2 \
-  --set-env-vars="API_UPSTREAM=$API_URL"
+  --set-env-vars="API_UPSTREAM=$API_URL" \
+  --set-secrets=PROXY_SECRET=ridedesk-proxy-secret:latest
 export WEB_URL=$(gcloud run services describe ridedesk-web --region="$REGION" --format='value(status.url)')
 
 # The API accepts owner writes from the web service's origin. Add the custom domain in step 14.
@@ -290,19 +317,26 @@ gcloud run services update ridedesk-api --region="$REGION" \
   --update-env-vars="^;^RIDEDESK_OWNER_ORIGINS=[\"$WEB_URL\"]"
 ```
 
-nginx resolves `API_UPSTREAM` when it starts, and refuses to start if it is missing, so a misconfigured revision fails its deploy instead of serving a broken proxy.
+The container refuses to start without `API_UPSTREAM` or `PROXY_SECRET` (`frontend/nginx/15-resolver.envsh`), so a misconfigured revision fails its deploy instead of serving a broken proxy. `--service-account` (<https://cloud.google.com/sdk/gcloud/reference/run/deploy>) runs it as `ridedesk-web`, which has no roles beyond reading the proxy secret.
 
 ### How requests flow
 
 - **Browsers talk only to the web service**: the owner on the dashboard, and customers through the widget on the business's website. nginx serves the files and proxies `/v1/` to the API.
 - **Cloud Scheduler calls the API service directly**, on its `run.app` URL. Stripe's webhook goes through the web domain, so Cloudflare can allowlist Stripe's addresses (step 15).
-- **The client's IP address.** Each Google front end appends the address it received a request from to `X-Forwarded-For`, and nginx passes the header on unchanged. A browser request therefore reaches the API with the real client two entries from the right: the web service's front end added it, the API's front end then added nginx's address. Hence `RIDEDESK_TRUSTED_PROXY_HOPS=2`. With the Cloudflare proxy on (go-live checklist), Cloudflare is expected to add one more entry first, making it `3`; the check in step 12 confirms the real number. The login throttle uses this address (`backend/ridedesk/client_ip.py`); everything further left came from the client and is ignored. uvicorn's own proxy header handling is turned off in the image, because with every proxy trusted it would take the leftmost entry, which the client writes.
-- **Known gap:** someone who calls the API's or the web service's `run.app` URL directly skips a front end, so the entry the API reads is one they wrote, and they can spread failed logins over made-up addresses. The per-email count still limits guesses against the owner's account. Closing it means restricting ingress (API `--ingress=internal` reached from the web service over Direct VPC egress, with Stripe and Scheduler going through the web domain), a follow-up.
+- **The client's IP address.** Each Google front end appends the address it received a request from to `X-Forwarded-For`, and nginx passes the header on unchanged. A browser request therefore reaches the API with the real client two entries from the right: the web service's front end added it, the API's front end then added nginx's address. Hence `RIDEDESK_TRUSTED_PROXY_HOPS=2`. With the Cloudflare proxy on (go-live checklist), Cloudflare is expected to add one more entry first, making it `3`. **These numbers are unverified from documentation:** neither Google's Cloud Run docs nor Cloudflare's state exactly how each appends, so the check in step 12 is mandatory before go-live, and again after any change in front of the services. The login throttle and the public widget limits use this address (`backend/ridedesk/client_ip.py`); everything further left came from the client and is ignored. uvicorn's own proxy header handling is turned off in the image, because with every proxy trusted it would take the leftmost entry, which the client writes.
+- **Direct calls to the API.** A request that skips nginx and calls the API's `run.app` URL has passed one front end only, so a configured hop count of 2 would read an entry the caller wrote. nginx therefore sends the proxy secret in `X-RideDesk-Proxy`, and the API trusts every configured hop only for requests carrying it (compared in constant time); anything else is read with one hop, the address Cloud Run's front end appended, which the caller cannot forge.
+- **Remaining gap:** with the Cloudflare proxy on (3 hops), someone who calls the web service's `run.app` URL directly skips Cloudflare but still passes through nginx, so the request carries the secret and the API reads an entry the caller wrote. They can then spread failed logins and public requests over made-up addresses; the per-email login count still limits guesses against the owner's account. Two ways to close it, both follow-ups: turn off the web service's default `run.app` URLs once the custom domain works, so Cloudflare is the only way in (Cloud Run supports disabling them, <https://cloud.google.com/run/docs/triggering/https-request>), or restrict the API's ingress to internal traffic from the web service.
 
 ## 11. GitHub environment and variables
 
+The environment is created with its branch lock in the same call: only branches matching a custom policy may deploy to it, and the second call adds `main` as that policy (<https://docs.github.com/en/rest/deployments/environments>, <https://docs.github.com/en/rest/deployments/branch-policies>). With the `assertion.ref` check in step 5, a branch other than `main` is refused twice: by GitHub before the job starts, and by Google when it asks for a token.
+
 ```bash
-gh api -X PUT "repos/$GITHUB_REPO/environments/production"
+gh api -X PUT "repos/$GITHUB_REPO/environments/production" --input - <<'JSON'
+{"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}
+JSON
+gh api -X POST "repos/$GITHUB_REPO/environments/production/deployment-branch-policies" \
+  -f name=main -f type=branch
 
 gh variable set GCP_PROJECT_ID        --env production --body "$PROJECT_ID"
 gh variable set GCP_REGION            --env production --body "$REGION"
@@ -311,12 +345,13 @@ gh variable set GCP_DEPLOY_SA         --env production --body "$DEPLOY_SA"
 gh variable set GCP_WIF_PROVIDER      --env production --body "projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/github/providers/ridedesk"
 gh variable set CLOUD_RUN_SERVICE     --env production --body "ridedesk-api"
 gh variable set CLOUD_RUN_WEB_SERVICE --env production --body "ridedesk-web"
+gh variable set CLOUD_RUN_WEB_SA      --env production --body "$WEB_SA"
 gh variable set MIGRATE_JOB           --env production --body "ridedesk-migrate"
 ```
 
 None of these are secrets: they are names, and the identity behind them only trusts this repository's `production` jobs. The workflow needs no GitHub secrets.
 
-In the repository settings, under Environments, `production`: limit deployment branches to `main`, and optionally add the owner as a required reviewer so each deploy waits for a click.
+Optionally, in the repository settings, under Environments, `production`, add the owner as a required reviewer so each deploy waits for a click.
 
 Last, switch the workflow on. Until this is set, the deploy jobs show as skipped on every merge.
 
@@ -331,7 +366,7 @@ gh workflow run deploy.yml --ref main
 gh run watch
 ```
 
-The `backend` job builds and pushes the API image, runs the migrations, deploys the API and checks `/v1/health`. The `web` job then builds and deploys the dashboard and widget, and checks `/` and `/v1/health` through the proxy. Check it yourself too, and save the output as the proof for S-18.AC-3:
+The `backend` job builds and pushes the API image, runs the release job, deploys the new API revision with no traffic and the tag `candidate` (`--no-traffic --tag candidate`), checks `/v1/health` on the tagged URL (`https://candidate---...`), and only then moves all traffic to it (`gcloud run services update-traffic --to-latest`). If the check fails, the previous revision keeps serving. The `web` job does the same for the dashboard and widget, checking `/` and `/v1/health` through the proxy. Flags: <https://cloud.google.com/sdk/gcloud/reference/run/deploy>, <https://cloud.google.com/sdk/gcloud/reference/run/services/update-traffic>, tagged URLs: <https://cloud.google.com/run/docs/rollouts-rollbacks-traffic-migration>. Check it yourself too, and save the output as the proof for S-18.AC-3:
 
 ```bash
 curl -i "$API_URL/v1/health"                     # 200, {"status":"ok","database":"ok"}
@@ -341,7 +376,7 @@ curl -sI "$WEB_URL/ridedesk-widget.js" | grep -i 'access-control-allow-origin'
 
 Then log in to the dashboard at `$WEB_URL` with the owner account from step 13.
 
-**Check the client IP setting.** From a network you can afford to lock out for 15 minutes, send ten failed logins for made-up emails, each with a different spoofed `X-Forwarded-For`, then an eleventh:
+**Check the client IP setting (mandatory, before go-live).** The hop values in step 7 are unverified from documentation, and a wrong one either lets anyone dodge the per-address limits or locks every customer out together. From a network you can afford to lock out for 15 minutes, send ten failed logins for made-up emails, each with a different spoofed `X-Forwarded-For`, then an eleventh:
 
 ```bash
 for i in $(seq 1 11); do
@@ -448,6 +483,17 @@ gcloud logging read 'resource.type="cloud_run_revision" AND httpRequest.requestU
 
 The header value is visible to anyone who can view the scheduler job in this project, so keep project access to the owner and the developer.
 
+When the job secret is rotated (step 7), change the header in the same sitting (<https://cloud.google.com/sdk/gcloud/reference/scheduler/jobs/update/http>):
+
+```bash
+JOB_SECRET=$(gcloud secrets versions access latest --secret=ridedesk-job-secret)
+gcloud scheduler jobs update http ridedesk-reminders --location="$REGION" \
+  --update-headers="X-RideDesk-Job-Secret=${JOB_SECRET}"
+unset JOB_SECRET
+```
+
+Follow-up: Cloud Scheduler can instead send a Google-signed OIDC token (`--oidc-service-account-email`), which the API would verify. That removes the shared secret from the job's configuration and the rotation step, at the cost of token verification code in the API.
+
 ## Go-live checklist
 
 Before the widget goes on the business's website. Each item names who does it.
@@ -457,9 +503,10 @@ Before the widget goes on the business's website. Each item names who does it.
 - [ ] **Cloudflare cache rules leave the API alone.** Owner routes answer with `Cache-Control: private, no-store` (S-16), and the dashboard's `index.html` with `no-cache`. Cloudflare does not cache JSON or HTML by default; do not add a Cache Rule that caches `/v1/*` or one that overrides the origin's `Cache-Control` (an Edge TTL that ignores it, or "cache everything") on paths other than `/ridedesk-widget.js` and hashed build files. Owner or developer.
 - [ ] **Stripe webhook allowlist** at Cloudflare (step 15). Owner or developer.
 - [ ] **Turnstile on the widget.** Cloudflare Turnstile on the widget's submit, with the token checked by the API before a booking is saved. Not built: it needs a widget change and a server-side check (a follow-up story). Until then the widget's honeypot field and the rate limits are the bot protection. Developer.
-- [ ] **Google Maps key restricted.** In Google Cloud, APIs and Services, Credentials: restrict the key to the Routes API only. In Quotas, set a daily request cap on the Routes API well above a normal day's quotes. Add a budget with alerts on the billing account that pays for Maps. Owner.
+- [ ] **Google Maps key restricted, with a daily quota. Blocks go-live.** The widget prices a trip from anyone on the internet, and each quote can call the Routes API, so the per-address limits alone do not cap the bill. In Google Cloud, APIs and Services, Credentials: restrict the key to the Routes API only. In Quotas, set a daily request cap on the Routes API well above a normal day's quotes. Add a budget with alerts on the billing account that pays for Maps. Do not put the widget on a live site until all three are in place. Owner.
 - [ ] **`check-configs` runs on every deploy**, inside the migration job (step 8), and fails the deploy when a stored config no longer validates. To check before merging, run `uv run python -m ridedesk.cli check-configs` against the production database (direct URL, as in step 13). Developer.
 - [ ] **Eval run with a real key.** Add the `ANTHROPIC_API_KEY` repository secret, run the Evals workflow (manual trigger), and copy the table into the README's "Eval results". Developer.
+- [ ] **Scheduler OIDC (follow-up).** Replace the reminder job's shared-secret header with a Google-signed OIDC token checked by the API (step 15). Developer.
 - [ ] **AI call retention.** `ai_calls` keeps prompts and replies, which hold customer names, phones and addresses. A scheduled purge or redaction after a set number of days is the follow-up from the S-17 plan; Cloud Scheduler from step 15 can drive it like the reminders. Decide the number of days before real customers book. Owner decides, developer builds.
 - [ ] **One API instance** (step 9) until login throttle counts move to the database. Developer.
 - [ ] **Domain and hosting choice** for the custom domain (step 14). Owner.
@@ -478,10 +525,10 @@ gcloud run services update-traffic ridedesk-api --region="$REGION" --to-revision
 
 The web service rolls back the same way (`ridedesk-web`). The next deploy from `main` sends all traffic to the new revision again, so fix forward on `main` (or revert the commit) before merging anything else.
 
-A bad migration: migrations are written to be backward compatible, so the previous revision keeps working on the new schema, and the fix is a new migration. If a downgrade is truly needed, run the job with different arguments for one execution:
+A bad migration: migrations are written to be backward compatible, so the previous revision keeps working on the new schema, and the fix is a new migration. If a downgrade is truly needed, run the job with different arguments for one execution. The job's command is `sh`, so the arguments are a whole `-c` script, and this execution skips `check-configs` (<https://cloud.google.com/sdk/gcloud/reference/run/jobs/execute>, `--args` overrides the arguments for one execution):
 
 ```bash
-gcloud run jobs execute ridedesk-migrate --region="$REGION" --args=downgrade,-1 --wait
+gcloud run jobs execute ridedesk-migrate --region="$REGION" --args="-c,alembic downgrade -1" --wait
 ```
 
 Before any migration that drops or rewrites data, take a restore point: a Neon branch from the current state, or an on-demand Cloud SQL backup (`gcloud sql backups create --instance=ridedesk-db`).
