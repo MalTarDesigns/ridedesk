@@ -34,7 +34,8 @@ PAYMENTS: dict[str, Callable[[Settings], PaymentProvider]] = {"mock": lambda _: 
 
 
 def anthropic_llm(settings: Settings) -> AnthropicLlm:
-    if settings.anthropic_api_key is None:
+    # An empty value (a copied .env.example) counts as unset.
+    if not settings.anthropic_api_key or not settings.anthropic_api_key.get_secret_value():
         raise ProviderNotConfiguredError("set RIDEDESK_ANTHROPIC_API_KEY")
     client = anthropic.Anthropic(
         api_key=settings.anthropic_api_key.get_secret_value(),

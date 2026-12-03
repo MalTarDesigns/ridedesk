@@ -121,9 +121,10 @@ def test_anthropic_reports_a_connection_failure_as_an_error() -> None:
     assert caught.value.status == "error"
 
 
-def test_the_anthropic_provider_needs_a_key() -> None:
+@pytest.mark.parametrize("key", [None, SecretStr("")], ids=["unset", "empty"])
+def test_the_anthropic_provider_needs_a_key(key: SecretStr | None) -> None:
     with pytest.raises(ProviderNotConfiguredError):
-        anthropic_llm(Settings(anthropic_api_key=None))
+        anthropic_llm(Settings(anthropic_api_key=key))
 
 
 def test_the_anthropic_provider_uses_the_model_from_settings() -> None:
