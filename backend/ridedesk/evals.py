@@ -54,7 +54,10 @@ class Expected(BaseModel):
 
     # Datetimes are local times in the samples' timezone, like 2026-12-04T21:00.
     fields: dict[str, Value]
+    # Required fields the text does not give at all.
     missing: list[str]
+    # Fields the text mentions but leaves ambiguous ("a nice car"): no value, owner checks.
+    unclear: list[str] = []
 
 
 class Sample(BaseModel):
@@ -171,6 +174,7 @@ class Report:
     fields: dict[str, FieldScore] = field(default_factory=dict)
     overall: FieldScore = field(default_factory=FieldScore)
     missing: FieldScore = field(default_factory=FieldScore)
+    unclear: FieldScore = field(default_factory=FieldScore)
     misses: list[Miss] = field(default_factory=list)
     fallbacks: int = 0
     calls: int = 0
@@ -206,10 +210,15 @@ def _score(
         if not right:
             report.misses.append(Miss(sample.id, form_field.key, expected, actual))
 
-    right = set(parse.missing) == set(sample.expected.missing)
-    report.missing.add(right)
-    if not right:
-        report.misses.append(Miss(sample.id, "missing", sample.expected.missing, parse.missing))
+    # Each list is right when it holds exactly the expected keys, in any order.
+    for name, score, expected_keys, actual_keys in [
+        ("missing", report.missing, sample.expected.missing, parse.missing),
+        ("unclear", report.unclear, sample.expected.unclear, parse.unclear),
+    ]:
+        right = set(actual_keys) == set(expected_keys)
+        score.add(right)
+        if not right:
+            report.misses.append(Miss(sample.id, name, expected_keys, actual_keys))
 
 
 def _add_calls(report: Report, calls: list[AiCall]) -> None:
@@ -266,6 +275,7 @@ def render(report: Report) -> str:
         *(_row(key, score) for key, score in report.fields.items()),
         _row("**All fields**", report.overall),
         _row("**Missing list**", report.missing),
+        _row("**Unclear list**", report.unclear),
         "",
         f"Fallbacks: {report.fallbacks} of {report.samples}",
         f"Model calls: {report.calls} ({', '.join(sorted(report.models)) or 'none'}), "

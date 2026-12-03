@@ -136,17 +136,26 @@ def test_the_samples_file_has_30_samples_covering_every_case(config: BusinessCon
     assert tags >= REQUIRED_TAGS
 
 
-def test_every_expected_value_fits_the_form_and_missing_is_consistent(
+def test_every_expected_value_fits_the_form_and_the_lists_are_consistent(
     config: BusinessConfig,
 ) -> None:
     samples = load_samples(SAMPLES)
     check_samples(samples, config)
+    keys = {f.key for f in config.form_fields}
     required = [f.key for f in config.form_fields if f.required]
 
     for sample in samples.samples:
-        # Missing means required and not given, nothing else.
-        expected_missing = [key for key in required if key not in sample.expected.fields]
-        assert sorted(sample.expected.missing) == sorted(expected_missing), sample.id
+        expected = sample.expected
+        # Unclear: mentioned but ambiguous, so it has no expected value.
+        assert set(expected.unclear) <= keys, sample.id
+        assert not set(expected.unclear) & set(expected.fields), sample.id
+        # Missing: required, not given and not unclear, nothing else.
+        given = set(expected.fields) | set(expected.unclear)
+        assert sorted(expected.missing) == sorted(k for k in required if k not in given), sample.id
+
+
+def test_some_samples_expect_an_unclear_field() -> None:
+    assert any(sample.expected.unclear for sample in load_samples(SAMPLES).samples)
 
 
 def test_a_value_that_does_not_fit_its_field_is_rejected(
@@ -177,7 +186,7 @@ def perfect_llm(config: BusinessConfig) -> MockLlm:
                     {"key": key, "value": first(value), "confidence": 1.0}
                     for key, value in sample.expected.fields.items()
                 ],
-                "unclear": [],
+                "unclear": sample.expected.unclear,
             }
         )
     return llm
@@ -189,6 +198,7 @@ def test_a_run_with_perfect_answers_scores_every_field_right(config: BusinessCon
     assert report.fallbacks == 0
     assert report.overall.accuracy == 1.0
     assert report.missing.accuracy == 1.0
+    assert report.unclear.accuracy == 1.0
     assert report.misses == []
     assert report.calls == 30
     assert all(score.accuracy in (1.0, None) for score in report.fields.values())
@@ -220,7 +230,9 @@ def test_the_command_explains_a_missing_key(capsys: pytest.CaptureFixture[str]) 
     assert "RIDEDESK_ANTHROPIC_API_KEY" in capsys.readouterr().err
 
 
-def one_sample(fields: dict[str, Any], missing: list[str]) -> SampleSet:
+def one_sample(
+    fields: dict[str, Any], missing: list[str], unclear: list[str] | None = None
+) -> SampleSet:
     return SampleSet.model_validate(
         {
             "vertical": "car_service",
@@ -231,7 +243,7 @@ def one_sample(fields: dict[str, Any], missing: list[str]) -> SampleSet:
                     "id": "s",
                     "tags": [],
                     "text": "x",
-                    "expected": {"fields": fields, "missing": missing},
+                    "expected": {"fields": fields, "missing": missing, "unclear": unclear or []},
                 }
             ],
         }
@@ -257,3 +269,22 @@ def test_an_invented_field_is_a_miss_and_absent_fields_are_not_scored(
         ("name", "Jess"),
         ("missing", [key for key in required if key != "name"]),
     ]
+
+
+def test_missing_and_unclear_are_scored_separately(config: BusinessConfig) -> None:
+    required = [f.key for f in config.form_fields if f.required]
+    others = [key for key in required if key != "vehicle_class"]
+    # The model calls the vehicle unclear ("a nice car"), as the sample expects.
+    right, wrong = MockLlm(), MockLlm()
+    right.queue({"fields": [], "unclear": ["vehicle_class"]})
+    wrong.queue({"fields": [], "unclear": []})
+
+    good = run(one_sample({}, others, ["vehicle_class"]), config, right)
+    bad = run(one_sample({}, others, ["vehicle_class"]), config, wrong)
+
+    assert (good.missing.correct, good.unclear.correct) == (1, 1)
+    assert good.misses == []
+    # Reported as missing instead: both lists are wrong, each counted once.
+    assert (bad.missing.correct, bad.unclear.correct) == (0, 0)
+    assert [miss.key for miss in bad.misses] == ["missing", "unclear"]
+    assert "| **Unclear list** | 0 / 1 | 0% |" in render(bad)
