@@ -225,7 +225,7 @@ Subtasks:
 - [x] Add tests, including the fake-method test
 
 ### S-13: Stripe payments
-Tier: Standard · Depends on: S-12 · Status: todo · Ticket: [Notion](https://app.notion.com/p/421cb0375bc881a69da0e7497e5c0ec7) · PR: none
+Tier: Standard · Depends on: S-12 · Status: in review (built on `feat/s-13-stripe`, waiting for the rebase behind S-12, see the plan) · Ticket: [Notion](https://app.notion.com/p/421cb0375bc881a69da0e7497e5c0ec7) · PR: none
 Outcome: A customer can pay by card through a Stripe payment link, and the booking is marked paid automatically.
 
 Acceptance criteria:
@@ -235,10 +235,10 @@ Acceptance criteria:
 - S-13.AC-4: Tests use Stripe fixtures, and no test calls Stripe live.
 
 Subtasks:
-- [ ] Add the Stripe adapter (payment link creation)
-- [ ] Add the webhook endpoint with signature checks and idempotency
-- [ ] Run the contract tests against it
-- [ ] Document the Stripe test-mode setup in the README
+- [x] Add the Stripe adapter (payment link creation)
+- [x] Add the webhook endpoint with signature checks and idempotency
+- [x] Run the contract tests against it
+- [x] Document the Stripe test-mode setup in the README
 
 ### S-14: Day-before reminders
 Tier: Standard · Depends on: S-11 · Status: todo · Ticket: [Notion](https://app.notion.com/p/421cb0375bc88170a085fc34f153d75a) · PR: none

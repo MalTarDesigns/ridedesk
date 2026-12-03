@@ -2,13 +2,13 @@
 
 ## Status
 
-**State:** in progress
+**State:** done, waiting for the rebase
 **Updated:** 2026-12-03
-**Now:** Branch `feat/s-13-stripe` from `feat/s-12-manual-payments` (f8a4eab).
-**Done:** Nothing yet.
-**Next:** Task 1.
+**Now:** Branch `feat/s-13-stripe` is pushed, with no PR yet. It sits on `feat/s-12-manual-payments` (f8a4eab) and is rebased once the stories in front of it land.
+**Done:** Tasks 1 to 5. Verify green: ruff, ruff format, mypy strict, pytest 482 passed and 14 skipped (the skips are live provider runs that need keys, four of them Stripe). Migration `s13_stripe` downgrades to `s12_payments` and upgrades again (`tmp/s13-migration.txt`). With signature verification switched off, the four bad-signature webhook tests fail (`tmp/s13-webhook-mutation.txt`).
+**Next:** At the rebase: re-point `s13_stripe` at the head it then follows. Once S-6 is in, `booking_total()` reads the owner's price, so the link amount follows it with no change here.
 **Blockers:** None.
-**Notes:** The base has S-3 to S-5, S-11 core and S-12, not S-6 to S-10 or S-14. The Alembic revision is `s13_stripe` after `s12_payments`, re-pointed at the rebase.
+**Notes:** A live Stripe key (`sk_live_`, `rk_live_`) stops the app unless `RIDEDESK_ENV=production`. The base has S-3 to S-5, S-11 core and S-12, not S-6 to S-10 or S-14. The Alembic revision is `s13_stripe` after `s12_payments`, re-pointed at the rebase.
 
 Decided now, built later:
 - Production still accepts `RIDEDESK_PAYMENTS_PROVIDER=mock`, because a business with no online method enabled never shows a link. S-18 sets `stripe` and both Stripe keys before turning a card method on for a real business.
