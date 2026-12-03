@@ -9,13 +9,18 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import Session
 
 from ridedesk.adapters.messages import EmailMessage, SendResult
-from ridedesk.auth import SESSION_COOKIE
+from ridedesk.auth import SESSION_COOKIE, create_owner
 from ridedesk.availability import calendar_id, is_available
-from tests.api_helpers import TIMEZONE, Api, api_config, local_noon
+from ridedesk.main import create_app
+from ridedesk.models import Business
+from ridedesk.settings import Settings
+from tests.api_helpers import OWNER_PASSWORD, TIMEZONE, Api, api_config, local_noon
 from tests.test_bookings_api import FIELDS, book
 
 TRIP = {
@@ -374,3 +379,34 @@ def test_a_provider_failure_is_reported_and_the_booking_kept(api: Api) -> None:
     assert len(api.bookings(business)) == 1
     [message] = api.messages(business)
     assert message.status == "failed"
+
+
+def test_a_phone_booking_holds_the_database_calendar(api: Api) -> None:
+    # The real calendar: a confirmed phone booking makes an overlapping one a 409,
+    # and the preview says the time is taken.
+    settings = Settings(
+        database_url=api.engine.url.render_as_string(hide_password=False),
+        verticals_dir=api.verticals_dir,
+        calendar_provider="database",
+    )
+    business = api.business()
+    email = f"owner-{uuid.uuid4().hex[:8]}@example.com"
+    with Session(api.engine) as session:
+        create_owner(session, session.get_one(Business, business), email, OWNER_PASSWORD)
+        session.commit()
+    with TestClient(create_app(settings), base_url="https://testserver") as client:
+        login = client.post("/v1/auth/login", json={"email": email, "password": OWNER_PASSWORD})
+        assert login.status_code == 204
+        url = f"/v1/businesses/{business}/bookings"
+        overlapping = {**FIELDS, "pickup_at": local_noon(minute=30)}
+
+        first = client.post(url, json={"source": "phone", "fields": FIELDS})
+        second = client.post(url, json={"source": "phone", "fields": overlapping})
+        preview = client.post(
+            preview_url(business), json={**TRIP, "pickup_at": local_noon(minute=30)}
+        )
+
+    assert first.status_code == 201
+    assert second.status_code == 409
+    assert preview.json()["available"] is False
+    assert len(api.bookings(business)) == 1
