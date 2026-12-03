@@ -167,7 +167,7 @@ class Report:
     input_tokens: int = 0
     output_tokens: int = 0
     latency_ms: int = 0
-    # None when a model is missing from the price table.
+    # None when a model is not in the price table or a call returned no usage.
     cost_usd: Decimal | None = Decimal(0)
 
 
@@ -205,8 +205,8 @@ def _add_calls(report: Report, calls: list[AiCall]) -> None:
     for call in calls:
         report.calls += 1
         report.models.add(call.model)
-        report.input_tokens += call.input_tokens
-        report.output_tokens += call.output_tokens
+        report.input_tokens += call.input_tokens or 0  # null when no reply came back
+        report.output_tokens += call.output_tokens or 0
         report.latency_ms += call.latency_ms
         if report.cost_usd is not None:
             report.cost_usd = None if call.cost_usd is None else report.cost_usd + call.cost_usd
@@ -245,7 +245,7 @@ def _shown(value: Any) -> str:
 
 def render(report: Report) -> str:
     """The accuracy table, totals and misses, as Markdown."""
-    cost = "unknown (a model is missing from the price table)"
+    cost = "unknown (a model is not in the price table, or a call returned no usage)"
     if report.cost_usd is not None:
         cost = f"${report.cost_usd:.4f}"
     mean_latency = report.latency_ms // report.calls if report.calls else 0
