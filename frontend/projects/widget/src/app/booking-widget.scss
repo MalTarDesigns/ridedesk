@@ -1,4 +1,10 @@
+@use 'sass:math';
 @use 'tokens';
+
+// em, not rem: a page's `html { font-size }` must not rescale the widget. The
+// host resets to the browser's default size, so the visitor's own font size
+// setting still applies.
+$breakpoint-md: math.div(tokens.$breakpoint-md, 1rem) * 1em;
 
 // The page's rules cannot select anything inside the shadow root, but
 // inherited properties (font, color, line height, letter spacing) still flow
@@ -14,7 +20,7 @@
   // The same tokens as the dashboard, set here rather than on :root, so the
   // page's own custom properties cannot reach them. The business's branding
   // is bound onto this element on top of them.
-  @include tokens.properties;
+  @include tokens.properties($unit: 1em);
 
   container-type: inline-size;
   display: grid;
@@ -69,7 +75,7 @@
   gap: var(--rd-space-4);
 }
 
-@container (min-width: #{tokens.$breakpoint-md}) {
+@container (min-width: #{$breakpoint-md}) {
   .rd-form {
     grid-template-columns: 1fr 1fr;
     column-gap: var(--rd-space-5);

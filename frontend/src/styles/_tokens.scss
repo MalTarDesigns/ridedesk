@@ -7,14 +7,16 @@
 // names, so one build serves every business.
 //
 // A mixin, so each app chooses where they live: the dashboard on :root, the
-// widget on its own root element inside its shadow root.
+// widget on its own root element inside its shadow root. Sizes are multiples
+// of $unit: rem for the dashboard, em for the widget, because a website's own
+// `html { font-size }` would otherwise rescale an embedded widget.
 
 // Media queries cannot read custom properties, so the breakpoints are Sass.
 // Mobile first: styles start at 375px and add these with min-width only.
 $breakpoint-md: 40rem;
 $breakpoint-lg: 64rem;
 
-@mixin properties {
+@mixin properties($unit: 1rem) {
   // Brand
   --rd-color-primary: #1f3a5f;
   --rd-color-on-primary: #ffffff;
@@ -41,27 +43,27 @@ $breakpoint-lg: 64rem;
   --rd-color-on-neutral-surface: #3d434c;
 
   // Spacing scale, 4px steps at the default root size
-  --rd-space-1: 0.25rem;
-  --rd-space-2: 0.5rem;
-  --rd-space-3: 0.75rem;
-  --rd-space-4: 1rem;
-  --rd-space-5: 1.5rem;
-  --rd-space-6: 2rem;
-  --rd-space-8: 3rem;
+  --rd-space-1: #{0.25 * $unit};
+  --rd-space-2: #{0.5 * $unit};
+  --rd-space-3: #{0.75 * $unit};
+  --rd-space-4: #{1 * $unit};
+  --rd-space-5: #{1.5 * $unit};
+  --rd-space-6: #{2 * $unit};
+  --rd-space-8: #{3 * $unit};
 
   // Shape
-  --rd-radius-sm: 0.5rem;
-  --rd-radius-md: 0.75rem;
-  --rd-radius-pill: 999rem;
+  --rd-radius-sm: #{0.5 * $unit};
+  --rd-radius-md: #{0.75 * $unit};
+  --rd-radius-pill: #{999 * $unit};
   --rd-border-width: 1px;
 
   // Type
   --rd-font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --rd-font-size-xs: 0.75rem;
-  --rd-font-size-sm: 0.875rem;
-  --rd-font-size-md: 1rem;
-  --rd-font-size-lg: 1.25rem;
-  --rd-font-size-xl: 1.5rem;
+  --rd-font-size-xs: #{0.75 * $unit};
+  --rd-font-size-sm: #{0.875 * $unit};
+  --rd-font-size-md: #{1 * $unit};
+  --rd-font-size-lg: #{1.25 * $unit};
+  --rd-font-size-xl: #{1.5 * $unit};
   --rd-font-weight-regular: 400;
   --rd-font-weight-medium: 500;
   --rd-font-weight-bold: 600;
@@ -72,7 +74,7 @@ $breakpoint-lg: 64rem;
   --rd-shadow-2: 0 4px 12px rgb(16 24 40 / 10%);
 
   // Layout
-  --rd-touch-target: 2.75rem; // 44px, the smallest comfortable tap area
-  --rd-content-max-width: 60rem;
-  --rd-form-max-width: 24rem;
+  --rd-touch-target: #{2.75 * $unit}; // 44px, the smallest comfortable tap area
+  --rd-content-max-width: #{60 * $unit};
+  --rd-form-max-width: #{24 * $unit};
 }
