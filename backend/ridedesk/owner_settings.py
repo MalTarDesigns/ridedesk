@@ -18,7 +18,7 @@ from typing import Annotated, Any, Literal
 from pydantic import AfterValidator, BaseModel, Field, StrictBool, StringConstraints
 from sqlalchemy.orm import Session
 
-from ridedesk.config.errors import ConfigError, FieldPath
+from ridedesk.config.errors import ConfigError, FieldPath, StaleConfigError
 from ridedesk.config.loader import resolve_config_version, save_overrides, stored_overrides
 from ridedesk.config.schema import (
     BusinessConfig,
@@ -39,7 +39,20 @@ Handle = Annotated[
     Annotated[str, StringConstraints(strip_whitespace=True, max_length=100)] | None,
     AfterValidator(_blank_to_none),
 ]
-Subject = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+
+
+def _one_line(value: str) -> str:
+    # A line break in an email subject could add a header.
+    if "\r" in value or "\n" in value:
+        raise ValueError("keep the subject on one line")
+    return value
+
+
+Subject = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=200),
+    AfterValidator(_one_line),
+]
 Body = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=5000)]
 
 
@@ -112,7 +125,12 @@ def save_settings(
     Raises `SettingsError` for a value the config rejects, and the loader's
     `StaleConfigError` when another save happened since `update.version`.
     """
-    current, _ = resolve_config_version(session, business, verticals_dir)
+    current, version = resolve_config_version(session, business, verticals_dir)
+    # A stale tab is told to reload before anything else, since the values it
+    # would be asked to fix may already have changed. The save itself still
+    # compares the version in SQL, which covers a save landing in between.
+    if version != update.version:
+        raise StaleConfigError(f"{business.slug} config is at version {version}")
     if problems := _out_of_scope(current, update):
         raise SettingsError(problems)
 

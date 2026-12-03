@@ -275,22 +275,30 @@ def test_a_rule_breaking_save_names_the_field_and_stores_nothing(
             lambda u: u["payment_methods"][0].update(display_name="Free"),
             ["body", "payment_methods", 0, "display_name"],
         ),
-        (lambda u: u["templates"]["confirmation"].update(subject=" "), None),
-        (lambda u: u["payment_methods"][0].update(handle="x" * 101), None),
+        (
+            lambda u: u["templates"]["confirmation"].update(subject=" "),
+            ["body", "templates", "confirmation", "subject"],
+        ),
+        (
+            lambda u: u["payment_methods"][0].update(handle="x" * 101),
+            ["body", "payment_methods", 0, "handle"],
+        ),
+        # A line break in a subject could add an email header.
+        (
+            lambda u: u["templates"]["confirmation"].update(subject="Hi\r\nBcc: x@example.com"),
+            ["body", "templates", "confirmation", "subject"],
+        ),
     ],
 )
 def test_fields_outside_the_settings_or_out_of_bounds_are_rejected(
-    api: Api, change: Any, loc: list[str | int] | None
+    api: Api, change: Any, loc: list[str | int]
 ) -> None:
     business_id = owned_business(api)
     before = load(api, business_id)
     update = as_update(before)
     change(update)
 
-    locs = error_locs(save(api, business_id, update))
-
-    if loc is not None:
-        assert locs == [loc]
+    assert error_locs(save(api, business_id, update)) == [loc]
     assert load(api, business_id) == before
 
 
@@ -359,3 +367,15 @@ def test_a_saved_payment_method_keeps_everything_but_its_handle_and_switch(api: 
         "Pay the driver.",
     )
     assert (method.handle, method.enabled) == ("$TestRides", False)
+
+
+def test_a_stale_save_is_a_conflict_even_when_its_values_are_invalid(api: Api) -> None:
+    # The version is compared first, so a stale tab is told to reload rather
+    # than to fix values that may already have changed.
+    business_id = owned_business(api)
+    first_tab = as_update(load(api, business_id))
+    second_tab = as_update(load(api, business_id))
+    assert save(api, business_id, first_tab).status_code == 200
+    second_tab["pricing"]["base_fare"]["van"] = "90.00"
+
+    assert save(api, business_id, second_tab).status_code == 409
