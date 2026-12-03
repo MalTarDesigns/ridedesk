@@ -7,6 +7,7 @@ from ridedesk.models.config_override import BusinessConfigOverride
 from ridedesk.models.driver import Driver
 from ridedesk.models.message import Channel, Message, MessageStatus, RecipientKind
 from ridedesk.models.owner import Owner, OwnerSession
+from ridedesk.models.payment import Payment, PaymentKind
 
 __all__ = [
     "HOLDS_CALENDAR",
@@ -22,5 +23,7 @@ __all__ = [
     "MessageStatus",
     "Owner",
     "OwnerSession",
+    "Payment",
+    "PaymentKind",
     "RecipientKind",
 ]
