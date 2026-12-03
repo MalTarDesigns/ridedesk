@@ -5,7 +5,7 @@
 **State:** done, PR open
 **Updated:** 2026-12-03
 **Now:** PR #12 (https://github.com/MalTarDesigns/ridedesk/pull/12) is open against `feat/s-10-widget` and waiting for merge after S-10.
-**Done:** Tasks 1 to 7, then the rebase onto the final S-10 (eaacd30). Verify green on that base: ruff, ruff format, mypy strict, pytest 781 passed and 10 skipped (the skips are live provider runs that need keys). Frontend lint, format, 185 dashboard and 29 widget unit tests, both builds. Playwright 15 passed against a seeded backend, with the mark-paid screenshots at 375px in `tmp/s12-*.png`. Migration `s12_payments` downgrades to `s9_config_override_version` and upgrades again (`tmp/s12-migration.txt`).
+**Done:** Tasks 1 to 7, the rebase onto the final S-10 (eaacd30), and the review changes below. Verify green: ruff, ruff format, mypy strict, pytest 806 passed and 10 skipped (live provider runs that need keys). Frontend lint, format, 189 dashboard and 29 widget unit tests, build. Playwright 15 passed on a freshly seeded backend, with the mark-paid screenshots at 375px in `tmp/s12-*.png`. Migration `s12_payments` downgrades to `s9_config_override_version` and upgrades again (`tmp/s12-migration.txt`).
 **Next:** Merge after S-10.
 **Blockers:** None.
 **Notes:** Concurrent refunds are serialised with a row lock on the booking, so two at once cannot refund more than was paid.
@@ -18,6 +18,18 @@ Changes at the rebase onto S-6 to S-10:
 - The inbox preview and the sent confirmation share S-11's variables, so both carry the payment lines; a test checks the preview against what approval sends.
 - Customers get a receipt without an id, so the payment tests find bookings with `api.requested_id`, and the mark-paid Playwright test finds its booking in the owner's list.
 - Fixed on the way: after a save, the refilled form no longer shows the last submit's "Enter the amount" error (it resets through `FormGroupDirective`).
+
+Review changes (PR #12):
+- Idempotent mark paid: `payments.idempotency_key` (nullable text, unique per business). The dashboard sends a uuid per submission and reuses it only when the same body is sent again; a repeat returns the first row, including when two requests race past the lookup. After a lost answer (no response or a 5xx) the screen reloads what is recorded before offering the retry. S-13 can store `stripe:<event_id>` in the same column.
+- A two-thread test with a barrier proves two simultaneous full refunds give one refund and one refusal, net paid 0.00. With `with_for_update()` removed it fails with both refunded (`tmp/s12-lock-red.txt`).
+- Manual adapters moved to `ridedesk/adapters/manual/`, whose modules are imported on first use and register their `METHODS`. The plugin test writes a real module to a folder on the package path; with the loader broken, two of its tests fail (`tmp/s12-plugin-red.txt`). The "no core change" check scans `payments.py`, `messages.py` and `api/` only.
+- The summary adds `deposit`, `refunded` and `credit` (paid above the total), and the form warns, without blocking, when the amount is above the balance.
+- `part_paid` is new: a payment below the deposit is part paid, and `deposit_paid` needs at least the deposit. The four AC statuses are unchanged.
+- A declined or cancelled booking refuses new payments with a 422 on `kind`; refunds stay allowed.
+- Mark paid accepts, and offers, `manual` methods only. `PaymentMethod.kind` keeps both values for S-13.
+- `payments.currency` is filled from the config on write.
+- `qr_image_url` must be https.
+- The plan's lines about the migration's down revision name `s9_config_override_version`.
 
 Decided now, built later:
 - The amount a booking owes is `booking_total()` in `ridedesk/payments.py`: the owner's own price when set, else the quote total.
@@ -34,8 +46,10 @@ Decided now, built later:
 | `id`, `business_id`, `booking_id` | Keys. `business_id` is the tenant; both foreign keys cascade on delete |
 | `kind` | `payment` or `refund` (check constraint) |
 | `method` | The payment method key from the config, for example `zelle` |
-| `amount` | Positive, two decimals (check constraint), in the business currency |
+| `amount` | Positive, two decimals (check constraint) |
+| `currency` | The business currency when it was recorded |
 | `note` | Optional, what the owner typed |
+| `idempotency_key` | Optional text, unique per business: the dashboard's uuid per submission, or a provider's event id (S-13) |
 | `created_at`, `updated_at` | From the mixin. `created_at` is when it was recorded |
 
 One composite index on `(business_id, booking_id)`, the same shape as `messages`.
@@ -45,13 +59,14 @@ One composite index on `(business_id, booking_id)`, the same shape as `messages`
 | Status | When |
 |---|---|
 | `unpaid` | Nothing recorded, or nothing paid yet |
-| `deposit_paid` | Net paid is above zero and below the total (or the total is not known yet) |
+| `part_paid` | Net paid is above zero, below the deposit (or no deposit or no price is set) |
+| `deposit_paid` | Net paid reaches the deposit, below the total |
 | `paid_in_full` | Net paid reaches the total |
 | `refunded` | At least one refund, and net paid is back to zero |
 
-A refund larger than the net paid is refused, so net paid never goes below zero. Amounts are `Decimal` throughout.
+The deposit is the largest deposit percent among the enabled manual methods, applied to the total. A refund larger than the net paid is refused, with the booking row locked while that is checked, so net paid never goes below zero. A declined or cancelled booking takes refunds only. Only manual methods are marked paid by hand. Amounts are `Decimal` throughout.
 
-**3. Manual method adapters (AC-4).** `ridedesk/adapters/payments.py` gains a `ManualMethod` protocol with one method, `instructions(method, due) -> str`, where `due` carries the booking number, the total and the deposit. `StandardManualMethod` builds the line from the config alone (display name, instructions, handle, QR image link, deposit). `MANUAL_METHODS` maps a method key to a special adapter, and any key not in it uses the standard one. A new method is therefore a config entry, plus an adapter registered under its key if its instructions need special wording. Core code never names a method.
+**3. Manual method adapters (AC-4).** `ridedesk/adapters/manual/` holds the `ManualMethod` protocol (`instructions(method, due) -> str`, where `due` carries the booking number and the total) and `StandardManualMethod`, which builds the line from the config alone (display name, instructions, handle, QR image link, deposit). Any module in the package that defines `METHODS` (method key to adapter) is imported on first use and registers those adapters; every other key uses the standard one. A new method is therefore a config entry, plus a dropped-in module if its instructions need special wording. Core code never names a method.
 
 **4. Confirmation text (AC-2).** `payment_instructions` moves to `ridedesk/payments.py` and takes the booking. It lists each enabled manual method through its adapter, under one line that names the booking number as the memo reference. Nothing enabled gives an empty text. S-11's `booking_variables` calls it, so the `{payment_instructions}` placeholder is unchanged.
 
@@ -67,7 +82,7 @@ A refund larger than the net paid is refused, so net paid never goes below zero.
 | Path | What |
 |---|---|
 | `backend/ridedesk/payments.py` | Booking total, status rules, recording, payment instructions |
-| `backend/ridedesk/adapters/payments.py` | `ManualMethod`, `StandardManualMethod`, `MANUAL_METHODS` |
+| `backend/ridedesk/adapters/manual/` | `ManualMethod`, `PaymentDue`, `StandardManualMethod`, and the module loader |
 | `backend/ridedesk/models/payment.py`, `migrations/versions/s12_create_payments.py` | `payments` table |
 | `backend/ridedesk/messages.py` | Calls the new `payment_instructions` |
 | `backend/ridedesk/api/v1/payments.py`, `api/v1/__init__.py` | Owner endpoints |
@@ -81,7 +96,7 @@ A refund larger than the net paid is refused, so net paid never goes below zero.
 1. Status rules and booking total, test first, as pure functions. Verify: `pytest tests/test_payments.py`.
 2. `Payment` model and migration `s12_payments`. Verify: `test_models_match_migrations`, `test_every_model_table_carries_business_id`, a downgrade to `s9_config_override_version` (the revision it follows since the rebase onto S-10) and back (`tmp/s12-migration.txt`).
 3. Manual method adapters and `payment_instructions` with the booking number and deposit, each method field covered. Verify: `pytest tests/test_payments.py tests/test_messages.py`.
-4. The fake-method test: a test-only adapter registered under a new key plus a config override, with no core change, shows in the confirmation and is accepted by mark paid. Verify: `pytest tests/test_manual_method_plugin.py`.
+4. The fake-method test: an adapter module written to a folder on the `adapters/manual` package path plus a config override, with no core change, shows in the confirmation and is accepted by mark paid. Verify: `pytest tests/test_manual_method_plugin.py`.
 5. Owner endpoints: 401 without a session, 404 across tenants, 422 cases, status moving through all four values. Verify: `pytest tests/test_payments_api.py`.
 6. Frontend component, API client and unit tests; Playwright mark-paid flow with 375px screenshots. Verify: lint, format, unit tests, build, `npx playwright test e2e/mark-paid.spec.ts`.
 7. README Payments section, backlog and plan status. Verify: ruff, ruff format, mypy strict and pytest all green.
