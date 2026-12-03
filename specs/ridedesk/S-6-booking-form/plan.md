@@ -4,13 +4,27 @@
 
 **State:** done
 **Updated:** 2026-12-03
-**Now:** PR #7 open against `feat/s-11-messages`: https://github.com/MalTarDesigns/ridedesk/pull/7
-**Done:** Tasks 1 to 9. Backend 429 passed and 10 skipped (contract tests without keys), frontend 79 unit tests, Playwright 4 tests (3 new: manual entry, AI failure, quick-add; plus the S-5 one), all green locally. Screenshots in `tmp/s6-*.png`.
+**Now:** PR #7 open against `feat/s-11-messages` (final S-11, `e006f6b`), review changes in: https://github.com/MalTarDesigns/ridedesk/pull/7
+**Done:** Tasks 1 to 10. Backend 471 passed and 10 skipped (contract tests without keys), frontend 87 unit tests, Playwright 4 tests (3 new: manual entry, AI failure, quick-add; plus the S-5 one), all green locally. Screenshots in `tmp/s6-*.png`.
 **Next:** CI green on the PR, then merge in stack order.
 **Blockers:** None.
-**Notes:** Rebase changes: `s6_phone_bookings` now revises `s11_messages` (one head). Phone bookings set `ride_ends_at` from the same ride window the calendar check uses. Confirmed bookings hold the calendar (`database` provider), so the calendar check and the insert in `create_booking` run under `SELECT ... FOR UPDATE` on the business row. The AI failure Playwright test now goes through S-4's real fallback (the mock LLM has nothing queued, so `/intake/parse` answers 200 with `fallback: true`), and checks it. Playwright books each confirmed ride on a random far-off day, so reruns on one database do not clash on the calendar.
+**Notes:** Rebase changes: `s6_phone_bookings` now revises `s11_messages` (one head). Phone bookings hold the calendar through `hold_window(booking, window)`, with the window the calendar check used. The booking is committed before the confirmation is sent, since the send functions write the message row in their own session. Confirmed bookings hold the calendar (`database` provider), so the calendar check and the insert in `create_booking` run under `SELECT ... FOR UPDATE` on the business row. The AI failure Playwright test now goes through S-4's real fallback (the mock LLM has nothing queued, so `/intake/parse` answers 200 with `fallback: true`), and checks it. Playwright books each confirmed ride on a random far-off day, so reruns on one database do not clash on the calendar.
+
+Review changes (PR #7, first review):
+- Maps cost: Google routes are cached in process (`CachedMaps`, 512 entries, one hour, keyed by trimmed, lower-case origin and destination; failures are not cached), and the form asks for a new preview when the owner leaves an address field, not at every pause in his typing.
+- New test: with the `database` calendar, a phone booking then an overlapping one gives 201 then 409, and the preview says `available: false`.
+- An unexpected error from the confirmation send, after the commit, is rolled back and logged with the booking id and error type only (no exception text, which may hold customer details), and the response says `sent: false` with a fixed line. A provider failure also shows a fixed line; its own words stay in the message row and the logs.
+- The preview's `problem` is shown under "It needs" (it carries the maps reason, such as no driving route).
+- Every booking response carries the business `currency`; the detail screen uses it for the owner's price instead of a USD fallback.
+- Copy: "Your price will be charged."
+- Mic button: one label, "Dictate", with `aria-pressed`; a shown error when listening cannot start; on close its handlers are cleared and it is aborted. On Android Chrome it listens one phrase at a time (`continuous = false`), because continuous mode there repeats earlier final phrases.
+- The "Booked." line sits in a live region that is on screen, empty, before the booking loads, so screen readers announce it.
+- The business-row lock is taken only for bookings whose status holds the calendar (phone bookings), so online requests never queue.
+- Comments no longer say S-11 sends the confirmation: it is sent here, right after the save.
+- The manual entry Playwright test is named for what it checks: no parser call at all.
 
 Decided now, built later:
+- Any later send of a confirmation (approval in S-8, a resend) must first check for an existing `confirmation` message row on the booking, so a phone booking that already confirmed is not confirmed twice.
 - Field labels for the owner: the form shows the configured labels, which are written for customers ("Your name"). Owner-facing labels, if wanted, come with Settings (S-9).
 
 ## Approach
@@ -74,6 +88,7 @@ Both depend on `OwnedBusinessIdDep`: 401 without a session, 404 for another busi
 7. Playwright for manual entry, AI failure and quick-add, with 375px screenshots. Verify: `npm run e2e`, `tmp/s6-*.png`.
 8. README, backlog, plan status. Verify: all checks green.
 9. Rebase onto S-11: one migration head, `ride_ends_at`, the confirmation send with its outcome in the response, and Playwright through the real fallback. Verify: pytest (both send outcomes), `npm test`, Playwright, CI.
+10. Review changes (listed under Status). Verify: pytest, `npm test`, Playwright, CI.
 
 ## Verify
 
