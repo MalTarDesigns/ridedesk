@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from ridedesk.api.deps import AdaptersDep, ConfigDep, SessionDep, unprocessable
 from ridedesk.api.v1.bookings import BookingOut, booking_out, owned_booking
 from ridedesk.auth import OwnedBusinessIdDep
+from ridedesk.booking_form import MAX_EMAIL
 from ridedesk.messages import DriverContact, MessageError, send_driver_details
 from ridedesk.models import Channel, Driver, MessageStatus
 
@@ -25,11 +26,16 @@ def _blank_is_none(value: object) -> object:
 
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
-Phone = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
+# Digits with the usual separators, an optional leading + or (, 7 to 25 characters.
+# The dashboard's driver form uses the same pattern.
+PHONE_PATTERN = r"^\+?[0-9(][0-9 ().-]{6,24}$"
+Phone = Annotated[str, StringConstraints(strip_whitespace=True, pattern=PHONE_PATTERN)]
 # A light check only: the owner types it in, and S-11 sends to it.
 EmailText = Annotated[
     str,
-    StringConstraints(strip_whitespace=True, max_length=320, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$"),
+    StringConstraints(
+        strip_whitespace=True, max_length=MAX_EMAIL, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
+    ),
 ]
 Email = Annotated[EmailText | None, BeforeValidator(_blank_is_none)]
 

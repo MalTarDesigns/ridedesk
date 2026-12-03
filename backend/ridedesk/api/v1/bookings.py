@@ -88,7 +88,6 @@ class BookingOut(BaseModel):
     # Computed when read: a live ride with no driver, inside the warning window.
     needs_driver: bool = False
 
-
     @classmethod
     def of(cls, booking: Booking, currency: str) -> Self:
         """The response for a booking. The currency is the business's, from its config."""

@@ -96,7 +96,19 @@ def test_the_owner_adds_a_driver_and_sees_him_listed(api: Api) -> None:
 
 @pytest.mark.parametrize(
     ("field", "value"),
-    [("name", "   "), ("phone", ""), ("email", "not an email"), ("name", "x" * 121)],
+    [
+        ("name", "   "),
+        ("name", "x" * 121),
+        ("phone", ""),
+        ("phone", "call me"),
+        ("phone", "555"),
+        ("phone", "+1 555 0101 ext 4"),
+        ("phone", "++1 555 0101"),
+        ("phone", "1" * 26),
+        ("email", "not an email"),
+        # One over the 254 characters an email address can have.
+        ("email", "a" * 243 + "@example.com"),
+    ],
 )
 def test_a_driver_needs_a_name_a_phone_and_a_valid_email(api: Api, field: str, value: str) -> None:
     business = api.business()
@@ -108,6 +120,14 @@ def test_a_driver_needs_a_name_a_phone_and_a_valid_email(api: Api, field: str, v
 
     assert response.status_code == 422
     assert response.json()["detail"][0]["loc"] == ["body", field]
+
+
+@pytest.mark.parametrize("phone", ["+1 555 0101", "(212) 555-0101", "+44 20 7946 0958", "5550101"])
+def test_ordinary_phone_numbers_are_accepted(api: Api, phone: str) -> None:
+    business = api.business()
+    api.log_in_as_owner(business)
+
+    assert add_driver(api, business, phone=phone)["phone"] == phone
 
 
 def test_a_blank_email_is_stored_as_none(api: Api) -> None:
@@ -155,10 +175,10 @@ def test_an_owner_cannot_see_or_change_another_businesss_drivers(api: Api) -> No
     api.log_in_as_owner(theirs)
     their_driver = add_driver(api, theirs)
     api.log_in_as_owner(mine)
-    edit = {"name": "Taken", "phone": "1", "email": None, "active": True}
+    edit = {"name": "Taken", "phone": "+1 555 0199", "email": None, "active": True}
 
     listing = api.client.get(drivers_url(theirs))
-    adding = api.client.post(drivers_url(theirs), json={"name": "X", "phone": "1"})
+    adding = api.client.post(drivers_url(theirs), json={"name": "X", "phone": "+1 555 0199"})
     # Their driver's id under my own business id is not found either.
     crossed = api.client.put(f"{drivers_url(mine)}/{their_driver['id']}", json=edit)
 
