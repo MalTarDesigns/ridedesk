@@ -1,0 +1,96 @@
+"""The Stripe adapter's request, checked against a fake client (S-13.AC-1, AC-4).
+
+No test here calls Stripe: the fake records what the adapter would have sent.
+The live run is the contract suite, which skips without a key.
+"""
+
+from decimal import Decimal
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+from pydantic import SecretStr
+
+from ridedesk.adapters import registry
+from ridedesk.adapters.payments import StripePayments
+from ridedesk.settings import Settings
+
+
+class FakePaymentLinks:
+    def __init__(self) -> None:
+        self.sent: list[dict[str, Any]] = []
+
+    def create(self, params: dict[str, Any]) -> SimpleNamespace:
+        self.sent.append(params)
+        number = len(self.sent)
+        return SimpleNamespace(
+            id=f"plink_test_{number}", url=f"https://buy.stripe.com/test_{number}"
+        )
+
+
+def fake_stripe() -> tuple[StripePayments, FakePaymentLinks]:
+    links = FakePaymentLinks()
+    client: Any = SimpleNamespace(v1=SimpleNamespace(payment_links=links))
+    return StripePayments(client), links
+
+
+def test_a_link_is_one_card_payment_of_the_amount_in_cents() -> None:
+    stripe, links = fake_stripe()
+
+    link = stripe.create_link(
+        Decimal("36.50"), "USD", "AB12CD34", metadata={"booking_id": "b-1", "business_id": "x-1"}
+    )
+
+    assert link.provider_reference == "plink_test_1"
+    assert str(link.url) == "https://buy.stripe.com/test_1"
+    assert (link.amount, link.currency, link.reference) == (Decimal("36.50"), "USD", "AB12CD34")
+    assert links.sent == [
+        {
+            "line_items": [
+                {
+                    "price_data": {
+                        "currency": "usd",
+                        "unit_amount": 3650,
+                        "product_data": {"name": "Booking AB12CD34"},
+                    },
+                    "quantity": 1,
+                }
+            ],
+            "payment_method_types": ["card"],
+            "restrictions": {"completed_sessions": {"limit": 1}},
+            "metadata": {"booking_id": "b-1", "business_id": "x-1", "reference": "AB12CD34"},
+        }
+    ]
+
+
+@pytest.mark.parametrize("amount", [Decimal(0), Decimal("-5")])
+def test_a_non_positive_amount_never_reaches_stripe(amount: Decimal) -> None:
+    stripe, links = fake_stripe()
+
+    with pytest.raises(ValueError):
+        stripe.create_link(amount, "USD", "AB12CD34")
+    assert links.sent == []
+
+
+def test_an_amount_finer_than_a_cent_is_refused() -> None:
+    stripe, links = fake_stripe()
+
+    with pytest.raises(ValueError):
+        stripe.create_link(Decimal("10.005"), "USD", "AB12CD34")
+    assert links.sent == []
+
+
+@pytest.mark.parametrize("key", [None, ""])
+def test_the_stripe_provider_needs_a_secret_key(key: str | None) -> None:
+    settings = Settings(
+        payments_provider="stripe", stripe_secret_key=None if key is None else SecretStr(key)
+    )
+
+    with pytest.raises(registry.ProviderNotConfiguredError, match="RIDEDESK_STRIPE_SECRET_KEY"):
+        registry.PAYMENTS["stripe"](settings)
+
+
+def test_the_stripe_provider_builds_with_a_key() -> None:
+    settings = Settings(payments_provider="stripe", stripe_secret_key=SecretStr("sk_test_x"))
+
+    assert isinstance(registry.PAYMENTS["stripe"](settings), StripePayments)

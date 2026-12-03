@@ -9,6 +9,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 import anthropic
+import stripe
 from sqlalchemy import create_engine
 
 from ridedesk.adapters.calendar import CalendarProvider, DatabaseCalendar, MockCalendar
@@ -23,7 +24,7 @@ from ridedesk.adapters.messages import (
     ResendEmail,
     SmsSender,
 )
-from ridedesk.adapters.payments import MockPayments, PaymentProvider
+from ridedesk.adapters.payments import MockPayments, PaymentProvider, StripePayments
 from ridedesk.settings import Settings
 
 
@@ -83,7 +84,20 @@ SMS: dict[str, Callable[[Settings], SmsSender]] = {
     "mock": lambda _: MockSms(),
     "disabled": lambda _: DisabledSms(),
 }
-PAYMENTS: dict[str, Callable[[Settings], PaymentProvider]] = {"mock": lambda _: MockPayments()}
+
+
+def stripe_payments(settings: Settings) -> StripePayments:
+    # An empty value (a copied .env.example) counts as unset.
+    key = settings.stripe_secret_key.get_secret_value() if settings.stripe_secret_key else ""
+    if not key:
+        raise ProviderNotConfiguredError("set RIDEDESK_STRIPE_SECRET_KEY")
+    return StripePayments(stripe.StripeClient(key))
+
+
+PAYMENTS: dict[str, Callable[[Settings], PaymentProvider]] = {
+    "mock": lambda _: MockPayments(),
+    "stripe": stripe_payments,
+}
 
 
 def anthropic_llm(settings: Settings) -> AnthropicLlm:

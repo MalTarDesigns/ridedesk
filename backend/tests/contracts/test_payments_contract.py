@@ -8,7 +8,9 @@ from ridedesk.adapters.payments import PaymentProvider
 def test_a_link_keeps_the_amount_currency_and_booking_reference(
     payments: PaymentProvider,
 ) -> None:
-    link = payments.create_link(Decimal("120.00"), "USD", "RD-1042")
+    link = payments.create_link(
+        Decimal("120.00"), "USD", "RD-1042", metadata={"booking_id": "contract-test"}
+    )
 
     assert link.amount == Decimal("120.00")
     assert link.currency == "USD"
