@@ -20,6 +20,9 @@ def clean_environment(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv(name, raising=False)
 
 
+JOB_SECRET = "a-long-random-job-secret"  # noqa: S105  (a test value, not a secret)
+
+
 def test_mocks_are_fine_outside_production() -> None:
     settings = Settings(_env_file=None)
 
@@ -61,6 +64,7 @@ def test_the_resend_key_is_kept_secret(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_production_accepts_disabled_email_and_sms(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("RIDEDESK_ENV", "production")
+    monkeypatch.setenv("RIDEDESK_JOB_SECRET", JOB_SECRET)
     monkeypatch.setenv("RIDEDESK_EMAIL_PROVIDER", "disabled")
     monkeypatch.setenv("RIDEDESK_SMS_PROVIDER", "disabled")
 
@@ -71,6 +75,7 @@ def test_production_accepts_disabled_email_and_sms(monkeypatch: pytest.MonkeyPat
 
 def test_production_accepts_real_email_with_sms_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("RIDEDESK_ENV", "production")
+    monkeypatch.setenv("RIDEDESK_JOB_SECRET", JOB_SECRET)
     monkeypatch.setenv("RIDEDESK_EMAIL_PROVIDER", "resend")
     monkeypatch.setenv("RIDEDESK_SMS_PROVIDER", "disabled")
 
@@ -99,3 +104,42 @@ def test_suite_settings_ignore_the_developers_environment(
         settings.payments_provider,
     ) == ("mock", "mock", "mock", "mock", "mock")
     assert isinstance(build_adapters(settings).email, MockEmail)
+
+
+def test_production_needs_a_job_secret(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("RIDEDESK_ENV", "production")
+    monkeypatch.setenv("RIDEDESK_EMAIL_PROVIDER", "disabled")
+    monkeypatch.setenv("RIDEDESK_SMS_PROVIDER", "disabled")
+
+    with pytest.raises(ValidationError, match="needs RIDEDESK_JOB_SECRET"):
+        Settings(_env_file=None)
+
+    monkeypatch.setenv("RIDEDESK_JOB_SECRET", "")
+    with pytest.raises(ValidationError, match="needs RIDEDESK_JOB_SECRET"):
+        Settings(_env_file=None)
+
+
+def test_the_job_secret_is_kept_secret(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("RIDEDESK_JOB_SECRET", JOB_SECRET)
+
+    assert JOB_SECRET not in repr(Settings(_env_file=None))
+
+
+def test_the_production_guards_compose(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Real or disabled messages, a live Stripe key and a job secret: all accepted together.
+    monkeypatch.setenv("RIDEDESK_ENV", "production")
+    monkeypatch.setenv("RIDEDESK_EMAIL_PROVIDER", "resend")
+    monkeypatch.setenv("RIDEDESK_SMS_PROVIDER", "disabled")
+    monkeypatch.setenv("RIDEDESK_PAYMENTS_PROVIDER", "stripe")
+    monkeypatch.setenv("RIDEDESK_STRIPE_SECRET_KEY", "sk_live_not_a_real_key")
+    monkeypatch.setenv("RIDEDESK_JOB_SECRET", JOB_SECRET)
+
+    settings = Settings(_env_file=None)
+
+    assert settings.job_secret is not None
+    assert settings.payments_provider == "stripe"
+
+    # Without the job secret, the same production setup refuses to start.
+    monkeypatch.delenv("RIDEDESK_JOB_SECRET")
+    with pytest.raises(ValidationError, match="needs RIDEDESK_JOB_SECRET"):
+        Settings(_env_file=None)

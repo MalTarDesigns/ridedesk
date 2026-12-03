@@ -66,6 +66,10 @@ class Settings(BaseSettings):
     stripe_secret_key: SecretStr | None = None
     stripe_webhook_secret: SecretStr | None = None
 
+    # Shared secret that scheduled jobs (Cloud Scheduler) send in the
+    # X-RideDesk-Job-Secret header. Unset, the job endpoints refuse every call.
+    job_secret: SecretStr | None = None
+
     @model_validator(mode="after")
     def _no_mock_messages_in_production(self) -> Self:
         if self.env == "production":
@@ -78,6 +82,14 @@ class Settings(BaseSettings):
                 raise ValueError(
                     f"RIDEDESK_ENV=production refuses mock providers: {', '.join(mocks)}"
                 )
+        return self
+
+    @model_validator(mode="after")
+    def _production_needs_a_job_secret(self) -> Self:
+        # Without it the scheduled jobs (reminders) never run, and nothing says so.
+        secret = self.job_secret.get_secret_value() if self.job_secret else ""
+        if self.env == "production" and not secret:
+            raise ValueError("RIDEDESK_ENV=production needs RIDEDESK_JOB_SECRET")
         return self
 
     @model_validator(mode="after")
