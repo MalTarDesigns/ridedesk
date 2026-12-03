@@ -4,16 +4,14 @@
 
 **State:** done
 **Updated:** 2026-12-03
-**Now:** Built and green on `feat/s-6-booking-form` (from S-5 at `77f82ce`), pushed, no PR yet. Waiting for the coordinator's rebase onto the final base.
-**Done:** Tasks 1 to 8. Backend 249 tests, frontend 68 unit tests, Playwright 4 tests (3 new: manual entry, AI failure, quick-add; plus the S-5 one), all green locally. Screenshots in `tmp/s6-*.png`.
-**Next:** Rebase onto the base named by the coordinator: re-point `s6_phone_bookings` after the new head, and, with `feat/real-adapters`, set `bookings.ride_ends_at` from `_window()` in `create_booking`. Re-run Playwright; the AI failure test then goes through S-4's real fallback instead of a 404. Then open the PR.
-**Blockers:** None. S-4's parse endpoint is not on this base yet; the frontend is built against its contract (`IntakeParse` in `backend/ridedesk/intake.py` on `feat/s-4-intake-parser`) with mocked HTTP, and works whether the endpoint answers or not.
-**Notes:** Runs in parallel with S-7 to S-10. The calendar check and the insert in `create_booking` run under `SELECT ... FOR UPDATE` on the business row, so once confirmed bookings hold the calendar (`feat/real-adapters`), two saves for one slot cannot both pass the check. The migration id is `s6_phone_bookings`, re-pointed into one line when the stack is rebased.
+**Now:** Rebased onto `feat/s-11-messages` (`b9216fd`), green locally, PR opening against that branch.
+**Done:** Tasks 1 to 9. Backend 429 passed and 10 skipped (contract tests without keys), frontend 79 unit tests, Playwright 4 tests (3 new: manual entry, AI failure, quick-add; plus the S-5 one), all green locally. Screenshots in `tmp/s6-*.png`.
+**Next:** CI green on the PR, then merge in stack order.
+**Blockers:** None.
+**Notes:** Rebase changes: `s6_phone_bookings` now revises `s11_messages` (one head). Phone bookings set `ride_ends_at` from the same ride window the calendar check uses. Confirmed bookings hold the calendar (`database` provider), so the calendar check and the insert in `create_booking` run under `SELECT ... FOR UPDATE` on the business row. The AI failure Playwright test now goes through S-4's real fallback (the mock LLM has nothing queued, so `/intake/parse` answers 200 with `fallback: true`), and checks it. Playwright books each confirmed ride on a random far-off day, so reruns on one database do not clash on the calendar.
 
 Decided now, built later:
-- Sending the confirmation: S-11. This story stores the owner's choice on the booking (`send_confirmation`), which is S-11's hook ("on phone booking, when chosen in S-6").
 - Field labels for the owner: the form shows the configured labels, which are written for customers ("Your name"). Owner-facing labels, if wanted, come with Settings (S-9).
-- Holding the calendar when a booking is saved: `feat/real-adapters` (a `database` calendar provider that treats confirmed bookings as busy). This story takes the lock that makes it safe.
 
 ## Approach
 
@@ -32,6 +30,8 @@ Both depend on `OwnedBusinessIdDep`: 401 without a session, 404 for another busi
 - `price`: the owner's price (`Decimal`, more than 0, two places). It is stored as `owner_price` next to the calculated `quote_total`, which is kept, so the difference can always be reported. The difference is also written to the application log (booking id, quote, price, difference). `BookingOut` gains `owner_price`.
 - `send_confirmation`: stored on the booking (default false). S-11 sends the message for bookings that ask for it.
 - Migration `s6_phone_bookings` adds `owner_price` (nullable numeric) and `send_confirmation` (boolean, default false).
+
+**2b. Phone booking confirmation (after the rebase onto S-11).** When `send_confirmation` is set, `create_booking` calls `send_booking_confirmation` after the commit, so a failed send can never lose the booking. The create response (`BookingCreated`) adds `confirmation`: null when not asked, else `sent` and the `problem` (a `MessageError` such as no customer email or email turned off, or the provider error S-11 stored as `failed`). The confirmation's total is the owner's price when he set one. The dashboard shows "Booked. Confirmation sent." or "Booked, but the confirmation was not sent: <reason>." at the top of the new booking.
 
 **3. Frontend: the booking form** (`/bookings/new`).
 
@@ -73,6 +73,7 @@ Both depend on `OwnedBusinessIdDep`: 401 without a session, 404 for another busi
 6. Mic button with a stubbed recognizer. Verify: `npm test`.
 7. Playwright for manual entry, AI failure and quick-add, with 375px screenshots. Verify: `npm run e2e`, `tmp/s6-*.png`.
 8. README, backlog, plan status. Verify: all checks green.
+9. Rebase onto S-11: one migration head, `ride_ends_at`, the confirmation send with its outcome in the response, and Playwright through the real fallback. Verify: pytest (both send outcomes), `npm test`, Playwright, CI.
 
 ## Verify
 
