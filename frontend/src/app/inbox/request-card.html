@@ -1,0 +1,190 @@
+@let v = view();
+<article class="card" [attr.aria-labelledby]="v.id + '-name'">
+  <header class="summary">
+    <div class="top">
+      <h2 [id]="v.id + '-name'">{{ v.name }}</h2>
+      <span class="total">{{ v.total ?? 'No quote' }}</span>
+    </div>
+    <p class="when">{{ v.when }}</p>
+    @if (v.pickup) {
+      <p class="muted">{{ v.pickup }}</p>
+    }
+    <a class="details" [routerLink]="['/bookings', v.id]">Full request</a>
+  </header>
+
+  @if (v.flags.length) {
+    <ul class="flags" aria-label="Needs a look">
+      @for (flag of v.flags; track flag.key) {
+        <li>
+          <strong>{{ flag.label }}</strong>
+          <span>{{ flag.reason }}</span>
+        </li>
+      }
+    </ul>
+  }
+
+  @if (v.confirmation; as confirmation) {
+    <section class="panel" [attr.aria-labelledby]="v.id + '-confirmation'">
+      <h3 [id]="v.id + '-confirmation'">Confirmation sent on approval</h3>
+      <p class="subject">{{ confirmation.subject }}</p>
+      <p class="message">{{ confirmation.body }}</p>
+    </section>
+  }
+
+  @if (v.suggestion; as suggestion) {
+    <section class="panel suggestion" [attr.aria-labelledby]="v.id + '-suggestion'">
+      <h3 [id]="v.id + '-suggestion'">
+        <span class="rd-tag" data-tone="info">Suggestion</span>
+        AI draft reply
+      </h3>
+      @if (suggestion.status === 'unavailable') {
+        <p class="muted">No AI draft this time. Reply from the confirmation above.</p>
+      } @else {
+        <p class="muted">Not sent. Read it, change it, and send it yourself if it helps.</p>
+        @if (suggestion.reply; as reply) {
+          <p class="message">{{ reply }}</p>
+          <button mat-stroked-button type="button" (click)="copyDraft(reply)">Copy draft</button>
+          <span class="rd-visually-hidden" aria-live="polite">
+            {{ copied() ? 'Draft copied' : '' }}
+          </span>
+        }
+        @if (suggestion.flags.length) {
+          <p class="label">Suggested flags (not applied)</p>
+          <ul class="suggested-flags">
+            @for (flag of suggestion.flags; track flag.key) {
+              <li>
+                <strong>{{ flag.label }}</strong>
+                <span>{{ flag.reason }}</span>
+              </li>
+            }
+          </ul>
+        }
+      }
+    </section>
+  }
+
+  @if (error(); as message) {
+    <p class="error" role="alert">{{ message }}</p>
+  }
+
+  @switch (mode()) {
+    @case ('view') {
+      <div class="actions">
+        <button mat-flat-button type="button" [disabled]="busy()" (click)="approve()">
+          Approve
+        </button>
+        <button mat-stroked-button type="button" [disabled]="busy()" (click)="startEdit()">
+          Edit
+        </button>
+        <button mat-button type="button" [disabled]="busy()" (click)="askDecline()">Decline</button>
+      </div>
+    }
+    @case ('confirm-decline') {
+      <div class="confirm" role="group" [attr.aria-labelledby]="v.id + '-decline'">
+        <p [id]="v.id + '-decline'">Decline this request? Nothing is sent to the customer.</p>
+        <div class="actions">
+          <button mat-flat-button type="button" [disabled]="busy()" (click)="decline()">
+            Yes, decline
+          </button>
+          <button mat-stroked-button type="button" [disabled]="busy()" (click)="cancel()">
+            Keep it
+          </button>
+        </div>
+      </div>
+    }
+    @case ('edit') {
+      <form
+        class="edit"
+        [formGroup]="form"
+        (ngSubmit)="saveAndApprove()"
+        [attr.aria-labelledby]="v.id + '-edit'"
+        novalidate
+      >
+        <h3 [id]="v.id + '-edit'">Edit the request</h3>
+        @for (field of formFields(); track field.key) {
+          <mat-form-field appearance="outline">
+            <mat-label>{{ field.label }}</mat-label>
+            @switch (field.type) {
+              @case ('textarea') {
+                <textarea
+                  matInput
+                  [formControlName]="field.key"
+                  [id]="v.id + '-field-' + field.key"
+                  rows="3"
+                ></textarea>
+              }
+              @case ('select') {
+                <select
+                  matNativeControl
+                  [formControlName]="field.key"
+                  [id]="v.id + '-field-' + field.key"
+                >
+                  @if (!field.required) {
+                    <option [ngValue]="null">None</option>
+                  }
+                  @for (option of field.options; track option) {
+                    <option [ngValue]="option">{{ option }}</option>
+                  }
+                </select>
+              }
+              @case ('number') {
+                <input
+                  matInput
+                  type="number"
+                  min="0"
+                  inputmode="numeric"
+                  [formControlName]="field.key"
+                  [id]="v.id + '-field-' + field.key"
+                />
+              }
+              @case ('datetime') {
+                <input
+                  matInput
+                  type="datetime-local"
+                  [formControlName]="field.key"
+                  [id]="v.id + '-field-' + field.key"
+                />
+              }
+              @case ('email') {
+                <input
+                  matInput
+                  type="email"
+                  autocomplete="off"
+                  [formControlName]="field.key"
+                  [id]="v.id + '-field-' + field.key"
+                />
+              }
+              @case ('phone') {
+                <input
+                  matInput
+                  type="tel"
+                  autocomplete="off"
+                  [formControlName]="field.key"
+                  [id]="v.id + '-field-' + field.key"
+                />
+              }
+              @default {
+                <input
+                  matInput
+                  type="text"
+                  [formControlName]="field.key"
+                  [id]="v.id + '-field-' + field.key"
+                />
+              }
+            }
+            @if (fieldError(field.key); as message) {
+              <mat-error>{{ message }}</mat-error>
+            }
+          </mat-form-field>
+        }
+        <p class="muted">The quote and flags are worked out again from your edit.</p>
+        <div class="actions">
+          <button mat-flat-button type="submit" [disabled]="busy()">Save and approve</button>
+          <button mat-stroked-button type="button" [disabled]="busy()" (click)="cancel()">
+            Cancel
+          </button>
+        </div>
+      </form>
+    }
+  }
+</article>

@@ -5,7 +5,7 @@ import { MatToolbarModule } from '@angular/material/toolbar';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthService } from '../core/auth.service';
 
-/** The logged-in frame: business name, log out, and the list, calendar and settings tabs. */
+/** The logged-in frame: business name, log out, and the list, calendar, inbox and settings tabs. */
 @Component({
   selector: 'app-shell',
   imports: [
@@ -29,6 +29,7 @@ export class Shell {
   protected readonly tabs = [
     { path: '/bookings', label: 'List' },
     { path: '/calendar', label: 'Calendar' },
+    { path: '/inbox', label: 'Inbox' },
     { path: '/settings', label: 'Settings' },
   ];
 

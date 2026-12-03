@@ -1,0 +1,170 @@
+@use 'tokens';
+
+:host {
+  display: block;
+}
+
+.card {
+  display: grid;
+  gap: var(--rd-space-3);
+  padding: var(--rd-space-4);
+  border: var(--rd-border-width) solid var(--rd-color-border);
+  border-radius: var(--rd-radius-md);
+  background: var(--rd-color-surface);
+}
+
+.summary p {
+  margin: 0;
+}
+
+.top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--rd-space-2);
+
+  h2 {
+    font-size: var(--rd-font-size-lg);
+    overflow-wrap: anywhere;
+  }
+}
+
+.total {
+  font-weight: var(--rd-font-weight-bold);
+  white-space: nowrap;
+}
+
+.when {
+  font-weight: var(--rd-font-weight-medium);
+}
+
+.details {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--rd-touch-target);
+  color: var(--rd-color-primary);
+}
+
+.muted {
+  margin: 0;
+  color: var(--rd-color-text-muted);
+  font-size: var(--rd-font-size-sm);
+}
+
+.flags,
+.suggested-flags {
+  display: grid;
+  gap: var(--rd-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: grid;
+    padding: var(--rd-space-2) var(--rd-space-3);
+    border-radius: var(--rd-radius-sm);
+    font-size: var(--rd-font-size-sm);
+  }
+}
+
+.flags li {
+  background: var(--rd-color-warning-surface);
+  color: var(--rd-color-on-warning-surface);
+}
+
+// Suggested flags look different from real ones: an outline, not a fill.
+.suggested-flags li {
+  border: var(--rd-border-width) dashed var(--rd-color-border);
+  color: var(--rd-color-text);
+}
+
+.panel {
+  display: grid;
+  gap: var(--rd-space-2);
+  padding: var(--rd-space-3);
+  border-radius: var(--rd-radius-sm);
+  background: var(--rd-color-surface-muted);
+
+  h3 {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--rd-space-2);
+    font-size: var(--rd-font-size-md);
+  }
+
+  button {
+    justify-self: start;
+    min-height: var(--rd-touch-target);
+  }
+}
+
+.suggestion {
+  border: var(--rd-border-width) dashed var(--rd-color-primary);
+  background: var(--rd-color-surface);
+}
+
+.rd-tag[data-tone='info'] {
+  background: var(--rd-color-primary-container);
+  color: var(--rd-color-on-primary-container);
+}
+
+.subject {
+  margin: 0;
+  font-weight: var(--rd-font-weight-medium);
+}
+
+.message {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.label {
+  margin: 0;
+  font-size: var(--rd-font-size-sm);
+  font-weight: var(--rd-font-weight-medium);
+}
+
+.error {
+  margin: 0;
+  padding: var(--rd-space-2) var(--rd-space-3);
+  border-radius: var(--rd-radius-sm);
+  background: var(--rd-color-error);
+  color: var(--rd-color-on-error);
+  font-size: var(--rd-font-size-sm);
+}
+
+.confirm p {
+  margin: 0 0 var(--rd-space-2);
+}
+
+.actions {
+  display: grid;
+  gap: var(--rd-space-2);
+
+  button {
+    min-height: var(--rd-touch-target);
+  }
+}
+
+.edit {
+  display: grid;
+  gap: var(--rd-space-1);
+
+  h3 {
+    margin-bottom: var(--rd-space-2);
+    font-size: var(--rd-font-size-md);
+  }
+
+  .actions {
+    margin-top: var(--rd-space-2);
+  }
+}
+
+@media (min-width: tokens.$breakpoint-md) {
+  .actions {
+    grid-auto-flow: column;
+    justify-content: start;
+  }
+}

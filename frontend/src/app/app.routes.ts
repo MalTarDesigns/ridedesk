@@ -35,6 +35,11 @@ export const routes: Routes = [
           import('./booking-form/booking-form-page').then((m) => m.BookingFormPage),
       },
       {
+        path: 'inbox',
+        title: 'Inbox | RideDesk',
+        loadComponent: () => import('./inbox/inbox-page').then((m) => m.InboxPage),
+      },
+      {
         path: 'bookings/:id',
         title: 'Booking | RideDesk',
         loadComponent: () => import('./bookings/booking-detail').then((m) => m.BookingDetail),

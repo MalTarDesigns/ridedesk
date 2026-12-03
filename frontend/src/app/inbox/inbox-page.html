@@ -1,0 +1,37 @@
+<h1 #heading tabindex="-1">Inbox</h1>
+<p class="intro">
+  Online requests wait here until you approve or decline them. Nothing reaches a customer before you
+  approve.
+</p>
+
+<p class="rd-visually-hidden" aria-live="polite">{{ announcement() }}</p>
+
+@let s = state();
+@switch (s.status) {
+  @case ('loading') {
+    <mat-spinner class="rd-spinner" diameter="40" aria-label="Loading requests" />
+  }
+  @case ('error') {
+    <div class="rd-notice" role="alert">
+      <p>Could not load the inbox. Try again.</p>
+      <button mat-stroked-button type="button" (click)="retry()">Try again</button>
+    </div>
+  }
+  @case ('done') {
+    <ul class="list" aria-label="Requests waiting for you">
+      @for (request of requests(); track request.id) {
+        <li>
+          <app-request-card
+            [request]="request"
+            [formFields]="s.value.form_fields"
+            [businessId]="owner()!.business_id"
+            [timeZone]="owner()!.timezone"
+            (handled)="onHandled($event)"
+          />
+        </li>
+      } @empty {
+        <li class="rd-notice">No requests waiting. New online requests show up here.</li>
+      }
+    </ul>
+  }
+}

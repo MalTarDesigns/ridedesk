@@ -1,0 +1,25 @@
+@use 'tokens';
+
+h1 {
+  margin-bottom: var(--rd-space-1);
+  font-size: var(--rd-font-size-lg);
+
+  &:focus-visible {
+    outline: calc(var(--rd-border-width) * 2) solid var(--rd-color-primary);
+    outline-offset: var(--rd-space-1);
+  }
+}
+
+.intro {
+  margin: 0 0 var(--rd-space-4);
+  color: var(--rd-color-text-muted);
+  font-size: var(--rd-font-size-sm);
+}
+
+.list {
+  display: grid;
+  gap: var(--rd-space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
