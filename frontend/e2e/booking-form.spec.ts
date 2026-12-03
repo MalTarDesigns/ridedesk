@@ -139,7 +139,9 @@ test('quick-add: the note pre-fills the form and marks what to check', async ({ 
     }),
   );
 
-  await page.getByRole('textbox', { name: 'Quick add' }).fill(`${name}, JFK pickup at 9pm, 4 people, Escalade`);
+  await page
+    .getByRole('textbox', { name: 'Quick add' })
+    .fill(`${name}, JFK pickup at 9pm, 4 people, Escalade`);
   await snap(page, 'quick-add');
   await page.getByRole('button', { name: 'Fill in the form' }).click();
 
