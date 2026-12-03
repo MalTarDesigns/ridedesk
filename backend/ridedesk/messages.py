@@ -3,6 +3,12 @@
 The approval inbox (S-8), phone bookings (S-6) and driver assignment (S-7) each
 call one function here. Every attempt is stored in `messages`, sent or failed,
 so the owner can see what went out and when.
+
+The send functions never commit the caller's session. Each message row is
+written in its own short-lived session on the same database, so the record of
+what went out survives even if the caller later rolls back, and the caller's
+pending changes stay the caller's to commit. The booking itself must already be
+committed, because the message row refers to it.
 """
 
 import logging
@@ -125,7 +131,10 @@ def render_message(
 def send_booking_confirmation(
     session: Session, adapters: Adapters, config: BusinessConfig, booking: Booking
 ) -> Message:
-    """Email the customer their confirmation. Call it after the booking is confirmed."""
+    """Email the customer their confirmation and return the stored message.
+
+    Call it once the booking is saved. It does not commit `session`.
+    """
     recipient = _text(booking.fields.get(CUSTOMER_EMAIL)).strip()
     if not recipient:
         raise MessageError("the booking has no customer email")
@@ -149,7 +158,10 @@ def send_driver_details(
     driver: DriverContact,
     channel: Channel,
 ) -> Message:
-    """Send the ride details to the driver by SMS or email."""
+    """Send the ride details to the driver by SMS or email; return the stored message.
+
+    It does not commit `session`.
+    """
     recipient = (driver.phone if channel == Channel.SMS else driver.email) or ""
     if not recipient.strip():
         wanted = "phone number" if channel == Channel.SMS else "email"
@@ -177,7 +189,7 @@ def _send(
     recipient: str,
     recipient_kind: RecipientKind,
 ) -> Message:
-    """Render, send and store one message, then commit.
+    """Render, send and store one message in a session of its own.
 
     A render or provider failure is stored as `failed` with the reason and
     logged, not raised: the booking change that asked for the message has
@@ -226,6 +238,10 @@ def _send(
         message.status = MessageStatus.SENT
         message.provider_message_id = result.provider_message_id
         message.sent_at = datetime.now(UTC)
-    session.add(message)
-    session.commit()
+    # Not the caller's session: committing it would commit their pending
+    # changes, and their rollback would erase the record of a message that left.
+    with Session(session.get_bind(), expire_on_commit=False) as own:
+        own.add(message)
+        own.commit()
+        own.refresh(message)
     return message

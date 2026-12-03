@@ -347,3 +347,34 @@ def test_a_driver_contact_too_long_to_send_is_refused(
         send_driver_details(session, adapters, car_service, booking, driver, channel)
 
     assert outbox(adapters) == []
+
+
+def test_a_send_does_not_commit_the_callers_pending_changes(
+    session: Session, adapters: Adapters, car_service: BusinessConfig
+) -> None:
+    booking = make_booking(session, CUSTOMER)
+    booking.status = BookingStatus.DECLINED  # the caller's change, not yet committed
+
+    send_booking_confirmation(session, adapters, car_service, booking)
+
+    assert session.in_transaction()
+    assert booking.status == BookingStatus.DECLINED
+    with Session(session.get_bind()) as elsewhere:
+        stored = elsewhere.get_one(Booking, booking.id)
+        assert stored.status == BookingStatus.CONFIRMED  # still only the caller's
+
+
+def test_the_record_of_a_send_survives_the_callers_rollback(
+    session: Session, adapters: Adapters, car_service: BusinessConfig
+) -> None:
+    booking = make_booking(session, CUSTOMER)
+    booking_id = booking.id
+    booking.status = BookingStatus.DECLINED
+
+    message = send_booking_confirmation(session, adapters, car_service, booking)
+    session.rollback()
+
+    assert session.get_one(Booking, booking_id).status == BookingStatus.CONFIRMED
+    with Session(session.get_bind()) as elsewhere:
+        stored = elsewhere.get_one(Message, message.id)
+        assert (stored.status, stored.booking_id) == ("sent", booking_id)
