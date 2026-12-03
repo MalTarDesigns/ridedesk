@@ -1,6 +1,6 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, HttpStatusCode } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
-import { Observable, catchError, map, of, switchMap, tap } from 'rxjs';
+import { Observable, catchError, map, of, switchMap, tap, throwError } from 'rxjs';
 
 export interface Owner {
   email: string;
@@ -31,11 +31,21 @@ export class AuthService {
       .pipe(switchMap(() => this.loadOwner()));
   }
 
-  /** The owner from the session cookie, or null when there is no valid session. */
+  /**
+   * The owner from the session cookie, or null when there is no valid session.
+   * Only a 401 means "not logged in". Any other failure is passed on, so an
+   * outage shows a retry instead of a login screen that would not work either.
+   */
   restore(): Observable<Owner | null> {
     const known = this.ownerState();
     if (known) return of(known);
-    return this.loadOwner().pipe(catchError(() => of(null)));
+    return this.loadOwner().pipe(
+      catchError((error: unknown) =>
+        error instanceof HttpErrorResponse && error.status === HttpStatusCode.Unauthorized
+          ? of(null)
+          : throwError(() => error),
+      ),
+    );
   }
 
   logout(): Observable<void> {

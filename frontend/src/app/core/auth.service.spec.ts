@@ -47,6 +47,14 @@ describe('AuthService', () => {
     expect(await result).toBeNull();
   });
 
+  it('passes on errors other than 401, so a server outage is not mistaken for a logout', async () => {
+    const result = firstValueFrom(auth.restore());
+    http.expectOne('/v1/auth/me').flush(null, { status: 503, statusText: 'Unavailable' });
+
+    await expect(result).rejects.toMatchObject({ status: 503 });
+    expect(auth.owner()).toBeNull();
+  });
+
   it('restores from memory without asking the API again', async () => {
     const first = firstValueFrom(auth.restore());
     http.expectOne('/v1/auth/me').flush(OWNER);

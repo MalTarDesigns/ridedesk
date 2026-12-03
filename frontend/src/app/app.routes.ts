@@ -8,6 +8,11 @@ export const routes: Routes = [
     loadComponent: () => import('./login/login-page').then((m) => m.LoginPage),
   },
   {
+    path: 'unavailable',
+    title: 'Cannot connect | RideDesk',
+    loadComponent: () => import('./core/unavailable-page').then((m) => m.UnavailablePage),
+  },
+  {
     path: '',
     canActivate: [authGuard],
     loadComponent: () => import('./shell/shell').then((m) => m.Shell),

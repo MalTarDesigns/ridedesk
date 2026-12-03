@@ -7,6 +7,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { Router } from '@angular/router';
 import { AuthService } from '../core/auth.service';
+import { safeNext } from '../core/safe-next';
 
 @Component({
   selector: 'app-login-page',
@@ -49,20 +50,23 @@ export class LoginPage {
       next: () => void this.router.navigateByUrl(this.safeNext()),
       error: (error: unknown) => {
         this.submitting.set(false);
-        this.error.set(
-          error instanceof HttpErrorResponse && error.status === HttpStatusCode.Unauthorized
-            ? 'That email and password do not match an account.'
-            : 'Could not reach RideDesk. Check your connection and try again.',
-        );
+        this.error.set(loginError(error));
       },
     });
   }
 
-  /** Only paths inside this app, so a crafted link cannot send the owner elsewhere. */
   private safeNext(): string {
-    const next = this.next();
-    return next?.startsWith('/') && !next.startsWith('//') && next !== '/login'
-      ? next
-      : '/bookings';
+    return safeNext(this.next());
   }
+}
+
+function loginError(error: unknown): string {
+  const status = error instanceof HttpErrorResponse ? error.status : 0;
+  if (status === HttpStatusCode.Unauthorized) {
+    return 'That email and password do not match an account.';
+  }
+  if (status === HttpStatusCode.TooManyRequests) {
+    return 'Too many attempts. Wait a few minutes, then try again.';
+  }
+  return 'Could not reach RideDesk. Check your connection and try again.';
 }

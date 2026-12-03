@@ -76,6 +76,17 @@ describe('LoginPage', () => {
     expect(navigate).not.toHaveBeenCalled();
   });
 
+  it('asks the owner to wait after too many attempts', async () => {
+    login.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 429 })));
+    const fixture = await render();
+    fill(fixture.nativeElement, 'owner@example.com', 'wrong');
+    await submit(fixture);
+
+    expect(fixture.nativeElement.querySelector('[role="alert"]').textContent).toContain(
+      'Too many attempts. Wait a few minutes, then try again.',
+    );
+  });
+
   it('checks the fields before calling the API', async () => {
     const fixture = await render();
     fill(fixture.nativeElement, 'not-an-email', '');
