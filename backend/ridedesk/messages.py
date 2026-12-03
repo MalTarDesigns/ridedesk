@@ -13,7 +13,7 @@ committed, because the message row refers to it.
 
 import logging
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -31,6 +31,7 @@ from ridedesk.models import (
     Channel,
     Message,
     MessageStatus,
+    OnlinePaymentLink,
     RecipientKind,
 )
 from ridedesk.payments import LinkLog, booking_number, payment_instructions
@@ -41,6 +42,7 @@ logger = logging.getLogger(__name__)
 # Template keys the core sends. Each vertical's config supplies the text.
 CONFIRMATION = "confirmation"
 DRIVER_ASSIGNMENT = "driver_assignment"
+REMINDER = "reminder"
 
 # Form-field keys the core reads, fixed in the same way as the pricing keys.
 CUSTOMER_EMAIL = "email"
@@ -189,6 +191,116 @@ def send_driver_details(
     )
 
 
+@dataclass
+class Composed:
+    """A rendered message, not yet saved, and the payment links its text carries.
+
+    Save both together: each link row is how a payment is matched to the link
+    the customer was sent.
+    """
+
+    message: Message
+    links: list[OnlinePaymentLink] = field(default_factory=list)
+
+
+def compose(
+    session: Session,
+    adapters: Adapters,
+    config: BusinessConfig,
+    booking: Booking,
+    *,
+    kind: str,
+    channel: Channel,
+    recipient: str,
+    recipient_kind: RecipientKind,
+) -> Composed:
+    """Render one message into an unsaved `pending` row, ready to deliver.
+
+    A render failure leaves it `failed` with the reason instead. A recipient
+    that is too long, or a channel turned off, raises MessageError, so nothing
+    is stored. Payment links are made only when the template uses them.
+    """
+    if len(recipient) > MAX_EMAIL:
+        # No real address or number is this long; refuse rather than truncate.
+        raise MessageError(f"the recipient is longer than {MAX_EMAIL} characters")
+    _check_channel(adapters, channel)
+    business = session.get_one(Business, booking.business_id)
+    # Keeps a row for each payment link the message carries, stored with it.
+    links = LinkLog(adapters.payments)
+    message = Message(
+        # Set now, not on insert, so the email can carry it as its idempotency key.
+        id=uuid.uuid4(),
+        business_id=booking.business_id,
+        booking_id=booking.id,
+        channel=channel,
+        recipient=recipient,
+        recipient_kind=recipient_kind,
+        type=kind,
+        body="",
+        status=MessageStatus.PENDING,
+    )
+    try:
+        subject, body = render_message(config, business, booking, kind, links)
+    except Exception as error:
+        _record_failure(message, error)
+        return Composed(message, links.rows)
+    if channel == Channel.EMAIL:
+        message.subject, message.body = subject, body
+    else:
+        message.body = f"{subject}\n{body}"
+    return Composed(message, links.rows)
+
+
+def deliver(adapters: Adapters, config: BusinessConfig, message: Message) -> None:
+    """Send a composed message through its channel and record the outcome on it.
+
+    A provider failure is recorded as `failed` with the reason and logged, not
+    raised. A channel turned off since the message was composed raises
+    MessageError. The caller saves the row.
+    """
+    _check_channel(adapters, Channel(message.channel))
+    try:
+        result: SendResult
+        if message.channel == Channel.EMAIL:
+            result = adapters.email.send(
+                EmailMessage(
+                    to=message.recipient,
+                    subject=message.subject or "",
+                    body=message.body,
+                    reply_to=config.profile.contact.email,
+                    # A retry by the provider client, or of an approval, sends once.
+                    idempotency_key=str(message.id),
+                )
+            )
+        else:
+            result = adapters.sms.send(SmsMessage(to=message.recipient, body=message.body))
+    except Exception as error:
+        _record_failure(message, error)
+    else:
+        message.status = MessageStatus.SENT
+        message.provider_message_id = result.provider_message_id
+        message.sent_at = datetime.now(UTC)
+
+
+def _check_channel(adapters: Adapters, channel: Channel) -> None:
+    sender = adapters.email if channel == Channel.EMAIL else adapters.sms
+    if isinstance(sender, Disabled):
+        raise MessageError(f"{channel} is turned off for this deployment")
+
+
+def _record_failure(message: Message, error: Exception) -> None:
+    # Logged without the recipient or the text, which are customer data.
+    logger.warning(
+        "%s %s for booking %s failed: %s",
+        message.channel,
+        message.type,
+        message.booking_id,
+        type(error).__name__,
+    )
+    message.status = MessageStatus.FAILED
+    message.error = str(error) or type(error).__name__
+
+
 def _send(
     session: Session,
     adapters: Adapters,
@@ -206,59 +318,24 @@ def _send(
     logged, not raised: the booking change that asked for the message has
     already happened, and the owner sees the failure beside the booking.
     """
-    if len(recipient) > MAX_EMAIL:
-        # No real address or number is this long; refuse rather than truncate.
-        raise MessageError(f"the recipient is longer than {MAX_EMAIL} characters")
-    sender = adapters.email if channel == Channel.EMAIL else adapters.sms
-    if isinstance(sender, Disabled):
-        raise MessageError(f"{channel} is turned off for this deployment")
-    business = session.get_one(Business, booking.business_id)
-    # Keeps a row for each payment link the message carries, stored with it.
-    links = LinkLog(adapters.payments)
-    message = Message(
-        # Set now, not on insert, so the email can carry it as its idempotency key.
-        id=uuid.uuid4(),
-        business_id=booking.business_id,
-        booking_id=booking.id,
+    composed = compose(
+        session,
+        adapters,
+        config,
+        booking,
+        kind=kind,
         channel=channel,
         recipient=recipient,
         recipient_kind=recipient_kind,
-        type=kind,
-        body="",
     )
-    try:
-        subject, body = render_message(config, business, booking, kind, links)
-        result: SendResult
-        if channel == Channel.EMAIL:
-            message.subject, message.body = subject, body
-            result = adapters.email.send(
-                EmailMessage(
-                    to=recipient,
-                    subject=subject,
-                    body=body,
-                    reply_to=config.profile.contact.email,
-                    idempotency_key=str(message.id),
-                )
-            )
-        else:
-            message.body = f"{subject}\n{body}"
-            result = adapters.sms.send(SmsMessage(to=recipient, body=message.body))
-    except Exception as error:
-        # Logged without the recipient or the text, which are customer data.
-        logger.warning(
-            "%s %s for booking %s failed: %s", channel, kind, booking.id, type(error).__name__
-        )
-        message.status = MessageStatus.FAILED
-        message.error = str(error) or type(error).__name__
-    else:
-        message.status = MessageStatus.SENT
-        message.provider_message_id = result.provider_message_id
-        message.sent_at = datetime.now(UTC)
+    message = composed.message
+    if message.status == MessageStatus.PENDING:
+        deliver(adapters, config, message)
     # Not the caller's session: committing it would commit their pending
     # changes, and their rollback would erase the record of a message that left.
     with Session(session.get_bind(), expire_on_commit=False) as own:
         own.add(message)
-        own.add_all(links.rows)
+        own.add_all(composed.links)
         own.commit()
         own.refresh(message)
     return message

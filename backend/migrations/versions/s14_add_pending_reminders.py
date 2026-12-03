@@ -1,7 +1,7 @@
 """pending reminders: two message statuses and one reminder per booking
 
 Revision ID: s14_reminders
-Revises: s13_stripe
+Revises: s13_payment_links
 Create Date: 2026-12-03
 
 Named for its story rather than numbered, because S-14 was built beside other
@@ -15,7 +15,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "s14_reminders"
-down_revision: str | None = "s13_stripe"
+down_revision: str | None = "s13_payment_links"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
