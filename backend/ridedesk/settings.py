@@ -1,8 +1,8 @@
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import SecretStr
+from pydantic import SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -10,6 +10,10 @@ class Settings(BaseSettings):
     """Runtime settings, read from RIDEDESK_* environment variables."""
 
     model_config = SettingsConfigDict(env_prefix="RIDEDESK_", env_file=".env", extra="ignore")
+
+    # Production refuses mock email and SMS, so real customers never get a
+    # confirmation that silently went nowhere.
+    env: Literal["development", "production"] = "development"
 
     # The default matches the local Docker Compose database. Every other
     # environment sets RIDEDESK_DATABASE_URL.
@@ -31,7 +35,7 @@ class Settings(BaseSettings):
     # "database" reads availability from the bookings table, so it survives a
     # restart. "mock" keeps events in memory, for tests.
     calendar_provider: Literal["mock", "database"] = "database"
-    email_provider: Literal["mock"] = "mock"
+    email_provider: Literal["mock", "resend"] = "mock"
     sms_provider: Literal["mock"] = "mock"
     payments_provider: Literal["mock"] = "mock"
     llm_provider: Literal["mock", "anthropic"] = "mock"
@@ -43,6 +47,25 @@ class Settings(BaseSettings):
 
     # Google Maps Platform key with the Routes API enabled.
     google_maps_api_key: SecretStr | None = None
+
+    # Resend, when RIDEDESK_EMAIL_PROVIDER=resend. The sender's domain must be
+    # verified in Resend, for example "Example Rides <bookings@example.com>".
+    resend_api_key: SecretStr | None = None
+    email_from: str | None = None
+
+    @model_validator(mode="after")
+    def _no_mock_messages_in_production(self) -> Self:
+        if self.env == "production":
+            mocks = [
+                f"RIDEDESK_{name.upper()}"
+                for name in ("email_provider", "sms_provider")
+                if getattr(self, name) == "mock"
+            ]
+            if mocks:
+                raise ValueError(
+                    f"RIDEDESK_ENV=production refuses mock providers: {', '.join(mocks)}"
+                )
+        return self
 
 
 @lru_cache

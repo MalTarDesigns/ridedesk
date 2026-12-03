@@ -14,7 +14,7 @@ from sqlalchemy import create_engine
 from ridedesk.adapters.calendar import CalendarProvider, DatabaseCalendar, MockCalendar
 from ridedesk.adapters.llm import AnthropicLlm, LlmClient, MockLlm
 from ridedesk.adapters.maps import GoogleMaps, MapsProvider, MockMaps
-from ridedesk.adapters.messages import EmailSender, MockEmail, MockSms, SmsSender
+from ridedesk.adapters.messages import EmailSender, MockEmail, MockSms, ResendEmail, SmsSender
 from ridedesk.adapters.payments import MockPayments, PaymentProvider
 from ridedesk.settings import Settings
 
@@ -56,7 +56,18 @@ CALENDAR: dict[str, Callable[[Settings], CalendarProvider]] = {
     "mock": lambda _: MockCalendar(),
     "database": database_calendar,
 }
-EMAIL: dict[str, Callable[[Settings], EmailSender]] = {"mock": lambda _: MockEmail()}
+
+
+def _resend(settings: Settings) -> EmailSender:
+    if settings.resend_api_key is None or not settings.email_from:
+        raise ProviderNotConfiguredError("set RIDEDESK_RESEND_API_KEY and RIDEDESK_EMAIL_FROM")
+    return ResendEmail(settings.resend_api_key.get_secret_value(), settings.email_from)
+
+
+EMAIL: dict[str, Callable[[Settings], EmailSender]] = {
+    "mock": lambda _: MockEmail(),
+    "resend": _resend,
+}
 SMS: dict[str, Callable[[Settings], SmsSender]] = {"mock": lambda _: MockSms()}
 PAYMENTS: dict[str, Callable[[Settings], PaymentProvider]] = {"mock": lambda _: MockPayments()}
 
