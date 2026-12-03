@@ -103,7 +103,7 @@ cd frontend && npm ci && npm start                       # in a second terminal,
 - To create the owner of a real business, run `python -m ridedesk.cli create-owner --business <slug> --email <email>`. Each business has one owner, and an email owns one business. The password is read from a prompt, so it never lands in shell history or a file. Scripts and CI can set `RIDEDESK_OWNER_PASSWORD` instead; with Docker, pass `-e RIDEDESK_OWNER_PASSWORD` with no value so it is copied from your environment.
 - The dashboard's dev server proxies `/v1` to `RIDEDESK_API_URL` (default `http://localhost:8000`), so the browser sees one origin and no CORS setup is needed.
 
-CI's `compose-smoke` job starts the Docker stack on every PR and checks the API and the dashboard answer.
+The steps without Docker were run as written from a fresh clone on 12/03/2026: the API answered its health check, and the owner logged in through the dashboard. The Docker path is proven by CI's `compose-smoke` job, which starts the stack on every PR and checks the API and the dashboard answer.
 
 ## Testing and CI
 
