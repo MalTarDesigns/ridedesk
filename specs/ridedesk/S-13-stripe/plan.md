@@ -2,11 +2,11 @@
 
 ## Status
 
-**State:** done, waiting for the rebase
+**State:** done, in review
 **Updated:** 2026-12-03
-**Now:** Branch `feat/s-13-stripe` is rebased onto `feat/s-12-manual-payments` (c1f6b0c, which has S-6 to S-11 and the rebased S-12) and pushed, with no PR yet. One more rebase follows once S-12 sits on the final S-10, then the PR opens against `feat/s-12-manual-payments`.
-**Done:** Tasks 1 to 5, and the rebase. Verify green: ruff, ruff format, mypy strict, pytest 740 passed and 14 skipped (the skips are live provider runs that need keys, four of them Stripe). Frontend lint, format, unit tests and build green, and Playwright 14 passed against a seeded backend (`tmp/s13-e2e.txt`; S-13 changes no screen). Migration `s13_stripe` downgrades to `s12_payments` and upgrades again (`tmp/s13-migration.txt`). With signature verification switched off, the four bad-signature webhook tests fail (`tmp/s13-webhook-mutation.txt`).
-**Next:** The last rebase, then the PR. If public rate limits land on S-10's public routes, keep `/v1/webhooks/stripe` out of them: Stripe is the caller and its signature is checked first.
+**Now:** Rebased onto the final S-12 (`feat/s-12-manual-payments` c845871, PR #12). The PR is opened against that branch.
+**Done:** Tasks 1 to 5 and both rebases. Verify green: ruff, ruff format, mypy strict, pytest 821 passed and 14 skipped (the skips are live provider runs that need keys, four of them Stripe). Frontend lint, format, unit tests and build green, and Playwright 15 passed against a seeded backend (`tmp/s13-e2e.txt`; S-13 changes no screen). Migration `s13_stripe` downgrades to `s12_payments` and upgrades again (`tmp/s13-migration.txt`). With signature verification switched off, the four bad-signature webhook tests fail (`tmp/s13-webhook-mutation.txt`). The webhook is outside S-10's public rate limits and 32 KiB body cap, proven by `test_the_webhook_is_outside_the_public_rate_limits_and_body_cap`.
+**Next:** Review and merge after PR #12.
 **Blockers:** None.
 **Notes:** A live Stripe key (`sk_live_`, `rk_live_`) stops the app unless `RIDEDESK_ENV=production`. The Alembic revision is `s13_stripe` after `s12_payments`, the single head. Link amounts follow `booking_total()`, so the owner's price (S-6) wins over the quote, with a test. Tests build settings with `tests.factories.suite_settings`.
 

@@ -265,3 +265,18 @@ def test_the_webhook_ignores_the_owner_origin_check_and_session_cookie(stripe_ap
 
     assert foreign.json()["recorded"] is True  # signed, so the foreign Origin does not matter
     assert unsigned.status_code == 400  # the owner's cookie is no credential here
+
+
+def test_the_webhook_is_outside_the_public_rate_limits_and_body_cap(stripe_api: Api) -> None:
+    business, booking = business_with_booking(stripe_api)
+    # More deliveries than the public booking limit (5 per address), the last
+    # one larger than the public body cap (32 KiB). Stripe sends from a few
+    # addresses and events can be large, so neither applies here.
+    events = [checkout_completed(business, booking, payment_status="unpaid") for _ in range(6)]
+    big = checkout_completed(business, booking)
+    big["data"]["object"]["custom_text"] = {"submit": {"message": "x" * 40_000}}
+
+    answers = [deliver(stripe_api, event) for event in [*events, big]]
+
+    assert [answer.status_code for answer in answers] == [200] * 7
+    assert answers[-1].json() == {"recorded": True, "detail": "payment recorded"}
