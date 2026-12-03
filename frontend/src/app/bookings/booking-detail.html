@@ -54,6 +54,14 @@
           } @else {
             <p class="muted">No quote yet. Some pricing details are missing.</p>
           }
+          @if (v.ownerPrice; as price) {
+            <dl class="rows owner-price">
+              <div class="total">
+                <dt>Your price</dt>
+                <dd>{{ price }}</dd>
+              </div>
+            </dl>
+          }
         </section>
 
         <section aria-labelledby="request-title">

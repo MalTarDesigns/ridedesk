@@ -45,6 +45,21 @@ describe('BookingDetail', () => {
     expect(fixture.nativeElement.textContent).not.toContain('Needs a look');
   });
 
+  it('shows the owner price on a phone booking next to the quote', async () => {
+    const fixture = await render();
+    http
+      .expectOne('/v1/businesses/b-1/bookings/k-1')
+      .flush(aBooking({ source: 'phone', status: 'confirmed', owner_price: '200.00' }));
+    await fixture.whenStable();
+    const text: string = fixture.nativeElement.textContent;
+
+    expect(text).toContain('Confirmed');
+    expect(text).toContain('$180.00');
+    expect(fixture.nativeElement.querySelector('.owner-price').textContent).toContain(
+      'Your price$200.00',
+    );
+  });
+
   it('says so when the booking cannot be loaded', async () => {
     const fixture = await render('missing');
     http
