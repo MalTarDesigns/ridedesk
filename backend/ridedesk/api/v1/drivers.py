@@ -9,10 +9,11 @@ from pydantic import BaseModel, BeforeValidator, ConfigDict, StringConstraints
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ridedesk.api.deps import ConfigDep, SessionDep, unprocessable
+from ridedesk.api.deps import AdaptersDep, ConfigDep, SessionDep, unprocessable
 from ridedesk.api.v1.bookings import BookingOut, booking_out, owned_booking
 from ridedesk.auth import OwnedBusinessIdDep
-from ridedesk.models import Driver
+from ridedesk.messages import DriverContact, MessageError, send_driver_details
+from ridedesk.models import Channel, Driver, MessageStatus
 
 router = APIRouter(tags=["drivers"])
 
@@ -135,3 +136,48 @@ def assign_driver(
     booking.driver_id = body.driver_id
     session.commit()
     return booking_out(booking, config, datetime.now(UTC))
+
+
+class DriverDetailsRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    channel: Channel
+
+
+class DriverDetailsResult(BaseModel):
+    """Whether the ride details reached the driver. Not sending never fails the request."""
+
+    sent: bool
+    # Why they did not go out: no phone or email for the driver, the channel is
+    # turned off, or the provider failed (that attempt is stored in messages).
+    problem: str | None
+
+
+@router.post(
+    "/businesses/{business_id}/bookings/{booking_id}/driver/details",
+    responses={
+        **_OWNER_ONLY,
+        status.HTTP_409_CONFLICT: {"description": "The ride has no driver yet"},
+    },
+)
+def send_ride_details_to_driver(
+    body: DriverDetailsRequest,
+    business_id: OwnedBusinessIdDep,
+    booking_id: uuid.UUID,
+    config: ConfigDep,
+    adapters: AdaptersDep,
+    session: SessionDep,
+) -> DriverDetailsResult:
+    """Send the assigned driver the ride details by SMS or email, when the owner asks."""
+    booking = owned_booking(session, business_id, booking_id)
+    if booking.driver_id is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Assign a driver first")
+    driver = session.get_one(Driver, booking.driver_id)
+    contact = DriverContact(name=driver.name, phone=driver.phone, email=driver.email)
+    try:
+        message = send_driver_details(session, adapters, config, booking, contact, body.channel)
+    except MessageError as error:
+        return DriverDetailsResult(sent=False, problem=str(error))
+    if message.status != MessageStatus.SENT:
+        return DriverDetailsResult(sent=False, problem=message.error or "the send failed")
+    return DriverDetailsResult(sent=True, problem=None)

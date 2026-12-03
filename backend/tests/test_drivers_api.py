@@ -6,9 +6,12 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ridedesk.models import Booking, BookingSource, BookingStatus
+from ridedesk.adapters.registry import build_adapters
+from ridedesk.models import Booking, BookingSource, BookingStatus, Message
+from ridedesk.settings import Settings
 from tests.api_helpers import TIMEZONE, Api
 from tests.test_bookings_api import book
 
@@ -61,6 +64,7 @@ def stored_booking(
         ("POST", "/drivers"),
         ("PUT", f"/drivers/{uuid.uuid4()}"),
         ("PUT", f"/bookings/{uuid.uuid4()}/driver"),
+        ("POST", f"/bookings/{uuid.uuid4()}/driver/details"),
     ],
 )
 def test_every_driver_route_rejects_a_request_that_is_not_logged_in(
@@ -71,7 +75,7 @@ def test_every_driver_route_rejects_a_request_that_is_not_logged_in(
     response = api.client.request(
         method,
         f"/v1/businesses/{business}{path}",
-        json={"name": "Sam", "phone": "1", "driver_id": None},
+        json={"name": "Sam", "phone": "1", "driver_id": None, "channel": "sms"},
     )
 
     assert response.status_code == 401
@@ -286,3 +290,114 @@ def test_assigning_a_driver_clears_the_warning(api: Api) -> None:
     response = api.client.put(assign_url(business, ride), json={"driver_id": sam["id"]})
 
     assert response.json()["needs_driver"] is False
+
+
+# The test vertical has no driver template, so these businesses add one.
+DRIVER_TEMPLATE = {
+    "templates": {
+        "driver_assignment": {"subject": "Ride {booking_number}", "body": "Pickup {pickup_time}"}
+    }
+}
+
+
+def details_url(business_id: uuid.UUID, booking_id: object) -> str:
+    return f"/v1/businesses/{business_id}/bookings/{booking_id}/driver/details"
+
+
+def ride_with_driver(api: Api, **driver: Any) -> tuple[uuid.UUID, str]:
+    """A logged-in owner's ride two days out, with a driver on it."""
+    business = api.business(overrides=DRIVER_TEMPLATE)
+    api.log_in_as_owner(business)
+    sam = add_driver(api, business, **driver)
+    ride = stored_booking(api, business, datetime.now(LOCAL) + timedelta(days=2))
+    api.client.put(assign_url(business, ride), json={"driver_id": sam["id"]})
+    return business, ride
+
+
+def driver_messages(api: Api, booking_id: str) -> list[Message]:
+    with Session(api.engine) as session:
+        query = select(Message).where(Message.booking_id == uuid.UUID(booking_id))
+        return list(session.scalars(query))
+
+
+@pytest.mark.parametrize(
+    ("channel", "recipient"), [("sms", "+1 555 0101"), ("email", "sam@example.com")]
+)
+def test_the_owner_sends_the_ride_details_to_the_driver(
+    api: Api, channel: str, recipient: str
+) -> None:
+    business, ride = ride_with_driver(api, email="sam@example.com")
+
+    response = api.client.post(details_url(business, ride), json={"channel": channel})
+
+    assert response.status_code == 200
+    assert response.json() == {"sent": True, "problem": None}
+    [message] = driver_messages(api, ride)
+    assert (message.channel, message.recipient, message.recipient_kind) == (
+        channel,
+        recipient,
+        "driver",
+    )
+    assert message.type == "driver_assignment"
+    assert message.status == "sent"
+
+
+def test_a_driver_without_an_email_is_told_apart_and_nothing_is_sent(api: Api) -> None:
+    business, ride = ride_with_driver(api, email=None)
+
+    response = api.client.post(details_url(business, ride), json={"channel": "email"})
+
+    assert response.status_code == 200
+    assert response.json() == {"sent": False, "problem": "the driver has no email"}
+    assert driver_messages(api, ride) == []
+
+
+def test_a_channel_turned_off_says_so_and_nothing_is_sent(api: Api) -> None:
+    business, ride = ride_with_driver(api)
+    api.app.state.adapters = build_adapters(Settings(_env_file=None, sms_provider="disabled"))
+
+    response = api.client.post(details_url(business, ride), json={"channel": "sms"})
+
+    assert response.status_code == 200
+    assert response.json() == {"sent": False, "problem": "sms is turned off for this deployment"}
+    assert driver_messages(api, ride) == []
+
+
+def test_a_failed_send_is_reported_and_stored(api: Api) -> None:
+    # No driver template in the test vertical: the attempt is stored as failed.
+    business = api.business()
+    api.log_in_as_owner(business)
+    sam = add_driver(api, business)
+    ride = stored_booking(api, business, datetime.now(LOCAL) + timedelta(days=2))
+    api.client.put(assign_url(business, ride), json={"driver_id": sam["id"]})
+
+    response = api.client.post(details_url(business, ride), json={"channel": "sms"})
+
+    assert response.status_code == 200
+    assert response.json()["sent"] is False
+    assert "driver_assignment" in response.json()["problem"]
+    [message] = driver_messages(api, ride)
+    assert message.status == "failed"
+
+
+def test_a_ride_without_a_driver_cannot_send_details(api: Api) -> None:
+    business = api.business(overrides=DRIVER_TEMPLATE)
+    api.log_in_as_owner(business)
+    ride = stored_booking(api, business, datetime.now(LOCAL) + timedelta(days=2))
+
+    response = api.client.post(details_url(business, ride), json={"channel": "sms"})
+
+    assert response.status_code == 409
+    assert driver_messages(api, ride) == []
+
+
+def test_ride_details_for_another_businesss_booking_are_404(api: Api) -> None:
+    theirs, their_ride = ride_with_driver(api)
+    mine = api.business()
+    api.log_in_as_owner(mine)
+
+    crossed = api.client.post(details_url(mine, their_ride), json={"channel": "sms"})
+    direct = api.client.post(details_url(theirs, their_ride), json={"channel": "sms"})
+
+    assert (crossed.status_code, direct.status_code) == (404, 404)
+    assert driver_messages(api, their_ride) == []
