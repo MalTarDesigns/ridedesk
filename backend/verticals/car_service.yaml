@@ -128,10 +128,14 @@ templates:
 
       Booking number: {booking_number}
   reminder:
-    subject: "Reminder: your ride tomorrow at {pickup_time}"
+    # Names the day rather than saying "tomorrow": a ride confirmed late, or a
+    # longer reminders.hours_before, would make "tomorrow" wrong.
+    subject: "Reminder: your ride on {pickup_at}"
     body: |
-      Hi {name}, this is a reminder of your ride tomorrow at
-      {pickup_time} from {pickup}. Reply to this message if anything changed.
+      Hi {name}, this is a reminder of your ride on {pickup_at}
+      from {pickup}. Reply to this message if anything changed.
+
+      Booking number: {booking_number}
   driver_assignment:
     subject: "Ride {booking_number}: {pickup_at}"
     body: |
