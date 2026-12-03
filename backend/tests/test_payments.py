@@ -248,6 +248,9 @@ class RecordingPayments(MockPayments):
 
 
 class DownPayments:
+    def deactivate_link(self, provider_reference: str) -> None:
+        raise ConnectionError("stripe is down")
+
     def create_link(
         self,
         amount: Decimal,

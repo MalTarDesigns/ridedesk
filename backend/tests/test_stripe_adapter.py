@@ -20,6 +20,10 @@ from tests.factories import suite_settings
 class FakePaymentLinks:
     def __init__(self) -> None:
         self.sent: list[dict[str, Any]] = []
+        self.updated: list[tuple[str, dict[str, Any]]] = []
+
+    def update(self, payment_link: str, params: dict[str, Any]) -> None:
+        self.updated.append((payment_link, params))
 
     def create(self, params: dict[str, Any]) -> SimpleNamespace:
         self.sent.append(params)
@@ -139,3 +143,11 @@ def test_the_stripe_client_times_out_after_ten_seconds_and_retries_twice(
     assert built["key"] == "sk_test_x"
     assert built["max_network_retries"] == 2
     assert built["http_client"]._timeout == 10
+
+
+def test_deactivating_a_link_sets_it_inactive_at_stripe() -> None:
+    stripe, links = fake_stripe()
+
+    stripe.deactivate_link("plink_test_1")
+
+    assert links.updated == [("plink_test_1", {"active": False})]

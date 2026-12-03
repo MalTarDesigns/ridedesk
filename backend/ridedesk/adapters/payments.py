@@ -37,8 +37,18 @@ class PaymentProvider(Protocol):
         """
         ...
 
+    def deactivate_link(self, provider_reference: str) -> None:
+        """Turn the link off, so the customer can no longer pay through it."""
+        ...
+
 
 class MockPayments:
+    def __init__(self) -> None:
+        self.deactivated: list[str] = []
+
+    def deactivate_link(self, provider_reference: str) -> None:
+        self.deactivated.append(provider_reference)
+
     def create_link(
         self,
         amount: Decimal,
@@ -98,6 +108,10 @@ class StripePayments:
 
     def __init__(self, client: StripeClient) -> None:
         self._client = client
+
+    def deactivate_link(self, provider_reference: str) -> None:
+        # A deactivated link shows the customer a page saying so.
+        self._client.v1.payment_links.update(provider_reference, params={"active": False})
 
     def create_link(
         self,

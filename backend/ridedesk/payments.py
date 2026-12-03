@@ -6,7 +6,8 @@ it is read, so it can never drift from what was recorded.
 """
 
 import logging
-from collections.abc import Iterable
+import uuid
+from collections.abc import Iterable, Mapping
 from decimal import Decimal
 from enum import StrEnum
 
@@ -15,9 +16,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ridedesk.adapters.manual import PaymentDue, manual_method
-from ridedesk.adapters.payments import PaymentProvider
+from ridedesk.adapters.payments import PaymentLink, PaymentProvider
 from ridedesk.config.schema import BusinessConfig, PaymentMethod
-from ridedesk.models import Booking, BookingStatus, Payment, PaymentKind
+from ridedesk.models import Booking, BookingStatus, OnlinePaymentLink, Payment, PaymentKind
 
 logger = logging.getLogger(__name__)
 
@@ -265,6 +266,82 @@ def record_provider_payment(
         online=True,
     )
     return inserted
+
+
+class LinkLog:
+    """A payments provider that keeps a row for each link it makes.
+
+    `_send` renders through one, then stores `rows` with the message, so every
+    link a customer was sent can be found again (to deactivate it, or to check
+    a payment against it).
+    """
+
+    def __init__(self, provider: PaymentProvider) -> None:
+        self._provider = provider
+        self.rows: list[OnlinePaymentLink] = []
+
+    def create_link(
+        self,
+        amount: Decimal,
+        currency: str,
+        reference: str,
+        *,
+        metadata: Mapping[str, str] | None = None,
+    ) -> PaymentLink:
+        link = self._provider.create_link(amount, currency, reference, metadata=metadata)
+        meta = metadata or {}
+        self.rows.append(
+            OnlinePaymentLink(
+                business_id=uuid.UUID(meta[LINK_BUSINESS_ID]),
+                booking_id=uuid.UUID(meta[LINK_BOOKING_ID]),
+                method=meta[LINK_METHOD],
+                provider_reference=link.provider_reference,
+                amount=link.amount,
+                currency=link.currency,
+            )
+        )
+        return link
+
+    def deactivate_link(self, provider_reference: str) -> None:
+        self._provider.deactivate_link(provider_reference)
+
+
+def deactivate_links(
+    session: Session,
+    payments: PaymentProvider,
+    *,
+    business_id: uuid.UUID,
+    booking_id: uuid.UUID | None = None,
+    method: str | None = None,
+) -> None:
+    """Turn off the business's active links, for one booking or one method. The caller commits.
+
+    A link the provider could not turn off stays active and is logged, so a
+    later call tries it again.
+    """
+    query = select(OnlinePaymentLink).where(
+        OnlinePaymentLink.business_id == business_id, OnlinePaymentLink.active.is_(True)
+    )
+    if booking_id is not None:
+        query = query.where(OnlinePaymentLink.booking_id == booking_id)
+    if method is not None:
+        query = query.where(OnlinePaymentLink.method == method)
+    for link in session.scalars(query):
+        try:
+            payments.deactivate_link(link.provider_reference)
+        except Exception as error:
+            logger.warning("deactivating payment link %s failed: %s", link.id, type(error).__name__)
+        else:
+            link.active = False
+
+
+def deactivate_links_of_disabled_methods(
+    session: Session, payments: PaymentProvider, config: BusinessConfig, business_id: uuid.UUID
+) -> None:
+    """Turn off the links of every online method the business has turned off. The caller commits."""
+    for method in config.payment_methods:
+        if method.kind == "automatic" and not method.enabled:
+            deactivate_links(session, payments, business_id=business_id, method=method.key)
 
 
 def _online_line(

@@ -33,7 +33,7 @@ from ridedesk.models import (
     MessageStatus,
     RecipientKind,
 )
-from ridedesk.payments import booking_number, payment_instructions
+from ridedesk.payments import LinkLog, booking_number, payment_instructions
 from ridedesk.templates import TemplateError, placeholders, render_text
 
 logger = logging.getLogger(__name__)
@@ -213,6 +213,8 @@ def _send(
     if isinstance(sender, Disabled):
         raise MessageError(f"{channel} is turned off for this deployment")
     business = session.get_one(Business, booking.business_id)
+    # Keeps a row for each payment link the message carries, stored with it.
+    links = LinkLog(adapters.payments)
     message = Message(
         # Set now, not on insert, so the email can carry it as its idempotency key.
         id=uuid.uuid4(),
@@ -225,7 +227,7 @@ def _send(
         body="",
     )
     try:
-        subject, body = render_message(config, business, booking, kind, adapters.payments)
+        subject, body = render_message(config, business, booking, kind, links)
         result: SendResult
         if channel == Channel.EMAIL:
             message.subject, message.body = subject, body
@@ -256,6 +258,7 @@ def _send(
     # changes, and their rollback would erase the record of a message that left.
     with Session(session.get_bind(), expire_on_commit=False) as own:
         own.add(message)
+        own.add_all(links.rows)
         own.commit()
         own.refresh(message)
     return message
