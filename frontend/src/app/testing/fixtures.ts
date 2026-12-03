@@ -134,9 +134,9 @@ export function aWeeklyReport(overrides: Partial<WeeklyReport> = {}): WeeklyRepo
     collected: {
       total: '465.50',
       by_method: [
-        { method: 'cash', name: 'Cash', amount: '295.50' },
-        { method: 'zelle', name: 'Zelle', amount: '220.00' },
-        { method: 'venmo', name: 'Venmo', amount: '-50.00' },
+        { method: 'cash', name: 'Cash', amount: '295.50', refunded: '0.00' },
+        { method: 'zelle', name: 'Zelle', amount: '220.00', refunded: '0.00' },
+        { method: 'venmo', name: 'Venmo', amount: '-50.00', refunded: '50.00' },
       ],
     },
     by_trip_type: [

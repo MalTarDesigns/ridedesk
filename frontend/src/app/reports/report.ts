@@ -16,7 +16,11 @@ export interface WeeklyReport {
   bookings: { total: number; by_source: { source: BookingSource; bookings: number }[] };
   // Decimals arrive as strings, so money is never rounded through a float.
   revenue: { estimated: string; unpriced_bookings: number };
-  collected: { total: string; by_method: { method: string; name: string; amount: string }[] };
+  collected: {
+    total: string;
+    /** `amount` is payments less refunds; `refunded` is the refunds, positive. */
+    by_method: { method: string; name: string; amount: string; refunded: string }[];
+  };
   by_trip_type: { key: string | null; label: string; bookings: number }[];
   /** All seven days, Monday first. */
   by_day: { date: string; bookings: number }[];
