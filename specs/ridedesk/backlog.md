@@ -106,7 +106,7 @@ Subtasks:
 - [x] Add the unit test runner and Playwright, and wire both into CI
 
 ### S-6: Manual booking form and quick-add
-Tier: Standard · Depends on: S-4, S-5 · Status: todo · Ticket: [Notion](https://app.notion.com/p/421cb0375bc8815e9b3cce00c75c12a5) · PR: none
+Tier: Standard · Depends on: S-4, S-5 · Status: in progress (built and green on `feat/s-6-booking-form`, PR after the rebase) · Ticket: [Notion](https://app.notion.com/p/421cb0375bc8815e9b3cce00c75c12a5) · PR: none
 Outcome: The owner enters a phone booking in seconds by typing or dictating it, reviews the pre-filled form and taps Book. A plain manual form always works.
 
 Acceptance criteria:
@@ -117,11 +117,11 @@ Acceptance criteria:
 - S-6.AC-5: An optional mic button uses the Web Speech API where the browser supports it, and is hidden where it does not.
 
 Subtasks:
-- [ ] Build the booking form, driven by the configured form fields
-- [ ] Add the quick-add box and the pre-fill flow with confidence highlighting
-- [ ] Add the price override with a logged difference
-- [ ] Add the optional Web Speech button
-- [ ] Add Playwright tests for quick-add, AI failure and manual entry
+- [x] Build the booking form, driven by the configured form fields
+- [x] Add the quick-add box and the pre-fill flow with confidence highlighting
+- [x] Add the price override with a logged difference
+- [x] Add the optional Web Speech button
+- [x] Add Playwright tests for quick-add, AI failure and manual entry
 
 ### S-7: Drivers and driver assignment
 Tier: Standard · Depends on: S-5 · Status: todo · Ticket: [Notion](https://app.notion.com/p/421cb0375bc881499a63f7a8a9a975b1) · PR: none

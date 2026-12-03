@@ -2,18 +2,18 @@
 
 ## Status
 
-**State:** in progress
+**State:** done
 **Updated:** 2026-12-03
-**Now:** Plan written on `feat/s-6-booking-form`, branched from S-5 (`77f82ce`).
-**Done:** Plan.
-**Next:** Tasks 1 to 8.
+**Now:** Built and green on `feat/s-6-booking-form` (from S-5 at `77f82ce`), pushed, no PR yet. Waiting for the coordinator's rebase onto the final base.
+**Done:** Tasks 1 to 8. Backend 249 tests, frontend 68 unit tests, Playwright 4 tests (2 of them new specs plus the S-5 one, and the quick-add one), all green locally. Screenshots in `tmp/s6-*.png`.
+**Next:** Rebase onto the base named by the coordinator: re-point `s6_phone_bookings` after the new head, and, with `feat/real-adapters`, set `bookings.ride_ends_at` from `_window()` in `create_booking`. Re-run Playwright; the AI failure test then goes through S-4's real fallback instead of a 404. Then open the PR.
 **Blockers:** None. S-4's parse endpoint is not on this base yet; the frontend is built against its contract (`IntakeParse` in `backend/ridedesk/intake.py` on `feat/s-4-intake-parser`) with mocked HTTP, and works whether the endpoint answers or not.
-**Notes:** Runs in parallel with S-7 to S-10. The migration id is `s6_phone_bookings`, re-pointed into one line when the stack is rebased.
+**Notes:** Runs in parallel with S-7 to S-10. The calendar check and the insert in `create_booking` run under `SELECT ... FOR UPDATE` on the business row, so once confirmed bookings hold the calendar (`feat/real-adapters`), two saves for one slot cannot both pass the check. The migration id is `s6_phone_bookings`, re-pointed into one line when the stack is rebased.
 
 Decided now, built later:
 - Sending the confirmation: S-11. This story stores the owner's choice on the booking (`send_confirmation`), which is S-11's hook ("on phone booking, when chosen in S-6").
 - Field labels for the owner: the form shows the configured labels, which are written for customers ("Your name"). Owner-facing labels, if wanted, come with Settings (S-9).
-- Holding the calendar when a booking is saved, so a second booking at the same time is refused: not in S-3 or here. The availability shown is whatever the calendar adapter says.
+- Holding the calendar when a booking is saved: `feat/real-adapters` (a `database` calendar provider that treats confirmed bookings as busy). This story takes the lock that makes it safe.
 
 ## Approach
 
