@@ -92,4 +92,16 @@ describe('BookingsApi', () => {
       driver_id: null,
     });
   });
+
+  it('asks the API to send the driver the ride details on a channel', async () => {
+    const result = firstValueFrom(api.sendDriverDetails('b-1', 'k-1', 'sms'));
+    const request = http.expectOne({
+      method: 'POST',
+      url: '/v1/businesses/b-1/bookings/k-1/driver/details',
+    });
+    expect(request.request.body).toEqual({ channel: 'sms' });
+    request.flush({ sent: true, problem: null });
+
+    expect(await result).toEqual({ sent: true, problem: null });
+  });
 });

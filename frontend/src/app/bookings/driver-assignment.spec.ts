@@ -118,4 +118,73 @@ describe('DriverAssignment', () => {
     expect(toggles(fixture.nativeElement)).toEqual([]);
     expect(link.getAttribute('href')).toBe('/settings/drivers');
   });
+
+  describe('sending the ride details', () => {
+    const detailsUrl = '/v1/businesses/b-1/bookings/k-1/driver/details';
+    const sendButton = (el: HTMLElement, label: string) =>
+      Array.from(el.querySelectorAll<HTMLButtonElement>('.send button')).find(
+        (b) => b.textContent!.trim() === label,
+      );
+    const result = (el: HTMLElement) =>
+      el.querySelector('.send [role="status"]')!.textContent!.trim();
+
+    it('is offered only once a driver is on the ride', async () => {
+      const { fixture } = await render();
+
+      expect(fixture.nativeElement.querySelector('.send')).toBeNull();
+    });
+
+    it('offers only the channels the driver has a contact for', async () => {
+      const noEmail = aDriver({ email: null });
+      const { fixture } = await render(aBooking({ driver_id: 'd-1' }), [noEmail]);
+      const el: HTMLElement = fixture.nativeElement;
+
+      expect(el.querySelector('.send h3')!.textContent).toContain('Sam Rivera');
+      expect(sendButton(el, 'Send by text')).toBeTruthy();
+      expect(sendButton(el, 'Send by email')).toBeUndefined();
+    });
+
+    it('sends by the chosen channel and says it went', async () => {
+      const { fixture } = await render(aBooking({ driver_id: 'd-1' }));
+      const el: HTMLElement = fixture.nativeElement;
+
+      sendButton(el, 'Send by email')!.click();
+      await fixture.whenStable();
+      expect(sendButton(el, 'Send by text')!.disabled).toBe(true);
+      const request = http.expectOne({ method: 'POST', url: detailsUrl });
+      expect(request.request.body).toEqual({ channel: 'email' });
+      request.flush({ sent: true, problem: null });
+      await fixture.whenStable();
+
+      expect(result(el)).toBe('Ride details sent to Sam Rivera by email.');
+    });
+
+    it('shows why the details did not go out, and keeps the ride as it was', async () => {
+      const { fixture, saved } = await render(aBooking({ driver_id: 'd-1' }));
+      const el: HTMLElement = fixture.nativeElement;
+
+      sendButton(el, 'Send by text')!.click();
+      http.expectOne(detailsUrl).flush({
+        sent: false,
+        problem: 'sms is turned off for this deployment',
+      });
+      await fixture.whenStable();
+
+      expect(result(el)).toBe('Not sent: sms is turned off for this deployment.');
+      expect(el.querySelector('.send [role="status"]')!.classList).toContain('error');
+      expect(saved).toEqual([]);
+      expect(pressed(el)).toEqual(['Sam Rivera']);
+    });
+
+    it('says so when RideDesk cannot be reached', async () => {
+      const { fixture } = await render(aBooking({ driver_id: 'd-1' }));
+      const el: HTMLElement = fixture.nativeElement;
+
+      sendButton(el, 'Send by text')!.click();
+      http.expectOne(detailsUrl).flush(null, { status: 500, statusText: 'Error' });
+      await fixture.whenStable();
+
+      expect(result(el)).toContain('Could not reach RideDesk');
+    });
+  });
 });

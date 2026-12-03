@@ -41,6 +41,37 @@
           Unassign
         </button>
       }
+      @if (assigned(); as driver) {
+        <div class="send" role="group" aria-labelledby="send-title">
+          <h3 id="send-title">Send ride details to {{ driver.name }}</h3>
+          <div class="send-actions">
+            <!-- A channel shows only when the driver has a contact for it. -->
+            @if (driver.phone) {
+              <button
+                mat-stroked-button
+                type="button"
+                [disabled]="sending() !== null"
+                (click)="sendDetails('sms')"
+              >
+                Send by text
+              </button>
+            }
+            @if (driver.email) {
+              <button
+                mat-stroked-button
+                type="button"
+                [disabled]="sending() !== null"
+                (click)="sendDetails('email')"
+              >
+                Send by email
+              </button>
+            }
+          </div>
+          <p class="send-result" role="status" [class.error]="sendResult()?.sent === false">
+            {{ sendResult()?.text }}
+          </p>
+        </div>
+      }
     } @else {
       <p class="muted">
         Not assigned yet. You have no drivers to choose from:

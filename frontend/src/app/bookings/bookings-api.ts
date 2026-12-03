@@ -4,6 +4,15 @@ import { Observable } from 'rxjs';
 import { PhoneBooking } from '../booking-form/booking-form-api';
 import { Booking, BookingCreated } from './booking';
 
+export type MessageChannel = 'sms' | 'email';
+
+/** What happened to the ride details sent to the driver. */
+export interface DriverDetailsResult {
+  sent: boolean;
+  /** Why they did not go out: no contact, the channel is off, or the provider failed. */
+  problem: string | null;
+}
+
 export interface BookingRange {
   /** Pickup at or after this instant. */
   start?: Date;
@@ -42,6 +51,18 @@ export class BookingsApi {
       source: 'phone',
       ...booking,
     });
+  }
+
+  /** Sends the assigned driver the ride details. Not sending is an answer, not an error. */
+  sendDriverDetails(
+    businessId: string,
+    bookingId: string,
+    channel: MessageChannel,
+  ): Observable<DriverDetailsResult> {
+    return this.http.post<DriverDetailsResult>(
+      `/v1/businesses/${businessId}/bookings/${bookingId}/driver/details`,
+      { channel },
+    );
   }
 
   /** Puts a driver on the ride, changes him, or takes him off with `null`. */
