@@ -437,3 +437,20 @@ def test_a_phone_booking_holds_the_database_calendar(api: Api) -> None:
     assert second.status_code == 409
     assert preview.json()["available"] is False
     assert len(api.bookings(business)) == 1
+
+
+def test_every_booking_response_carries_the_business_currency(api: Api) -> None:
+    # The owner's price has no quote beside it to say its currency, so the booking does.
+    business = api.business(overrides={"pricing": {"currency": "CAD"}})
+    api.log_in_as_owner(business)
+    fields = {**FIELDS, "airport": None}  # cannot be priced, so there is no quote currency
+
+    created = api.client.post(
+        f"/v1/businesses/{business}/bookings",
+        json={"source": "phone", "fields": fields, "price": "99.00"},
+    ).json()
+    listed = api.client.get(f"/v1/businesses/{business}/bookings").json()
+    detail = api.client.get(f"/v1/businesses/{business}/bookings/{created['id']}").json()
+
+    assert created["quote"] is None
+    assert created["currency"] == listed[0]["currency"] == detail["currency"] == "CAD"
