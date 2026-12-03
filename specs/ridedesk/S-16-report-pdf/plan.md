@@ -2,11 +2,11 @@
 
 ## Status
 
-**State:** done, waiting for the rebase
+**State:** done, rebased, waiting for the PR
 **Updated:** 2026-12-03
-**Now:** Branch `feat/s-16-report-pdf` is pushed, with no PR yet. It sits on `feat/s-15-weekly-report` (60ac52d) and is rebased once the stories in front of it land.
-**Done:** Tasks 1 to 5. Verify green: ruff, ruff format, mypy strict, pytest 484 passed and 10 skipped (live provider runs that need keys), `tmp/s16-backend-checks.txt`. Frontend lint, format, 65 unit tests and build green (`tmp/s16-frontend-checks.txt`). The S-15 Playwright test, extended to download the PDF, passed at 375px against a seeded backend (`tmp/s16-e2e.txt`, screenshot `tmp/s16-report-375.png`, a rendered sample `tmp/s16-report.pdf`).
-**Next:** At the rebase onto S-7: driver names reach the PDF through `rides_per_driver` with no change here.
+**Now:** Branch `feat/s-16-report-pdf` is pushed, with no PR yet. It sits on `feat/s-15-weekly-report` (d01bc54), after S-15's rebase onto S-14.
+**Done:** Tasks 1 to 5, then the rebase. The PDF now carries S-15's driver names and card payments with no renderer change beyond showing `name or "Unassigned"` as the screen does; the totals test checks "Collected $525.50", "Card $60.00", "Ali Khan 2" and "Ben Ortiz 2". Rows are 6 mm so a full seeded week stays on one A4 page. Verify green: ruff, ruff format, mypy strict, pytest 823 passed and 14 skipped (live provider runs that need keys), `tmp/s16-backend-checks.txt`. Frontend lint, format, 195 dashboard and 22 widget unit tests, both builds green (`tmp/s16-frontend-checks.txt`). Full Playwright suite 16 passed at 375px and 1280px against a seeded backend (`tmp/s16-e2e.txt`, screenshot `tmp/s16-report-375.png`, rendered sample `tmp/s16-report.pdf`). Alembic has one head, `s14_reminders`.
+**Next:** Open the PR onto `feat/s-15-weekly-report` when the coordinator says.
 **Blockers:** None.
 **Notes:** No migration. The PDF renders the `WeeklyReport` that `weekly_report()` returns, the same object the screen reads, so the two cannot disagree on a number. Money and durations are formatted in Python to match the screen's `formatMoney` and `formatDuration`, rounding minutes half up as `Math.round` does.
 
