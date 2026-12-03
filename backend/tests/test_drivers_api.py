@@ -44,6 +44,7 @@ def stored_booking(
             source=BookingSource.PHONE,
             status=status,
             pickup_at=pickup_at,
+            ride_ends_at=pickup_at + timedelta(hours=1),
             fields={"name": "Rider"},
             flags=[],
             driver_id=uuid.UUID(driver_id) if driver_id else None,

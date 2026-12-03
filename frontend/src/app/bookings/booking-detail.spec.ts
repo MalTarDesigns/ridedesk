@@ -18,7 +18,13 @@ describe('BookingDetail', () => {
     return fixture;
   }
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    // The driver section loads its own list (covered in driver-assignment.spec.ts).
+    for (const request of http.match('/v1/businesses/b-1/drivers')) {
+      if (!request.cancelled) request.flush([]);
+    }
+    http.verify();
+  });
 
   it('shows the request, the itemised quote, the flags and the timeline', async () => {
     const fixture = await render();
