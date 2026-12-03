@@ -187,14 +187,21 @@ Every variable in `.env.example`, and how production gets it:
 | `RIDEDESK_DATABASE_URL` | Pooled Neon URL, or the Cloud SQL socket URL | Secret `ridedesk-database-url` |
 | `RIDEDESK_DATABASE_URL` (migration job only) | Direct Neon URL. With Cloud SQL, reuse `ridedesk-database-url` | Secret `ridedesk-database-url-direct` |
 | `RIDEDESK_TEST_DATABASE_URL` | Not set. Tests only | |
-| `RIDEDESK_MAPS_PROVIDER` | `mock` until a real adapter exists (see step 14) | Plain env var on the service |
-| `RIDEDESK_CALENDAR_PROVIDER` | `mock` until a real adapter exists (see step 14) | Plain env var on the service |
-| `RIDEDESK_EMAIL_PROVIDER` | The provider S-11 adds | Plain env var on the service |
-| `RIDEDESK_SMS_PROVIDER` | The provider S-11 adds | Plain env var on the service |
-| `RIDEDESK_PAYMENTS_PROVIDER` | The provider S-13 adds | Plain env var on the service |
-| `RIDEDESK_LLM_PROVIDER` | The provider S-4 adds | Plain env var on the service |
+| `RIDEDESK_ENV` | `production`. Baked into `Dockerfile.prod`, so it is on even if the service does not set it. In production the guard (S-11) refuses `mock` email and SMS providers | Image default |
+| `RIDEDESK_MAPS_PROVIDER` | `google` (real distances; the mock makes them up, so per-mile prices would be wrong) | Plain env var on the service |
+| `RIDEDESK_GOOGLE_MAPS_API_KEY` | Google Maps Platform key with the Routes API enabled. Restrict it to that API | Secret `ridedesk-google-maps-api-key` |
+| `RIDEDESK_CALENDAR_PROVIDER` | `database` (availability from confirmed bookings, shared by every instance) | Plain env var on the service |
+| `RIDEDESK_EMAIL_PROVIDER` | `resend` | Plain env var on the service |
+| `RIDEDESK_RESEND_API_KEY` | Resend API key | Secret `ridedesk-resend-api-key` |
+| `RIDEDESK_EMAIL_FROM` | Sender, for example `Justified Transport <bookings@<verified domain>>`. The domain must be verified in Resend | Plain env var on the service |
+| `RIDEDESK_SMS_PROVIDER` | `disabled` until an SMS provider exists. The guard refuses `mock`, and `disabled` refuses every send instead of pretending it went | Plain env var on the service |
+| `RIDEDESK_PAYMENTS_PROVIDER` | `mock` until S-13 adds Stripe (the mock only creates links nobody can pay; manual methods do not use it) | Plain env var on the service |
+| `RIDEDESK_LLM_PROVIDER` | `anthropic` | Plain env var on the service |
+| `RIDEDESK_ANTHROPIC_API_KEY` | Anthropic API key | Secret `ridedesk-anthropic-api-key` |
+| `RIDEDESK_CORS_DEV_ORIGINS` | `[]`. The default allows the local widget test pages; in production each business lists its own website in its config (S-10) | Plain env var on the service |
+| `RIDEDESK_SESSION_COOKIE_SECURE` | `true` (the default). The owner login cookie is sent over HTTPS only | Plain env var on the service |
 
-Provider names are not secret, so they are plain env vars. Anything that is a key, password or signing secret goes in Secret Manager. Later stories add variables (the Anthropic key in S-4, owner login in S-5, CORS origins in S-10, email and SMS keys in S-11, Stripe keys and the webhook signing secret in S-13, the reminder secret in S-14). Each one gets a row here and the same treatment when it lands, and `.env.example` stays the list to check against.
+Provider names and settings are not secret, so they are plain env vars. Anything that is a key, password or signing secret goes in Secret Manager. Variables still to come (Stripe keys and the webhook signing secret in S-13, the reminder secret in S-14) get a row here and the same treatment when they land, and `.env.example` stays the list to check against.
 
 Create a secret without the value touching your shell history or the screen:
 
@@ -202,7 +209,13 @@ Create a secret without the value touching your shell history or the screen:
 read -rs DB_URL && printf '%s' "$DB_URL" | gcloud secrets create ridedesk-database-url --data-file=- && unset DB_URL
 read -rs DB_URL && printf '%s' "$DB_URL" | gcloud secrets create ridedesk-database-url-direct --data-file=- && unset DB_URL
 
-for secret in ridedesk-database-url ridedesk-database-url-direct; do
+# The same for each API key in the table above
+for name in ridedesk-google-maps-api-key ridedesk-resend-api-key ridedesk-anthropic-api-key; do
+  read -rs KEY && printf '%s' "$KEY" | gcloud secrets create "$name" --data-file=- && unset KEY
+done
+
+for secret in ridedesk-database-url ridedesk-database-url-direct \
+    ridedesk-google-maps-api-key ridedesk-resend-api-key ridedesk-anthropic-api-key; do
   gcloud secrets add-iam-policy-binding "$secret" \
     --member="serviceAccount:$RUN_SA" --role="roles/secretmanager.secretAccessor"
 done
@@ -233,16 +246,18 @@ gcloud run deploy ridedesk-api \
   --image="$PLACEHOLDER_IMAGE" --region="$REGION" \
   --service-account="$RUN_SA" \
   --allow-unauthenticated \
-  --cpu=1 --memory=512Mi --min-instances=0 --max-instances=3 \
-  --set-secrets=RIDEDESK_DATABASE_URL=ridedesk-database-url:latest \
-  --set-env-vars=RIDEDESK_MAPS_PROVIDER=mock,RIDEDESK_CALENDAR_PROVIDER=mock,RIDEDESK_EMAIL_PROVIDER=mock,RIDEDESK_SMS_PROVIDER=mock,RIDEDESK_PAYMENTS_PROVIDER=mock,RIDEDESK_LLM_PROVIDER=mock
+  --cpu=1 --memory=512Mi --min-instances=0 --max-instances=1 \
+  --set-secrets=RIDEDESK_DATABASE_URL=ridedesk-database-url:latest,RIDEDESK_GOOGLE_MAPS_API_KEY=ridedesk-google-maps-api-key:latest,RIDEDESK_RESEND_API_KEY=ridedesk-resend-api-key:latest,RIDEDESK_ANTHROPIC_API_KEY=ridedesk-anthropic-api-key:latest \
+  --set-env-vars='^;^RIDEDESK_MAPS_PROVIDER=google;RIDEDESK_CALENDAR_PROVIDER=database;RIDEDESK_EMAIL_PROVIDER=resend;RIDEDESK_EMAIL_FROM=Justified Transport <bookings@VERIFIED_DOMAIN>;RIDEDESK_SMS_PROVIDER=disabled;RIDEDESK_PAYMENTS_PROVIDER=mock;RIDEDESK_LLM_PROVIDER=anthropic;RIDEDESK_CORS_DEV_ORIGINS=[]'
 # Cloud SQL only: add --add-cloudsql-instances="$SQL_CONNECTION"
 ```
 
 - `--allow-unauthenticated`: the widget on the business's website calls the API from customers' browsers. The API does its own auth for owner routes (S-5).
 - `--min-instances=0` keeps it inside the free tier. The first request after an idle spell waits for a cold start (plus the Neon resume). Set `--min-instances=1` later if that delay matters; an idle instance then bills around the clock.
-- `--max-instances=3` caps cost and database connections.
-- The provider values are today's only valid ones. Change them as the real adapters land (S-4, S-11, S-13), with `gcloud run services update ridedesk-api --update-env-vars=...`.
+- `--max-instances=1` for v1. Owner login throttling (S-5) keeps its failed-attempt counts in the process's memory, so with several instances an attacker gets a fresh count on each one. Keep one instance until those counts move to the database; one instance is plenty for one business. It also caps cost and database connections.
+- `--set-env-vars` starts with `^;^` so `;` separates the variables: the `[]` value and the sender name would otherwise clash with gcloud's comma separator. Replace `VERIFIED_DOMAIN` with the domain verified in Resend.
+- `RIDEDESK_ENV` is not set here because the image already sets it to `production`. Do not override it.
+- Change providers later with `gcloud run services update ridedesk-api --update-env-vars=...` (for example `RIDEDESK_PAYMENTS_PROVIDER` once S-13 lands, or `RIDEDESK_SMS_PROVIDER` once an SMS provider exists).
 
 ## 10. GitHub environment and variables
 
@@ -322,7 +337,7 @@ Put the API and the dashboard under the same registrable domain. If S-5's owner 
 
 ## 14. CORS, webhooks, reminders, and the owner's go-live decisions
 
-**CORS (after S-10).** The dashboard and the widget call the API from other origins. Set the allowlist setting S-10 adds to the dashboard origin (`https://app.<domain>`) and the business's website origin, and nothing else. No wildcard on the API.
+**CORS (S-10).** `RIDEDESK_CORS_DEV_ORIGINS` is `[]` in production (step 9), so the local widget test pages cannot call the API. Each business's own website origin is set in its config (Settings), which is what lets the widget on that site call the public booking routes. No wildcard on the API.
 
 **Stripe webhook (after S-13) [Stripe fees apply per payment].** In the Stripe dashboard, add an endpoint at the webhook path S-13 adds on `https://api.<domain>`, store its signing secret as a new Secret Manager secret, grant `ridedesk-run` access as in step 7, and attach it with `gcloud run services update ridedesk-api --update-secrets=...`.
 
@@ -354,7 +369,8 @@ The header value is visible to anyone who can view the scheduler job in this pro
 **Owner decisions before go-live:**
 
 - [ ] Database host approved (`docs/decisions/database-host.md`), and Neon moved to Launch before the widget goes live.
-- [ ] Which providers must be real in production. Email, SMS, payments and the LLM get real adapters in S-11, S-13 and S-4. Maps and calendar have no story for a real adapter yet: the mock maps adapter makes up distances, so per-mile prices would be wrong, and the mock calendar keeps events in memory per instance. Production should not take real bookings until those two are decided.
+- [ ] Real provider accounts and keys: Google Maps Platform (Routes API), Resend with a verified sender domain, Anthropic. SMS stays `disabled` until an SMS provider is chosen; payments stay `mock` until S-13 (Stripe) merges.
+- [ ] One API instance for v1 (step 9), or move the login throttle counts to the database before raising it.
 - [ ] Domain names for the API and the dashboard, and domain mapping vs the load balancer (step 13).
 - [ ] Whether deploys wait for a required reviewer (step 10).
 

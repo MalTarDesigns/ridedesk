@@ -15,7 +15,8 @@ Decided now, built later:
 - The widget's CORS headers and the API's CORS allowlist: S-10 (the widget) adds the setting, `docs/deploy.md` already has the step.
 - The reminder endpoint, its path and its secret header name: S-14. The Cloud Scheduler step in `docs/deploy.md` takes them as placeholders.
 - Stripe webhook URL and signing secret: S-13. The deploy guide has the step.
-- A production guard that refuses `mock` providers (noted in the S-2 plan for S-11 and S-18) is not built here. Maps and calendar have no real adapter in any story yet, so a guard over every provider would stop production from ever starting. Which providers must be real before go-live is an owner decision, listed in `docs/deploy.md`.
+- The production guard is S-11's (it refuses `mock` email and SMS when `RIDEDESK_ENV=production`). This story bakes `RIDEDESK_ENV=production` into `Dockerfile.prod` so the guard cannot fail open, and `docs/deploy.md` step 7 lists the production value of every provider (maps `google` and calendar `database` from the real-adapters branch, email `resend`, SMS `disabled`).
+- Owner login throttling (S-5) counts failures per process, so the API runs with `--max-instances=1` in v1 until the counts move to the database.
 - AC-3 (live health and login proof) and AC-5 (scheduler has called the endpoint once) need a live deploy, so they close after the owner approves and S-5 and S-14 merge.
 
 ## Approach
