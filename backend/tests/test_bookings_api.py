@@ -180,6 +180,34 @@ def test_an_after_hours_pickup_is_flagged(api: Api) -> None:
     assert [flag["key"] for flag in saved.flags] == ["after_hours"]
 
 
+def test_a_pickup_time_with_an_offset_keeps_its_instant(api: Api) -> None:
+    # 04:30 UTC is 23:30 (EST) or 00:30 (EDT) in New York: after hours either way.
+    business = api.business()
+    day = (datetime.now(UTC) + timedelta(days=30)).date()
+    pickup_at = f"{day.isoformat()}T04:30:00Z"
+
+    response = book(api, business, pickup_at=pickup_at)
+
+    assert response.status_code == 201
+    [saved] = api.bookings(business)
+    assert saved.pickup_at == datetime.fromisoformat(pickup_at)
+    assert [flag["key"] for flag in saved.flags] == ["after_hours"]
+    assert saved.quote is not None
+    assert "after_hours" in [line["rule"] for line in saved.quote["lines"]]
+
+
+def test_a_pickup_time_with_an_offset_is_last_minute_by_its_instant(api: Api) -> None:
+    business = api.business()
+    soon = (datetime.now(UTC) + timedelta(hours=2)).replace(second=0, microsecond=0)
+
+    response = book(api, business, pickup_at=soon.isoformat())
+
+    assert response.status_code == 201
+    [saved] = api.bookings(business)
+    assert saved.pickup_at == soon
+    assert "last_minute" in {flag["key"] for flag in saved.flags}
+
+
 def test_a_request_that_cannot_be_priced_is_saved_with_missing_info(api: Api) -> None:
     business = api.business()
 
