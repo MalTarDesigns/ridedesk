@@ -11,8 +11,8 @@ from sqlalchemy.orm import Session
 
 from ridedesk.adapters.registry import build_adapters
 from ridedesk.models import Booking, BookingSource, BookingStatus, Message
-from ridedesk.settings import Settings
 from tests.api_helpers import TIMEZONE, Api
+from tests.factories import suite_settings
 from tests.test_bookings_api import book
 
 LOCAL = ZoneInfo(TIMEZONE)
@@ -354,7 +354,7 @@ def test_a_driver_without_an_email_is_told_apart_and_nothing_is_sent(api: Api) -
 
 def test_a_channel_turned_off_says_so_and_nothing_is_sent(api: Api) -> None:
     business, ride = ride_with_driver(api)
-    api.app.state.adapters = build_adapters(Settings(_env_file=None, sms_provider="disabled"))
+    api.app.state.adapters = build_adapters(suite_settings(sms_provider="disabled"))
 
     response = api.client.post(details_url(business, ride), json={"channel": "sms"})
 
