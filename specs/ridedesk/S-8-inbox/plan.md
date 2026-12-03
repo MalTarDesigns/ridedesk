@@ -5,7 +5,7 @@
 **State:** done
 **Updated:** 2026-12-03
 **Now:** Rebased onto `feat/s-7-drivers` (`bfed280`, PR #8). PR #9 open against it: https://github.com/MalTarDesigns/ridedesk/pull/9
-**Done:** Tasks 1 to 9, then the rebase work below. Verify green: ruff, ruff format, mypy strict, pytest 588 passed and 10 skipped (`tmp/s8-backend-checks.txt`). Frontend lint, format, 155 unit tests, build, and Playwright 7 passed at 375px (`tmp/s8-e2e.txt`; screenshots `tmp/s8-inbox.png`, `tmp/s8-edit.png`, `tmp/s8-suggestion.png`, `tmp/s8-detail-messages.png`). Migration `s8_review` round-trips to `s7_drivers` and back. The gate test fails when decline also sends (`tmp/s8-gate-mutation.txt`); the concurrency test fails without the business lock; three hold tests fail without `hold_window` in `approve`.
+**Done:** Tasks 1 to 9, the rebase work and the review changes below. Verify green: ruff, ruff format, mypy strict, pytest 614 passed and 10 skipped. Frontend lint, format, 159 unit tests, build, and Playwright 7 passed at 375px (`tmp/s8-e2e.txt`; screenshots `tmp/s8-inbox.png`, `tmp/s8-edit.png`, `tmp/s8-suggestion.png`, `tmp/s8-detail-messages.png`). Migration `s8_review` round-trips to `s7_drivers` and back. The gate test fails when decline also sends (`tmp/s8-gate-mutation.txt`); the concurrency test fails without the business lock; three hold tests fail without `hold_window` in `approve`.
 **Next:** Merge after PR #8.
 **Blockers:** None.
 **Notes:** Built from S-5 in the parallel wave, then rebased once onto the final line (S-4, S-5, real adapters, S-11, S-6, S-7).
@@ -24,6 +24,32 @@ Still for later:
 - Freeing the calendar when a confirmed booking is cancelled: whichever story adds cancelling. The mock calendar's event id is stored for it; the database calendar frees time by status.
 - Declining sends nothing. A decline message would be its own template and story.
 - The `request_received` template must never be sent automatically: it would reach the customer before approval and break S-8.AC-4.
+
+## Review changes (PR #9)
+
+1. The suggestion task holds no database connection while the model answers. It reads the prompt in one short session and closes it. The model calls add their `ai_calls` rows to a second session, which opens no connection until it commits them with `ai_suggestion`. The request's own session is closed before the task runs; FastAPI otherwise keeps it until the response is sent, which is after background tasks. Test: `test_no_database_connection_is_held_while_the_model_answers` (the pool has 0 connections checked out during the call).
+2. The price filter now catches:
+   - a currency code from a short list, plus the business's own, before or after a number ("USD 200", "CAD 150 all in", "USD200 total")
+   - symbols after a number ("100$")
+   - any spacing ("150  dollars")
+   - number words with dollars or bucks ("a hundred dollars", "two hundred bucks")
+   - bare numbers next to price words ("That will be 180 for the trip.", "It costs 95.", "The fare is 120.")
+   - hourly rates ("85 per hour", "85/hr")
+
+   It also runs on suggested flag reasons. It leans towards holding text back; the kept examples ("Terminal 4", "6 golf bags", "8 people at 9pm") stay. Tests: `test_a_draft_that_names_a_price_is_withheld_and_says_why`, `test_a_draft_without_a_price_is_kept`, `test_the_business_currency_counts_as_a_price`, `test_a_suggested_flag_whose_reason_names_a_price_is_dropped`.
+3. Retry and logging tests:
+   - an invalid reply then a good one gives `ready` with two `ai_calls` rows (`invalid_output`, `ok`), both with purpose `inbox_suggestion` and the booking's business, and another business sees none
+   - a timeout is called once and not retried
+4. The request actions manage focus. Opening the edit form focuses its heading, and opening the decline question focuses the question (both `tabindex="-1"`). Cancel and "Keep it" return focus to Edit or Decline. Specs in `request-actions.spec.ts`.
+5. `availability.hold_and_commit` adds the calendar event, stores its id, commits, and takes the event back if the commit fails. Both confirm paths use it: phone bookings in `create_booking`, and approvals. Before this, phone bookings did not add an event, so the in-memory calendar did not see them. Tests: `test_a_phone_booking_holds_the_calendar_against_a_later_approval`, `test_a_hold_is_taken_back_when_the_commit_fails`.
+6. Any unexpected error in the suggestion task is logged by type only and stores `unavailable` in a fresh session. Test: `test_an_unexpected_error_in_the_task_stores_unavailable_and_logs_the_type_only` (a RuntimeError that carries customer text; the log has the type, not the text).
+7. Two taps on one request at once give one 200 and one 409, one confirmed booking, one message row and one email: `test_two_taps_on_one_request_at_once_confirm_it_once_and_send_one_message`.
+8. `RequestActions.run` returns early while busy. A spec taps Approve twice before the screen updates and expects one request.
+9. The booking detail screen moves focus to its heading after approve or decline.
+10. `AiSuggestion.reply_withheld` is `"price"` when the draft was held back. The suggestion panel then says "The draft mentioned a price, so it was held back."
+11. A plain approval stores the quote when the request was saved without one (the customer saw no price, so nothing is replaced). Test: `test_approving_a_request_saved_without_a_quote_stores_the_quote_it_now_gets`.
+
+Verify: pytest 614 passed and 10 skipped. Frontend: 159 unit tests, lint, format and build pass, and Playwright 7 passed. The new tests failed before the fixes (`tmp/s8-review-red-*.txt`).
 
 ## Approach
 
