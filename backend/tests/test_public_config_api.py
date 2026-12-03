@@ -18,7 +18,7 @@ def test_the_widget_gets_the_name_branding_and_form(api: Api) -> None:
     business = api.business(
         overrides={
             "profile": {
-                "name": "Justified Transport",
+                "name": "Example Car Service",
                 "branding": {
                     "logo_url": "https://example.com/logo.png",
                     "primary_color": "#0a2342",
@@ -31,7 +31,7 @@ def test_the_widget_gets_the_name_branding_and_form(api: Api) -> None:
 
     body = public_config(api, business)
 
-    assert body["name"] == "Justified Transport"
+    assert body["name"] == "Example Car Service"
     assert body["branding"] == {
         "logo_url": "https://example.com/logo.png",
         "primary_color": "#0a2342",
