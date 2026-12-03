@@ -114,14 +114,14 @@ payment_methods:
 
 templates:
   request_received:
-    subject: "We got your request, {customer_name}"
+    subject: "We got your request, {name}"
     body: |
       Thanks for booking with {business_name}. We will confirm your ride
       for {pickup_at} shortly.
   confirmation:
     subject: "Your ride on {pickup_at} is confirmed"
     body: |
-      Hi {customer_name}, your {vehicle_label} is booked for {pickup_at}
+      Hi {name}, your {vehicle_label} is booked for {pickup_at}
       from {pickup}. Estimated total: {quote_total}.
 
       {payment_instructions}
@@ -130,13 +130,13 @@ templates:
   reminder:
     subject: "Reminder: your ride tomorrow at {pickup_time}"
     body: |
-      Hi {customer_name}, this is a reminder of your ride tomorrow at
+      Hi {name}, this is a reminder of your ride tomorrow at
       {pickup_time} from {pickup}. Reply to this message if anything changed.
   driver_assignment:
     subject: "Ride {booking_number}: {pickup_at}"
     body: |
-      Pickup {pickup_at} at {pickup}. Passenger {customer_name},
-      {customer_phone}, {passengers} people. Notes: {notes}
+      Pickup {pickup_at} at {pickup}. Passenger {name},
+      {phone}, {passengers} people. Notes: {notes}
 
 agent:
   tone: warm, polished and brief, like a concierge
