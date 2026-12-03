@@ -319,9 +319,9 @@ Subtasks:
 - [ ] Set up Cloud Run, the database, the scheduler and secrets (each behind approve-action)
 - [x] Write `docs/deploy.md`
 
-### S-19: Live embed on Justified Transport's site
-Tier: Standard · Depends on: S-18 · Status: blocked, waiting on Justin for the website URL and platform · Ticket: [Notion](https://app.notion.com/p/421cb0375bc8818e8b8ef81647f1e414) · PR: none
-Outcome: Customers can book from the widget on Justified Transport's live website.
+### S-19: Live embed on the client's site
+Tier: Standard · Depends on: S-18 · Status: blocked, waiting on the client's owner for the website URL and platform · Ticket: [Notion](https://app.notion.com/p/421cb0375bc8818e8b8ef81647f1e414) · PR: none
+Outcome: Customers can book from the widget on the client's live website.
 
 Acceptance criteria:
 - S-19.AC-1: The widget renders and submits a test booking on the live site (screenshot proof).
