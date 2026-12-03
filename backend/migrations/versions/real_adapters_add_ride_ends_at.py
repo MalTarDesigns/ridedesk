@@ -1,4 +1,4 @@
-"""add bookings.ride_ends_at
+"""add bookings.ride_ends_at and an index over calendar holds
 
 Revision ID: real_adapters_ride_ends_at
 Revises: 0005
@@ -21,7 +21,16 @@ def upgrade() -> None:
     # Existing bookings get the shortest ride window, one hour (S-3's minimum).
     op.execute("UPDATE bookings SET ride_ends_at = pickup_at + interval '1 hour'")
     op.alter_column("bookings", "ride_ends_at", nullable=False)
+    # For the database calendar's availability check. The statuses must match
+    # HOLDS_CALENDAR in ridedesk/models/booking.py; a test checks that they do.
+    op.create_index(
+        "ix_bookings_calendar_holds",
+        "bookings",
+        ["business_id", "ride_ends_at"],
+        postgresql_where=sa.text("status IN ('confirmed')"),
+    )
 
 
 def downgrade() -> None:
+    op.drop_index("ix_bookings_calendar_holds", table_name="bookings")
     op.drop_column("bookings", "ride_ends_at")

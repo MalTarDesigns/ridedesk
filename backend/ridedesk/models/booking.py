@@ -4,7 +4,16 @@ from decimal import Decimal
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Numeric, String, Uuid
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Numeric,
+    String,
+    Uuid,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -44,6 +53,16 @@ class Booking(TenantMixin, TimestampMixin, Base):
         # Bookings are read per business by pickup time (calendar, upcoming
         # rides), so one composite index replaces the mixin's plain one.
         Index("ix_bookings_business_id_pickup_at", "business_id", "pickup_at"),
+        # The availability check reads only bookings that hold the calendar and
+        # end after the window starts: a small index, kept to HOLDS_CALENDAR.
+        Index(
+            "ix_bookings_calendar_holds",
+            "business_id",
+            "ride_ends_at",
+            postgresql_where=text(
+                "status IN (" + ", ".join(f"'{held}'" for held in sorted(HOLDS_CALENDAR)) + ")"
+            ),
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
