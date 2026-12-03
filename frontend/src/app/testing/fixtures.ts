@@ -1,3 +1,4 @@
+import { AiCallDetail } from '../ai-calls/ai-call';
 import { BookingFormConfig } from '../booking-form/booking-form-api';
 import { Booking, Quote } from '../bookings/booking';
 import { PaymentSummary } from '../bookings/payment';
@@ -157,6 +158,25 @@ export function aWeeklyReport(overrides: Partial<WeeklyReport> = {}): WeeklyRepo
       { driver_id: 'd1a2b3c4-0000-0000-0000-000000000001', name: 'Ali Khan', rides: 2 },
       { driver_id: null, name: null, rides: 3 },
     ],
+    ...overrides,
+  };
+}
+
+export function anAiCall(overrides: Partial<AiCallDetail> = {}): AiCallDetail {
+  return {
+    id: 'c-1',
+    // 10:00 in New York
+    created_at: '2026-12-03T15:00:00Z',
+    purpose: 'intake_parse',
+    status: 'ok',
+    model: 'claude-sonnet-5-5',
+    input_tokens: 1200,
+    output_tokens: 80,
+    latency_ms: 1450,
+    cost_usd: '0.003200',
+    input: { system: 'Read the request.', user: '<request>Ada, JFK Fri 9pm</request>' },
+    output: '{"fields": []}',
+    error: null,
     ...overrides,
   };
 }

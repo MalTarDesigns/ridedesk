@@ -17,6 +17,7 @@ describe('SettingsShell', () => {
       'Business hours',
       'Messages',
       'Drivers',
+      'AI log',
     ]);
     expect(links.map((link) => link.getAttribute('href'))).toEqual([
       '/prices',
@@ -24,6 +25,7 @@ describe('SettingsShell', () => {
       '/hours',
       '/messages',
       '/drivers',
+      '/ai-log',
     ]);
   });
 });
