@@ -2,12 +2,12 @@
 
 ## Status
 
-**State:** in progress (backend core)
+**State:** backend core done; wiring waits for S-5, S-7 and S-8
 **Updated:** 2026-12-03
-**Now:** Building the parts of S-11 that do not need S-5 (owner auth), S-7 (drivers) or S-8 (approval inbox), on a branch cut from S-3.
-**Done:** Nothing yet.
-**Next:** Tasks 1 to 6, then the follow-up list under "Left for after S-5, S-7 and S-8".
-**Blockers:** S-11 depends on S-8. This branch builds the send core so S-6, S-7 and S-8 each call in with one function call.
+**Now:** Branch `feat/s-11-messages` is pushed, with no PR yet. S-11 depends on S-8, so the PR opens once this is rebased onto S-8 and the wiring below is added.
+**Done:** Tasks 1 to 6. Verify green: ruff, ruff format, mypy strict, pytest 234 passed and 1 skipped (189 before S-11; the skip is the live Resend contract run, which needs a key). Migration `s11_messages` downgrades to `0003` and upgrades again (`tmp/s11-migration.txt`).
+**Next:** The list under "Left for after S-5, S-7 and S-8".
+**Blockers:** S-8 (approval inbox), S-7 (drivers) and S-5 (owner auth) are not in this branch's base.
 **Notes:** The Alembic revision id is `s11_messages`, chained after S-3's `0003`. When the stacked branches are combined it is re-pointed after whichever revision is then the head.
 
 Decided now, built later:
@@ -15,6 +15,8 @@ Decided now, built later:
 - `booking_number` is the first 8 hex characters of the booking id, upper case. A per-business sequential number can replace it without touching templates.
 - `payment_instructions` lists the enabled payment methods with their handles. S-12 adds the booking number as the payment reference and the deposit amount.
 - Messages are sent synchronously inside the request, like the other adapters (S-2). A queue with retries is a later story if send volume needs it.
+- Sending is not de-duplicated: each call sends and stores one message. Approval sends once because it is a one-way change from `requested` to `confirmed`, and a resend button would be an explicit second call.
+- The send functions commit the session, so the record of a message that left survives whatever the caller does next. Callers save the booking change first, then send.
 
 ## Left for after S-5, S-7 and S-8
 
