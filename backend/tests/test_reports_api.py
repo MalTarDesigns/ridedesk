@@ -11,12 +11,12 @@ from sqlalchemy.orm import Session
 
 from ridedesk.adapters.llm import LlmError, MockLlm
 from ridedesk.api.v1.reports import get_now
-from ridedesk.models import AiCall
+from ridedesk.models import AiCall, Business
 from ridedesk.reports import current_week, week_label
 from tests.api_helpers import TIMEZONE, Api, local_noon
 from tests.test_bookings_api import book
 from tests.test_inbox_api import act, request_booking
-from tests.test_reports import seed_week
+from tests.test_reports import ride, seed_week
 
 NOW = datetime(2026, 12, 2, 15, tzinfo=UTC)  # a Wednesday in 2026-W49
 
@@ -194,3 +194,45 @@ def test_response_time_counts_approved_online_requests_and_never_phone_bookings(
         "answered": 1,
         "unanswered": 0,
     }
+
+
+def test_the_same_week_reuses_its_last_summary_without_a_new_call(api: Api, llm: MockLlm) -> None:
+    business_id = seeded_owner(api)
+    llm.queue({"summary": "5 bookings this week."})
+
+    first = summarise(api, business_id).json()
+    again = summarise(api, business_id).json()
+
+    assert (
+        again
+        == first
+        == {"week": "2026-W49", "summary": "5 bookings this week.", "fallback": False}
+    )
+    assert len(llm.calls) == 1
+    assert len(calls(api, business_id)) == 1
+
+
+def test_a_changed_report_gets_a_new_summary(api: Api, llm: MockLlm) -> None:
+    business_id = seeded_owner(api)
+    llm.queue({"summary": "5 bookings this week."})
+    llm.queue({"summary": "6 bookings this week."})
+    summarise(api, business_id)
+
+    with Session(api.engine) as session:
+        owner = session.get_one(Business, business_id)
+        ride(session, owner, "2026-12-03T09:00", created="2026-12-02T09:00")
+        session.commit()
+    response = summarise(api, business_id)
+
+    assert response.json()["summary"] == "6 bookings this week."
+    assert len(llm.calls) == 2
+
+
+def test_a_dropped_summary_is_not_reused(api: Api, llm: MockLlm) -> None:
+    business_id = seeded_owner(api)
+    llm.queue({"summary": "7 bookings this week."})
+    llm.queue({"summary": "5 bookings this week."})
+
+    assert summarise(api, business_id).json()["fallback"] is True
+    assert summarise(api, business_id).json()["summary"] == "5 bookings this week."
+    assert len(llm.calls) == 2
