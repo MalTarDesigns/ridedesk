@@ -40,9 +40,9 @@ def booking_number(booking: Booking) -> str:
 def booking_total(booking: Booking) -> Decimal | None:
     """What the booking costs, or None while it has no price.
 
-    The owner's own price (S-6) wins over the quote once it is on the booking.
+    The owner's own price wins over the quote, as everywhere else.
     """
-    return booking.quote_total
+    return booking.owner_price if booking.owner_price is not None else booking.quote_total
 
 
 def net_paid(payments: Iterable[Payment]) -> Decimal:

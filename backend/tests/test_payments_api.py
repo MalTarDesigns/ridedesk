@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 
 from tests.api_helpers import Api
-from tests.test_bookings_api import book
+from tests.test_bookings_api import FIELDS, book
 
 METHODS = [
     {
@@ -43,10 +43,11 @@ def payments_url(business: uuid.UUID, booking_id: Any) -> str:
 def owner_with_booking(api: Api) -> tuple[uuid.UUID, str]:
     """A logged-in owner with Zelle, check (off) and cash, and one booking of 144.00."""
     business = api.business(overrides={"payment_methods": METHODS})
-    booking = book(api, business).json()
-    assert booking["quote"]["total"] == "144.00"
+    response = book(api, business)
+    assert response.json()["estimate"]["total"] == "144.00"
+    booking_id = api.requested_id(business, response)
     api.log_in_as_owner(business)
-    return business, booking["id"]
+    return business, booking_id
 
 
 def mark(api: Api, business: uuid.UUID, booking_id: str, **body: Any) -> Any:
@@ -164,11 +165,12 @@ def test_a_bad_payment_is_refused_with_its_field_named(
 def test_a_booking_without_a_price_takes_part_payments(api: Api) -> None:
     business = api.business(overrides={"payment_methods": METHODS})
     api.without_routes()
-    booking = book(api, business, airport=None, dropoff="500 Park Ave").json()
-    assert booking["quote"] is None
+    receipt = book(api, business, airport=None, dropoff="500 Park Ave")
+    assert receipt.json()["estimate"] is None
+    booking_id = api.requested_id(business, receipt)
     api.log_in_as_owner(business)
 
-    response = mark(api, business, booking["id"], method="cash", amount="50")
+    response = mark(api, business, booking_id, method="cash", amount="50")
 
     assert response.status_code == 201
     summary = response.json()
@@ -182,9 +184,9 @@ def test_a_booking_without_a_price_takes_part_payments(api: Api) -> None:
 @pytest.mark.parametrize("verb", ["get", "post"])
 def test_payments_need_the_owner_to_be_logged_in(api: Api, verb: str) -> None:
     business = api.business()
-    booking = book(api, business).json()
+    booking_id = api.requested_id(business, book(api, business))
 
-    url = payments_url(business, booking["id"])
+    url = payments_url(business, booking_id)
     response = (
         api.client.get(url)
         if verb == "get"
@@ -209,7 +211,7 @@ def test_mark_paid_from_another_site_is_refused(api: Api) -> None:
 @pytest.mark.parametrize("verb", ["get", "post"])
 def test_another_business_cannot_see_or_mark_a_booking(api: Api, verb: str) -> None:
     other = api.business()
-    theirs = book(api, other).json()["id"]
+    theirs = api.requested_id(other, book(api, other))
     mine = api.business()
     api.log_in_as_owner(mine)
 
@@ -228,3 +230,50 @@ def test_an_unknown_booking_is_not_found(api: Api) -> None:
     response = api.client.get(payments_url(business, uuid.uuid4()))
 
     assert response.status_code == 404
+
+
+def test_the_owner_price_is_what_a_phone_booking_owes(api: Api) -> None:
+    business = api.business(overrides={"payment_methods": METHODS})
+    api.log_in_as_owner(business)
+    created = api.client.post(
+        f"/v1/businesses/{business}/bookings",
+        json={"source": "phone", "fields": FIELDS, "price": "200.00"},
+    )
+    assert created.status_code == 201, created.text
+    booking = created.json()
+    assert booking["quote"]["total"] == "144.00"
+
+    response = mark(api, business, booking["id"], method="cash", amount="144.00")
+
+    summary = response.json()
+    assert (summary["status"], summary["total"], summary["balance"]) == (
+        "deposit_paid",
+        "200.00",
+        "56.00",
+    )
+
+
+def test_the_inbox_preview_lists_the_payment_lines_approval_sends(api: Api) -> None:
+    # The preview and the sent confirmation share S-11's variables, so the
+    # payment text in both comes from ridedesk.payments (S-12.AC-2).
+    template = {"subject": "Booked", "body": "Ref {booking_number}.\n\n{payment_instructions}"}
+    business = api.business(
+        overrides={"payment_methods": METHODS, "templates": {"confirmation": template}}
+    )
+    booking_id = api.requested_id(business, book(api, business))
+    api.log_in_as_owner(business)
+
+    [item] = api.client.get(f"/v1/businesses/{business}/inbox").json()
+
+    number = uuid.UUID(booking_id).hex[:8].upper()
+    assert item["confirmation"]["body"].splitlines() == [
+        f"Ref {number}.",
+        "",
+        f"Payment reference: {number} (put it in the memo or note)",
+        "Zelle: Send it by Zelle. Send to pay@example.com. "
+        "Deposit to hold the ride: USD 36.00 (25%).",
+        "Cash: Pay the driver.",
+    ]
+    assert api.client.post(f"/v1/businesses/{business}/bookings/{booking_id}/approve").is_success
+    [sent] = api.client.get(f"/v1/businesses/{business}/bookings/{booking_id}/messages").json()
+    assert sent["body"] == item["confirmation"]["body"]

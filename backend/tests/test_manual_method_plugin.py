@@ -58,7 +58,7 @@ def business_with_fake_method(api: Api) -> uuid.UUID:
 @pytest.mark.usefixtures("registered")
 def test_the_confirmation_words_the_new_method_through_its_adapter(api: Api) -> None:
     business_id = business_with_fake_method(api)
-    booking_id = uuid.UUID(book(api, business_id).json()["id"])
+    booking_id = uuid.UUID(api.requested_id(business_id, book(api, business_id)))
     adapters: Adapters = api.app.state.adapters
 
     with Session(api.engine) as session:
@@ -81,7 +81,7 @@ def test_the_confirmation_words_the_new_method_through_its_adapter(api: Api) -> 
 @pytest.mark.usefixtures("registered")
 def test_the_owner_marks_the_new_method_paid(api: Api) -> None:
     business_id = business_with_fake_method(api)
-    booking_id = book(api, business_id).json()["id"]
+    booking_id = api.requested_id(business_id, book(api, business_id))
     api.log_in_as_owner(business_id)
     url = f"/v1/businesses/{business_id}/bookings/{booking_id}/payments"
 

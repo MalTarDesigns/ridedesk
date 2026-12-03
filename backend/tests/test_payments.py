@@ -96,6 +96,15 @@ def test_the_booking_total_is_the_quote_total(session: Session) -> None:
     assert booking_total(make_booking(session, CUSTOMER, total=None)) is None
 
 
+@pytest.mark.parametrize("quote", ["95.00", None])
+def test_the_owner_price_wins_over_the_quote(session: Session, quote: str | None) -> None:
+    booking = make_booking(session, CUSTOMER, total=quote)
+    booking.owner_price = Decimal("80.00")
+
+    assert booking_total(booking) == Decimal("80.00")
+    assert payment_status([paid("80")], booking_total(booking)) == PaymentStatus.PAID_IN_FULL
+
+
 # ---- manual method instructions (S-12.AC-1) ----
 
 

@@ -1,7 +1,7 @@
 """create payments
 
 Revision ID: s12_payments
-Revises: s11_messages
+Revises: s9_config_override_version
 Create Date: 2026-12-03
 
 Named for its story rather than numbered, because S-12 was built beside other
@@ -15,7 +15,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "s12_payments"
-down_revision: str | None = "s11_messages"
+down_revision: str | None = "s9_config_override_version"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
