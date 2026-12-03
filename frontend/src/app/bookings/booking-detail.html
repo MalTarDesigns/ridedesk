@@ -17,7 +17,7 @@
     @if (view(); as v) {
       <article>
         <header class="summary">
-          <h1>{{ v.name }}</h1>
+          <h1 #heading tabindex="-1">{{ v.name }}</h1>
           <p class="when">{{ v.pickupAt }}</p>
           <p class="tags">
             <span class="rd-tag" [attr.data-status]="v.status">{{ v.statusLabel }}</span>

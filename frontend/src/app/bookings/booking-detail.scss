@@ -126,3 +126,9 @@ section {
 section app-request-actions {
   margin-top: var(--rd-space-3);
 }
+
+// Focus lands on the heading after an approve or decline on this screen.
+.summary h1:focus-visible {
+  outline: calc(var(--rd-border-width) * 2) solid var(--rd-color-primary);
+  outline-offset: var(--rd-space-1);
+}

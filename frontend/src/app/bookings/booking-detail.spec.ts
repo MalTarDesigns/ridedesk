@@ -160,6 +160,8 @@ describe('BookingDetail', () => {
       'Ada Lovelace: request approved. Confirmation sent.',
     );
     expect(fixture.nativeElement.textContent).not.toContain('Waiting for you');
+    // The actions are gone, so focus moves to the top of the booking.
+    expect(document.activeElement).toBe(fixture.nativeElement.querySelector('h1'));
     // The messages section loads again to show the confirmation.
     expect(http.match(messages).length).toBeGreaterThan(0);
   });

@@ -2,11 +2,15 @@ import { HttpErrorResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
   computed,
   inject,
   input,
   output,
   signal,
+  viewChild,
 } from '@angular/core';
 import {
   FormControl,
@@ -50,6 +54,10 @@ interface FieldProblem {
 })
 export class RequestActions {
   private readonly api = inject(InboxApi);
+  private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly editButton = viewChild('editButton', { read: ElementRef });
+  private readonly declineButton = viewChild('declineButton', { read: ElementRef });
 
   readonly booking = input.required<Booking>();
   /** The business's booking form, for edits. Edit waits while it is null (loading). */
@@ -85,7 +93,7 @@ export class RequestActions {
       ),
     );
     this.error.set(null);
-    this.mode.set('edit');
+    this.show('edit');
   }
 
   protected saveAndApprove(): void {
@@ -104,7 +112,7 @@ export class RequestActions {
 
   protected askDecline(): void {
     this.error.set(null);
-    this.mode.set('confirm-decline');
+    this.show('confirm-decline');
   }
 
   protected decline(): void {
@@ -113,9 +121,24 @@ export class RequestActions {
     );
   }
 
+  /** Back to the buttons, with focus on the one that opened the form or the question. */
   protected cancel(): void {
+    const opener = this.mode() === 'edit' ? this.editButton : this.declineButton;
     this.error.set(null);
     this.mode.set('view');
+    afterNextRender(() => opener()?.nativeElement.focus(), { injector: this.injector });
+  }
+
+  /**
+   * Switch to the edit form or the decline question and move focus to its
+   * heading, so keyboard and screen reader users land where the content changed.
+   */
+  private show(mode: 'edit' | 'confirm-decline'): void {
+    this.mode.set(mode);
+    const target = `#${CSS.escape(`${this.id()}-${mode === 'edit' ? 'edit' : 'decline'}`)}`;
+    afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>(target)?.focus(), {
+      injector: this.injector,
+    });
   }
 
   protected fieldError(key: string): string | null {
@@ -129,6 +152,8 @@ export class RequestActions {
   }
 
   private run<T>(request: Observable<T>, done: (value: T) => void): void {
+    // A second tap before the buttons show as disabled sends nothing.
+    if (this.busy()) return;
     this.busy.set(true);
     this.error.set(null);
     request.subscribe({

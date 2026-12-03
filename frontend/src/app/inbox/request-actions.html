@@ -7,6 +7,7 @@
     <div class="actions">
       <button mat-flat-button type="button" [disabled]="busy()" (click)="approve()">Approve</button>
       <button
+        #editButton
         mat-stroked-button
         type="button"
         [disabled]="busy() || !formFields()"
@@ -14,12 +15,16 @@
       >
         Edit
       </button>
-      <button mat-button type="button" [disabled]="busy()" (click)="askDecline()">Decline</button>
+      <button #declineButton mat-button type="button" [disabled]="busy()" (click)="askDecline()">
+        Decline
+      </button>
     </div>
   }
   @case ('confirm-decline') {
     <div class="confirm" role="group" [attr.aria-labelledby]="id() + '-decline'">
-      <p [id]="id() + '-decline'">Decline this request? Nothing is sent to the customer.</p>
+      <p [id]="id() + '-decline'" tabindex="-1">
+        Decline this request? Nothing is sent to the customer.
+      </p>
       <div class="actions">
         <button mat-flat-button type="button" [disabled]="busy()" (click)="decline()">
           Yes, decline
@@ -38,7 +43,7 @@
       [attr.aria-labelledby]="id() + '-edit'"
       novalidate
     >
-      <h3 [id]="id() + '-edit'">Edit the request</h3>
+      <h3 [id]="id() + '-edit'" tabindex="-1">Edit the request</h3>
       @for (field of formFields() ?? []; track field.key) {
         <mat-form-field appearance="outline">
           <mat-label>{{ field.label }}</mat-label>

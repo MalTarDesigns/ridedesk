@@ -53,3 +53,9 @@
   color: var(--rd-color-text-muted);
   font-size: var(--rd-font-size-sm);
 }
+
+// Focus lands here when the edit form or the decline question opens.
+[tabindex='-1']:focus-visible {
+  outline: calc(var(--rd-border-width) * 2) solid var(--rd-color-primary);
+  outline-offset: var(--rd-space-1);
+}

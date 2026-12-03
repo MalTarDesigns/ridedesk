@@ -2,11 +2,15 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  ElementRef,
+  Injector,
+  afterNextRender,
   computed,
   inject,
   input,
   linkedSignal,
   signal,
+  viewChild,
 } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
@@ -51,6 +55,8 @@ import { toViewState } from './load-state';
 export class BookingDetail {
   private readonly api = inject(BookingsApi);
   private readonly forms = inject(BookingFormApi);
+  private readonly injector = inject(Injector);
+  private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
   protected readonly owner = inject(AuthService).owner;
 
   /** The booking id, from the route. */
@@ -148,6 +154,8 @@ export class BookingDetail {
     this.state.set({ status: 'done', value: outcome.booking });
     this.actionNotice.set(outcomeMessage(customerName(outcome.booking), outcome));
     this.messagesVersion.update((n) => n + 1);
+    // The actions that had focus are gone; move it to the top of the booking.
+    afterNextRender(() => this.heading()?.nativeElement.focus(), { injector: this.injector });
   }
 }
 

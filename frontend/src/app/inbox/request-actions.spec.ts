@@ -155,6 +155,36 @@ describe('RequestActions', () => {
 
     expect(outcomes).toEqual([{ action: 'declined', booking: aBooking({ status: 'declined' }) }]);
   });
+
+  it('sends one approval when Approve is tapped twice before the screen updates', async () => {
+    await render();
+
+    button('Approve').click();
+    button('Approve').click();
+
+    http.expectOne(APPROVE).flush(anApproved());
+    expect(outcomes).toHaveLength(1);
+  });
+
+  it('moves focus to the edit form, and back to Edit on cancel', async () => {
+    await render();
+
+    await click('Edit');
+    expect(document.activeElement).toBe(fixture.nativeElement.querySelector('#k-1-edit'));
+
+    await click('Cancel');
+    expect(document.activeElement).toBe(button('Edit'));
+  });
+
+  it('moves focus to the decline question, and back to Decline on keep', async () => {
+    await render();
+
+    await click('Decline');
+    expect(document.activeElement).toBe(fixture.nativeElement.querySelector('#k-1-decline'));
+
+    await click('Keep it');
+    expect(document.activeElement).toBe(button('Decline'));
+  });
 });
 
 describe('outcomeMessage', () => {
