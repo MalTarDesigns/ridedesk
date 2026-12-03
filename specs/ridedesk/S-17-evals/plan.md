@@ -2,11 +2,11 @@
 
 ## Status
 
-**State:** in progress
+**State:** in progress (built, PR not open)
 **Updated:** 2026-12-03
-**Now:** `feat/s-17-evals` sits on S-16 (`feat/s-16-report-pdf`, head `8047241`), which carries S-5's dashboard and owner auth. Building the AI call log viewer (AC-4).
-**Done:** Plan, tasks 1 to 5 (the evals, AC-1 to AC-3).
-**Next:** Tasks 6 to 9 (AC-4), then the PR against `feat/s-16-report-pdf` when the coordinator says. The README results table after the first workflow run with a key.
+**Now:** `feat/s-17-evals` sits on S-16 (`feat/s-16-report-pdf`, head `8047241`). All four acceptance criteria are built and pushed; no PR yet.
+**Done:** Plan, tasks 1 to 9. Verify green: ruff, ruff format, mypy strict, pytest 518 passed and 10 skipped (live provider contract tests without keys), with 26 eval tests and 8 AI call log API tests. Frontend: lint, Prettier, 78 unit tests (13 for the AI log), build. Playwright: all 4 specs pass at 375px against a seeded backend (`tmp/s17-e2e.txt`), screenshots `tmp/s17-list.png`, `tmp/s17-filtered.png`, `tmp/s17-detail.png`. Mock eval run: `tmp/s17-mock-run.txt`.
+**Next:** The PR against `feat/s-16-report-pdf` when the coordinator says. The README results table after the first workflow run with a key.
 **Blockers:** No Anthropic API key yet (see `project.md`, Needs from people), so the README holds no results table. Every test uses the mock.
 **Notes:** The samples live in `backend/evals/`, not at the repo root: the uv project, the Docker build context and the tests all sit in `backend/`, and the tests check the samples against the vertical's form, so they must be readable from there.
 
