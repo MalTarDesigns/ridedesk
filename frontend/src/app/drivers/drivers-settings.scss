@@ -21,6 +21,20 @@
   font-size: var(--rd-font-size-sm);
 }
 
+.reassign {
+  margin: 0 0 var(--rd-space-3);
+  padding: var(--rd-space-2) var(--rd-space-3);
+  border-radius: var(--rd-radius-sm);
+  background: var(--rd-color-warning-surface);
+  color: var(--rd-color-on-warning-surface);
+  font-size: var(--rd-font-size-sm);
+
+  a {
+    color: inherit;
+    font-weight: var(--rd-font-weight-bold);
+  }
+}
+
 .error {
   margin: 0 0 var(--rd-space-3);
   color: var(--rd-color-error);

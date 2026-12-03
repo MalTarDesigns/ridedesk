@@ -7,6 +7,17 @@ export interface Driver {
   active: boolean;
 }
 
+/** A saved edit, with the upcoming live rides he is still on (`DriverSaved` in the API). */
+export interface DriverSaved extends Driver {
+  upcoming_rides: number;
+}
+
+/** The API's phone rule: digits and the usual separators, 7 to 25 characters. */
+export const PHONE_PATTERN = /^\+?[0-9(][0-9 ().-]{6,24}$/;
+
+/** The longest email address there can be, as the API checks it. */
+export const MAX_EMAIL = 254;
+
 /** What the owner writes when adding or editing a driver. */
 export type DriverInput = Omit<Driver, 'id'>;
 

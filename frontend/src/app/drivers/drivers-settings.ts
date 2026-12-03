@@ -17,11 +17,12 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { NgTemplateOutlet } from '@angular/common';
+import { RouterLink } from '@angular/router';
 import { Observable, switchMap } from 'rxjs';
 import { ViewState } from '../bookings/booking';
 import { toViewState } from '../bookings/load-state';
 import { AuthService } from '../core/auth.service';
-import { Driver, DriverInput, sortDrivers } from './driver';
+import { Driver, DriverInput, MAX_EMAIL, PHONE_PATTERN, sortDrivers } from './driver';
 import { DriversApi } from './drivers-api';
 
 type FormKey = 'name' | 'phone' | 'email';
@@ -36,6 +37,7 @@ type FormKey = 'name' | 'phone' | 'email';
     MatFormFieldModule,
     MatInputModule,
     MatProgressSpinnerModule,
+    RouterLink,
   ],
   templateUrl: './drivers-settings.html',
   styleUrl: './drivers-settings.scss',
@@ -64,11 +66,13 @@ export class DriversSettings {
   protected readonly error = signal<string | null>(null);
   /** Read out by screen readers after a change, since the list updates in place. */
   protected readonly announcement = signal('');
+  /** After a deactivation, the upcoming rides he is still on and need someone else. */
+  protected readonly reassign = signal<{ name: string; rides: number } | null>(null);
 
   protected readonly form = inject(NonNullableFormBuilder).group({
     name: ['', [Validators.required, Validators.maxLength(120)]],
-    phone: ['', [Validators.required, Validators.maxLength(40)]],
-    email: ['', [Validators.email, Validators.maxLength(320)]],
+    phone: ['', [Validators.required, Validators.pattern(PHONE_PATTERN)]],
+    email: ['', [Validators.email, Validators.maxLength(MAX_EMAIL)]],
   });
 
   private readonly nameInput = viewChild('nameInput', { read: ElementRef<HTMLInputElement> });
@@ -119,14 +123,20 @@ export class DriversSettings {
   protected setActive(driver: Driver, active: boolean): void {
     if (this.saving()) return;
     const { id, ...input } = driver;
-    this.send(this.api.update(this.businessId, id, { ...input, active }), (saved) =>
-      this.announcement.set(`${saved.name} is ${active ? 'active again' : 'deactivated'}.`),
-    );
+    this.send(this.api.update(this.businessId, id, { ...input, active }), (saved) => {
+      const rides = active ? 0 : saved.upcoming_rides;
+      this.announcement.set(
+        `${saved.name} is ${active ? 'active again' : 'deactivated'}.` +
+          (rides ? ` He is still on ${rides} upcoming rides.` : ''),
+      );
+      this.reassign.set(rides ? { name: saved.name, rides } : null);
+    });
   }
 
-  private send(request: Observable<Driver>, done: (driver: Driver) => void): void {
+  private send<T extends Driver>(request: Observable<T>, done: (driver: T) => void): void {
     this.saving.set(true);
     this.error.set(null);
+    this.reassign.set(null);
     request.subscribe({
       next: (driver) => {
         this.saving.set(false);

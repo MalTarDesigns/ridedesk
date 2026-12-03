@@ -97,6 +97,38 @@ describe('DriversSettings', () => {
     // Nothing was sent; afterEach verifies there is no open request.
   });
 
+  it.each(['call me', '555', '+1 555 0101 ext 4', '1'.repeat(26)])(
+    'refuses %s as a phone number, the same way the API does',
+    async (phone) => {
+      const fixture = await render([]);
+      const el: HTMLElement = fixture.nativeElement;
+
+      button(el, 'Add a driver').click();
+      await fixture.whenStable();
+      type(el, 'Name', 'Alex Kim');
+      type(el, 'Phone', phone);
+      button(el, 'Save driver').click();
+      await fixture.whenStable();
+
+      expect(el.textContent).toContain('Enter a phone number like +1 555 0101.');
+    },
+  );
+
+  it('keeps an email to 254 characters', async () => {
+    const fixture = await render([]);
+    const el: HTMLElement = fixture.nativeElement;
+
+    button(el, 'Add a driver').click();
+    await fixture.whenStable();
+    type(el, 'Name', 'Alex Kim');
+    type(el, 'Phone', '+1 555 0102');
+    type(el, 'Email (optional)', 'a'.repeat(243) + '@example.com');
+    button(el, 'Save driver').click();
+    await fixture.whenStable();
+
+    expect(el.textContent).toContain('Use 254 characters or fewer.');
+  });
+
   it('edits a driver in place', async () => {
     const fixture = await render();
     const el: HTMLElement = fixture.nativeElement;
@@ -114,7 +146,7 @@ describe('DriversSettings', () => {
       email: 'sam@example.com',
       active: true,
     });
-    request.flush(aDriver({ phone: '+1 555 0199' }));
+    request.flush({ ...aDriver({ phone: '+1 555 0199' }), upcoming_rides: 0 });
     await fixture.whenStable();
 
     expect(rows(el)[0]).toContain('+1 555 0199');
@@ -145,7 +177,7 @@ describe('DriversSettings', () => {
     button(el, 'Deactivate Sam Rivera').click();
     const request = http.expectOne({ method: 'PUT', url: `${url}/d-1` });
     expect(request.request.body.active).toBe(false);
-    request.flush(aDriver({ active: false }));
+    request.flush({ ...aDriver({ active: false }), upcoming_rides: 0 });
     await fixture.whenStable();
 
     // Inactive drivers sort after active ones, then by name.
@@ -157,7 +189,7 @@ describe('DriversSettings', () => {
     button(el, 'Reactivate Sam Rivera').click();
     const again = http.expectOne({ method: 'PUT', url: `${url}/d-1` });
     expect(again.request.body.active).toBe(true);
-    again.flush(aDriver());
+    again.flush({ ...aDriver(), upcoming_rides: 0 });
     await fixture.whenStable();
 
     expect(names(el)).toEqual(['Sam Rivera', 'Lee Old Inactive']);
@@ -174,5 +206,19 @@ describe('DriversSettings', () => {
     expect(fixture.nativeElement.querySelector('[role="alert"]').textContent).toContain(
       'Could not load your drivers',
     );
+  });
+  it('warns when a deactivated driver is still on upcoming rides, with a way to them', async () => {
+    const fixture = await render();
+    const el: HTMLElement = fixture.nativeElement;
+
+    button(el, 'Deactivate Sam Rivera').click();
+    http.expectOne(`${url}/d-1`).flush({ ...aDriver({ active: false }), upcoming_rides: 2 });
+    await fixture.whenStable();
+
+    const warning: HTMLElement = el.querySelector('.reassign')!;
+    expect(warning.textContent).toContain(
+      'Sam Rivera is still on 2 upcoming rides. They now show as needing a driver.',
+    );
+    expect(warning.querySelector('a')!.getAttribute('href')).toBe('/bookings?unassigned=true');
   });
 });
