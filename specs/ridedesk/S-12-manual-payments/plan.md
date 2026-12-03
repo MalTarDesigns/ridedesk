@@ -2,13 +2,13 @@
 
 ## Status
 
-**State:** in progress
+**State:** done, waiting for the rebase
 **Updated:** 2026-12-03
-**Now:** Building on `feat/s-12-manual-payments`, branched from `feat/s-11-messages` (b9216fd).
-**Done:** Plan.
-**Next:** Tasks 1 to 7.
+**Now:** Branch `feat/s-12-manual-payments` is pushed, with no PR yet. It sits on `feat/s-11-messages` (b9216fd) and is rebased once the stories in front of it land.
+**Done:** Tasks 1 to 7. Verify green: ruff, ruff format, mypy strict, pytest 444 passed and 10 skipped (the skips are live provider runs that need keys). Frontend lint, format, 55 unit tests and build green. Playwright 2 passed at 375px against a seeded backend, with screenshots `tmp/s12-unpaid.png`, `s12-deposit-paid.png`, `s12-paid-in-full.png` and `s12-refunded.png`. Migration `s12_payments` downgrades to `s11_messages` and upgrades again (`tmp/s12-migration.txt`).
+**Next:** At the rebase onto S-6: `booking_total()` returns `booking.owner_price` when it is set, else the quote total, with a test. Re-point `s12_payments` at the head it then follows.
 **Blockers:** None.
-**Notes:** The base has S-3 to S-5 and S-11 core, not S-6 to S-10. The Alembic revision is `s12_payments` after `s11_messages`, re-pointed at the rebase.
+**Notes:** The base has S-3 to S-5 and S-11 core, not S-6 to S-10. The Alembic revision is `s12_payments` after `s11_messages`, re-pointed at the rebase. Concurrent refunds are serialised with a row lock on the booking, so two at once cannot refund more than was paid.
 
 Decided now, built later:
 - The amount a booking owes is `booking_total()` in `ridedesk/payments.py`. The owner's own price (S-6's `bookings.owner_price`) wins over the quote. S-6 is not in this base, so until the rebase the function reads the quote total, and the rebase changes that one function and adds its test.
