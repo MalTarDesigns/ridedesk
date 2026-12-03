@@ -6,8 +6,8 @@ from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session
 
 from ridedesk.auth import verify_password
-from ridedesk.cli import DEMO_SLUG, main
-from ridedesk.models import Business, Owner
+from ridedesk.cli import DEMO_SLUG, config_failures, main
+from ridedesk.models import Business, BusinessConfigOverride, Owner
 from ridedesk.settings import Settings
 from tests.factories import suite_settings
 
@@ -128,3 +128,37 @@ def test_seed_demo_creates_the_demo_business_and_owner_once(
     business = db.scalars(select(Business).where(Business.slug == DEMO_SLUG)).one()
     owners = db.scalar(select(func.count()).where(Owner.business_id == business.id))
     assert owners == 1
+
+
+def test_check_configs_names_each_business_whose_merged_config_fails(
+    settings: Settings, db: Session, business: Business, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Stored before the contact email was checked: written directly, as old data would be.
+    broken = Business(
+        slug=f"cli-{uuid.uuid4().hex[:8]}",
+        name="Old Rides",
+        timezone="America/Chicago",
+        vertical="car_service",
+    )
+    db.add(broken)
+    db.flush()
+    db.add(
+        BusinessConfigOverride(
+            business_id=broken.id, data={"profile": {"contact": {"email": "bookings at old"}}}
+        )
+    )
+    db.commit()
+
+    code = main(["check-configs"], settings)
+
+    assert code == 1
+    err = capsys.readouterr().err
+    assert f"{broken.slug}: " in err
+    assert "profile.contact.email" in err
+    assert business.slug not in err  # a valid config is not reported
+
+
+def test_config_failures_is_empty_when_every_config_is_valid(
+    settings: Settings, db: Session, business: Business
+) -> None:
+    assert config_failures(db, [business], settings.verticals_dir) == []

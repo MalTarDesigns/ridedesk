@@ -53,6 +53,14 @@ npm run e2e                    # Playwright, see "Dashboard" below
 
 Nothing about a particular business lives in code. Each business points at a **vertical**, a default config in `backend/verticals/<vertical>.yaml` (car service is the first). Its own changes are stored in the database and merged on top. The result is validated against one Pydantic schema (`backend/ridedesk/config/schema.py`), on load and before any change is saved. A bad value is reported by its path, for example `pricing.per_mile: Input should be a valid decimal`.
 
+**Before deploying a stricter schema rule,** check every stored config against it. A rule that tightens (S-9 checks the contact email's format and bounds every price below 100,000) can reject overrides saved before it, and a business whose merged config fails cannot load its config, which means no quotes and no bookings. Run this against the production database with the new code, before switching traffic:
+
+```bash
+python -m ridedesk.cli check-configs   # names each failing business and field; exits 1 if any fail
+```
+
+Fix each reported business's overrides (or its vertical file), run it again until it exits 0, then deploy.
+
 Every external service (maps, calendar, email, SMS, payments, the LLM) sits behind an interface in `backend/ridedesk/adapters/`, with a mock that needs no keys. `RIDEDESK_<SERVICE>_PROVIDER` picks the implementation, and every implementation must pass the same contract tests in `backend/tests/contracts/`.
 
 ### Adapters

@@ -9,12 +9,15 @@ import getpass
 import os
 import re
 import sys
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
+from pathlib import Path
 
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 from ridedesk.auth import create_owner, normalize_email
+from ridedesk.config.errors import ConfigError
+from ridedesk.config.loader import resolve_config
 from ridedesk.models import Business, Owner
 from ridedesk.settings import Settings, get_settings
 
@@ -72,6 +75,32 @@ def seed_demo_command(session: Session, email: str, vertical: str) -> str:
     return f"Seeded the demo business, owner {email}"
 
 
+def config_failures(
+    session: Session, businesses: Iterable[Business], verticals_dir: Path
+) -> list[str]:
+    """Each business whose merged config no longer validates, with its problems.
+
+    Run before deploying a schema change that tightens a rule (S-9's contact
+    email check, for example), so stored overrides that break it are fixed first.
+    """
+    failures = []
+    for business in businesses:
+        try:
+            resolve_config(session, business, verticals_dir)
+        except ConfigError as error:
+            failures.append(f"{business.slug}: {error}")
+    return failures
+
+
+def check_configs_command(session: Session, verticals_dir: Path) -> str:
+    businesses = session.scalars(select(Business).order_by(Business.slug)).all()
+    if failures := config_failures(session, businesses, verticals_dir):
+        raise CliError(
+            "\n".join([*failures, f"{len(failures)} of {len(businesses)} business configs fail"])
+        )
+    return f"All {len(businesses)} business configs are valid"
+
+
 def main(argv: Sequence[str] | None = None, settings: Settings | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m ridedesk.cli")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -82,13 +111,19 @@ def main(argv: Sequence[str] | None = None, settings: Settings | None = None) ->
     seed.add_argument("--email", default="owner@example.com")
     # Required: the core never names a vertical, so the caller picks one.
     seed.add_argument("--vertical", required=True, help="Name of a verticals/<name>.yaml file")
+    commands.add_parser(
+        "check-configs", help="Validate every business's merged config; exit 1 if any fail"
+    )
     args = parser.parse_args(argv)
 
-    engine = create_engine((settings or get_settings()).database_url)
+    settings = settings or get_settings()
+    engine = create_engine(settings.database_url)
     try:
         with Session(engine) as session:
             if args.command == "create-owner":
                 message = create_owner_command(session, args.business, args.email)
+            elif args.command == "check-configs":
+                message = check_configs_command(session, settings.verticals_dir)
             else:
                 message = seed_demo_command(session, args.email, args.vertical)
             session.commit()
