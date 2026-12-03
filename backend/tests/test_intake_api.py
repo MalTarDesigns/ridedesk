@@ -110,7 +110,7 @@ def test_every_call_is_logged_with_input_output_tokens_latency_and_cost(
     assert SAMPLE in call.input["user"]
     assert "pickup_at" in call.input["system"]
     assert call.output is not None and '"Mr. Smith"' in call.output
-    assert call.input_tokens > 0 and call.output_tokens > 0
+    assert call.input_tokens and call.output_tokens  # counted, so not None or 0
     assert call.latency_ms == 0
     assert call.cost_usd == 0
     assert calls(api, api.business()) == []  # scoped to its business
