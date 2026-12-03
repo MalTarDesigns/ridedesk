@@ -112,7 +112,7 @@ def _record_checkout(
                 booking,
                 method=meta.get(LINK_METHOD, ""),
                 amount=expected,
-                provider_event_id=event_id,
+                idempotency_key=f"stripe:{event_id}",
                 note=f"Stripe checkout {checkout.id}",
             )
         except PaymentError as error:

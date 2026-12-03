@@ -26,6 +26,7 @@ CARD = {
     "kind": "automatic",
     "display_name": "Card",
     "instructions": "Pay online.",
+    "deposit_percent": "25",
     "enabled": True,
 }
 CASH = {
