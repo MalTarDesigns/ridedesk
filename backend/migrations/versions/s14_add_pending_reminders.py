@@ -1,4 +1,4 @@
-"""pending reminders: two message statuses and one reminder per booking
+"""pending reminders: two message statuses, one reminder per booking, links by message
 
 Revision ID: s14_reminders
 Revises: s13_payment_links
@@ -34,9 +34,26 @@ def upgrade() -> None:
         unique=True,
         postgresql_where=sa.text("type = 'reminder'"),
     )
+    # Which message carried each payment link, so one message's links can be
+    # turned off alone (a skipped or re-written reminder).
+    op.add_column("payment_links", sa.Column("message_id", sa.Uuid(), nullable=True))
+    op.create_foreign_key(
+        op.f("fk_payment_links_message_id_messages"),
+        "payment_links",
+        "messages",
+        ["message_id"],
+        ["id"],
+        ondelete="SET NULL",
+    )
+    op.create_index(op.f("ix_payment_links_message_id"), "payment_links", ["message_id"])
 
 
 def downgrade() -> None:
+    op.drop_index(op.f("ix_payment_links_message_id"), table_name="payment_links")
+    op.drop_constraint(
+        op.f("fk_payment_links_message_id_messages"), "payment_links", type_="foreignkey"
+    )
+    op.drop_column("payment_links", "message_id")
     op.drop_index("uq_messages_one_reminder_per_booking", table_name="messages")
     # Reminders that never went out have no place in the older schema.
     op.execute("DELETE FROM messages WHERE status IN ('pending', 'skipped')")

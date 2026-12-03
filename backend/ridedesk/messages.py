@@ -239,16 +239,33 @@ def compose(
         body="",
         status=MessageStatus.PENDING,
     )
+    return Composed(message, render_into(message, config, business, booking, links))
+
+
+def render_into(
+    message: Message,
+    config: BusinessConfig,
+    business: Business,
+    booking: Booking,
+    links: LinkLog,
+) -> list[OnlinePaymentLink]:
+    """Render the message's template onto it and return the link rows its text made.
+
+    Each link row names the message. A render failure marks the message
+    `failed` with the reason.
+    """
     try:
-        subject, body = render_message(config, business, booking, kind, links)
+        subject, body = render_message(config, business, booking, message.type, links)
     except Exception as error:
         _record_failure(message, error)
-        return Composed(message, links.rows)
-    if channel == Channel.EMAIL:
-        message.subject, message.body = subject, body
     else:
-        message.body = f"{subject}\n{body}"
-    return Composed(message, links.rows)
+        if message.channel == Channel.EMAIL:
+            message.subject, message.body = subject, body
+        else:
+            message.body = f"{subject}\n{body}"
+    for row in links.rows:
+        row.message_id = message.id
+    return links.rows
 
 
 def deliver(adapters: Adapters, config: BusinessConfig, message: Message) -> None:
