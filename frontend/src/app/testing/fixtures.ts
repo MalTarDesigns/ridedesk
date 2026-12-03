@@ -154,7 +154,7 @@ export function aWeeklyReport(overrides: Partial<WeeklyReport> = {}): WeeklyRepo
     ],
     response_time: { average_seconds: 3900, answered: 3, unanswered: 1 },
     rides_per_driver: [
-      { driver_id: 'd1a2b3c4-0000-0000-0000-000000000001', name: null, rides: 2 },
+      { driver_id: 'd1a2b3c4-0000-0000-0000-000000000001', name: 'Ali Khan', rides: 2 },
       { driver_id: null, name: null, rides: 3 },
     ],
     ...overrides,

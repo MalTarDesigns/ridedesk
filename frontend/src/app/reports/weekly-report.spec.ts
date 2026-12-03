@@ -62,7 +62,7 @@ describe('WeeklyReportPage', () => {
     ]);
     expect(section('Average response time')!.textContent).toContain('1 h 5 min');
     expect(rows('Rides per driver')).toEqual([
-      ['Driver d1a2b3c4', '2'],
+      ['Ali Khan', '2'],
       ['Unassigned', '3'],
     ]);
   });

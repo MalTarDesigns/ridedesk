@@ -86,8 +86,7 @@ export class WeeklyReportPage {
       unanswered: response.unanswered,
       drivers: report.rides_per_driver.map((row) => ({
         key: row.driver_id ?? 'unassigned',
-        // Names arrive with the drivers list (S-7).
-        name: row.name ?? (row.driver_id ? `Driver ${row.driver_id.slice(0, 8)}` : 'Unassigned'),
+        name: row.name ?? 'Unassigned',
         rides: row.rides,
       })),
     };

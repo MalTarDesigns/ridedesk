@@ -15,7 +15,15 @@ from sqlalchemy import ColumnElement, case, func, select
 from sqlalchemy.orm import Session
 
 from ridedesk.config.schema import BusinessConfig
-from ridedesk.models import Booking, BookingSource, BookingStatus, Business, Payment, PaymentKind
+from ridedesk.models import (
+    Booking,
+    BookingSource,
+    BookingStatus,
+    Business,
+    Driver,
+    Payment,
+    PaymentKind,
+)
 from ridedesk.payments import booking_total
 
 WEEK = re.compile(r"^(\d{4})-W(\d{2})$")
@@ -116,7 +124,7 @@ class ResponseTime(BaseModel):
 class DriverRides(BaseModel):
     # Null for rides with no driver yet.
     driver_id: uuid.UUID | None
-    # Null until the drivers table arrives (S-7).
+    # Null for the unassigned row.
     name: str | None
     rides: int
 
@@ -264,12 +272,16 @@ def _response_time(
 
 
 def _rides_per_driver(session: Session, rides: Where) -> list[DriverRides]:
-    # S-7 adds the drivers table: join it here for the name.
+    # The foreign key ties a booking's driver to its own business, so the join
+    # on (id, business_id) can only ever find this business's driver.
     count = func.count()
     rows = session.execute(
-        select(Booking.driver_id, count)
+        select(Booking.driver_id, Driver.name, count)
+        .outerjoin(
+            Driver, (Driver.id == Booking.driver_id) & (Driver.business_id == Booking.business_id)
+        )
         .where(*rides)
-        .group_by(Booking.driver_id)
-        .order_by(Booking.driver_id.is_(None), count.desc(), Booking.driver_id)
+        .group_by(Booking.driver_id, Driver.name)
+        .order_by(Booking.driver_id.is_(None), count.desc(), Driver.name, Booking.driver_id)
     )
-    return [DriverRides(driver_id=driver, name=None, rides=rides) for driver, rides in rows]
+    return [DriverRides(driver_id=driver, name=name, rides=rides) for driver, name, rides in rows]

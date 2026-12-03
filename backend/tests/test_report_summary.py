@@ -57,7 +57,7 @@ def test_the_facts_hold_only_the_configured_metrics(
     assert list(facts(narrow)) == ["week", "currency", "bookings", "revenue"]
 
 
-def test_the_facts_carry_response_time_in_minutes_and_no_ids(
+def test_the_facts_carry_response_time_in_minutes_and_driver_names_not_ids(
     session: Session, config: BusinessConfig
 ) -> None:
     report = weekly_report(session, seed_week(session), config, W49)
@@ -66,8 +66,8 @@ def test_the_facts_carry_response_time_in_minutes_and_no_ids(
 
     assert data["response_time"] == {"average_minutes": 20.0, "answered": 3, "unanswered": 1}
     assert data["rides_per_driver"] == [
-        {"driver": "Unnamed driver", "rides": 2},
-        {"driver": "Unnamed driver", "rides": 2},
+        {"driver": "Ali Khan", "rides": 2},
+        {"driver": "Ben Ortiz", "rides": 2},
         {"driver": "Unassigned", "rides": 1},
     ]
     assert "driver_id" not in json.dumps(data)

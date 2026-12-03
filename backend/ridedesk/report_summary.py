@@ -82,7 +82,7 @@ def facts(report: WeeklyReport) -> dict[str, Any]:
             "unanswered": response.unanswered,
         },
         "rides_per_driver": [
-            {"driver": row.name or _unnamed(row.driver_id), "rides": row.rides}
+            {"driver": row.name or "Unassigned", "rides": row.rides}
             for row in report.rides_per_driver
         ],
     }
@@ -91,11 +91,6 @@ def facts(report: WeeklyReport) -> dict[str, Any]:
         "currency": report.currency,
         **{metric: by_metric[metric] for metric in report.metrics if metric in by_metric},
     }
-
-
-def _unnamed(driver_id: uuid.UUID | None) -> str:
-    # Driver names arrive with S-7; until then the model sees no ids either.
-    return "Unassigned" if driver_id is None else "Unnamed driver"
 
 
 def numbers_in(text: str) -> set[Decimal]:

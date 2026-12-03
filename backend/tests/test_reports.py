@@ -9,12 +9,12 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 from ridedesk.config.loader import load_vertical
 from ridedesk.config.schema import BusinessConfig
-from ridedesk.models import Booking, BookingStatus, Business, Payment, PaymentKind
+from ridedesk.models import Booking, BookingStatus, Business, Driver, Payment, PaymentKind
 from ridedesk.reports import (
     WeekError,
     current_week,
@@ -27,8 +27,6 @@ from ridedesk.reports import (
 VERTICALS = Path(__file__).resolve().parent.parent / "verticals"
 TIMEZONE = "America/New_York"
 ZONE = ZoneInfo(TIMEZONE)
-DRIVER_A = uuid.UUID(int=1)
-DRIVER_B = uuid.UUID(int=2)
 W49 = date(2026, 11, 30)  # Monday of 2026-W49, all in EST (UTC-5)
 
 
@@ -68,9 +66,13 @@ def ride(
     status: str = BookingStatus.CONFIRMED,
     trip_type: str | None = "airport",
     total: str | None = "100.00",
-    driver: uuid.UUID | None = None,
+    owner_price: str | None = None,
+    driver: Driver | None = None,
     response_seconds: int | None = None,
+    approved_seconds: int | None = None,
 ) -> Booking:
+    """A booking as the app saves it. Online approval (S-8) sets both response
+    times; a phone booking (S-6) is approved at once and has no first response."""
     fields: dict[str, Any] = {"name": "Ana Ruiz", "pickup": "10 Main St"}
     if trip_type:
         fields["trip_type"] = trip_type
@@ -84,11 +86,15 @@ def ride(
         fields=fields,
         quote={"currency": "USD", "lines": [], "total": total} if total else None,
         quote_total=Decimal(total) if total else None,
+        owner_price=Decimal(owner_price) if owner_price else None,
         flags=[],
-        driver_id=driver,
+        driver_id=driver.id if driver else None,
         created_at=created_at,
         first_response_at=(
             None if response_seconds is None else created_at + timedelta(seconds=response_seconds)
+        ),
+        approved_at=(
+            None if approved_seconds is None else created_at + timedelta(seconds=approved_seconds)
         ),
     )
     session.add(booking)
@@ -97,7 +103,13 @@ def ride(
 
 
 def pay(
-    session: Session, booking: Booking, method: str, amount: str, at: str, kind: str = "payment"
+    session: Session,
+    booking: Booking,
+    method: str,
+    amount: str,
+    at: str,
+    kind: str = "payment",
+    provider_event_id: str | None = None,
 ) -> None:
     session.add(
         Payment(
@@ -107,6 +119,7 @@ def pay(
             method=method,
             amount=Decimal(amount),
             created_at=local(at),
+            provider_event_id=provider_event_id,
         )
     )
 
@@ -114,14 +127,19 @@ def pay(
 def seed_week(session: Session) -> Business:
     """One week of a business's bookings and payments, plus some just outside it."""
     owner = business(session)
+    ben = Driver(business_id=owner.id, name="Ben Ortiz", phone="+1 555 0101")
+    ali = Driver(business_id=owner.id, name="Ali Khan", phone="+1 555 0102")
+    session.add_all([ben, ali])
+    session.flush()
     airport = ride(
         session,
         owner,
         "2026-12-01T10:00",
         created="2026-11-30T09:00",
         total="120.00",
-        driver=DRIVER_A,
+        driver=ben,
         response_seconds=600,
+        approved_seconds=600,
     )
     hourly = ride(
         session,
@@ -130,10 +148,11 @@ def seed_week(session: Session) -> Business:
         created="2026-11-30T12:00",
         trip_type="hourly",
         total="300.00",
-        driver=DRIVER_A,
+        driver=ben,
         response_seconds=1800,
+        approved_seconds=1800,
     )
-    # A phone booking answered at once must not pull the online average down.
+    # A phone booking as S-6 saves it: approved at once, no first response.
     by_phone = ride(
         session,
         owner,
@@ -141,8 +160,8 @@ def seed_week(session: Session) -> Business:
         created="2026-12-01T08:00",
         source="phone",
         total="95.50",
-        driver=DRIVER_B,
-        response_seconds=0,
+        driver=ali,
+        approved_seconds=0,
     )
     # A request still waiting, with no price and no driver.
     ride(
@@ -154,16 +173,20 @@ def seed_week(session: Session) -> Business:
         trip_type="event",
         total=None,
     )
-    # Taken by phone last week, without a trip type.
-    ride(
+    # By phone this week, without a trip type, at the owner's own price. Even
+    # with a response time of 0 it must not pull the online average down.
+    early = ride(
         session,
         owner,
         "2026-12-01T07:00",
-        created="2026-11-25T08:00",
+        created="2026-11-30T06:00",
         source="phone",
         trip_type=None,
         total="80.00",
-        driver=DRIVER_B,
+        owner_price="90.00",
+        driver=ali,
+        response_seconds=0,
+        approved_seconds=0,
     )
     # Declined: not a ride, but the owner did answer the request.
     ride(
@@ -194,6 +217,9 @@ def seed_week(session: Session) -> Business:
     pay(session, hourly, "zelle", "100.00", "2026-12-02T09:00")
     pay(session, hourly, "cash", "200.00", "2026-12-05T10:00")
     pay(session, by_phone, "cash", "95.50", "2026-12-06T23:59")
+    # Paid online by card, recorded from the Stripe webhook (S-13).
+    event = f"evt_{uuid.uuid4().hex}"
+    pay(session, early, "card", "60.00", "2026-12-03T15:00", provider_event_id=event)
     pay(session, cancelled, "venmo", "50.00", "2026-11-28T10:00")
     pay(session, cancelled, "venmo", "50.00", "2026-12-03T10:00", kind=PaymentKind.REFUND)
     pay(session, next_week, "cash", "80.00", "2026-12-07T00:01")
@@ -236,6 +262,9 @@ def test_a_week_across_the_spring_change_is_167_hours() -> None:
 
 def test_every_number_in_a_seeded_week(session: Session, config: BusinessConfig) -> None:
     owner = seed_week(session)
+    drivers = session.scalars(select(Driver).where(Driver.business_id == owner.id))
+    ids = {driver.name: driver.id for driver in drivers}
+    ali_id, ben_id = ids["Ali Khan"], ids["Ben Ortiz"]
 
     report = weekly_report(session, owner, config, W49).model_dump(mode="json")
 
@@ -255,12 +284,14 @@ def test_every_number_in_a_seeded_week(session: Session, config: BusinessConfig)
                 {"source": "phone", "bookings": 2},
             ],
         },
-        "revenue": {"estimated": "595.50", "unpriced_bookings": 1},
+        # 120 + 300 + 95.50, plus the owner's 90.00 over the 80.00 quote.
+        "revenue": {"estimated": "605.50", "unpriced_bookings": 1},
         "collected": {
-            "total": "465.50",
+            "total": "525.50",
             "by_method": [
                 {"method": "cash", "name": "Cash", "amount": "295.50"},
                 {"method": "zelle", "name": "Zelle", "amount": "220.00"},
+                {"method": "card", "name": "Card", "amount": "60.00"},
                 {"method": "venmo", "name": "Venmo", "amount": "-50.00"},
             ],
         },
@@ -279,11 +310,11 @@ def test_every_number_in_a_seeded_week(session: Session, config: BusinessConfig)
             {"date": "2026-12-05", "bookings": 1},
             {"date": "2026-12-06", "bookings": 0},
         ],
-        # Online only: (600 + 1800 + 1200) / 3. The phone booking's 0 is left out.
+        # Online only: (600 + 1800 + 1200) / 3. The phone bookings are left out.
         "response_time": {"average_seconds": 1200, "answered": 3, "unanswered": 1},
         "rides_per_driver": [
-            {"driver_id": str(DRIVER_A), "name": None, "rides": 2},
-            {"driver_id": str(DRIVER_B), "name": None, "rides": 2},
+            {"driver_id": str(ali_id), "name": "Ali Khan", "rides": 2},
+            {"driver_id": str(ben_id), "name": "Ben Ortiz", "rides": 2},
             {"driver_id": None, "name": None, "rides": 1},
         ],
     }
