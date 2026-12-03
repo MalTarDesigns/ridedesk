@@ -5,6 +5,7 @@ import { FORM, QUOTE, aBooking } from '../testing/fixtures';
 import { dashboardProviders } from '../testing/providers';
 import { IntakeParse } from './booking-form-api';
 import { BookingFormPage, PREVIEW_DEBOUNCE_MS } from './booking-form-page';
+import { BookingNotice } from '../bookings/booking-notice';
 import { QuickAddNote } from './quick-add-note';
 
 const FORM_URL = '/v1/businesses/b-1/booking-form';
@@ -266,10 +267,11 @@ describe('BookingFormPage', () => {
       send_confirmation: false,
     });
     expect(fixture.nativeElement.querySelector('button[type="submit"]').disabled).toBe(true);
-    request.flush(aBooking({ id: 'k-9', source: 'phone', status: 'confirmed' }));
+    request.flush({ ...aBooking({ id: 'k-9', status: 'confirmed' }), confirmation: null });
     await fixture.whenStable();
 
     expect(navigate).toHaveBeenCalledWith('/bookings/k-9');
+    expect(TestBed.inject(BookingNotice).for('k-9')).toBe('Booked.');
   });
 
   it('sends a confirmation by default and no price when none is set', async () => {
@@ -281,7 +283,30 @@ describe('BookingFormPage', () => {
     const request = http.expectOne((r) => r.method === 'POST' && r.url === BOOKINGS_URL);
     expect(request.request.body.send_confirmation).toBe(true);
     expect(request.request.body.price).toBeNull();
-    request.flush(aBooking());
+    request.flush({ ...aBooking(), confirmation: { sent: true, problem: null } });
+    await fixture.whenStable();
+
+    expect(TestBed.inject(BookingNotice).for('k-1')).toBe('Booked. Confirmation sent.');
+  });
+
+  it('says the booking is saved when the confirmation could not go out', async () => {
+    const fixture = await render();
+    await loadForm(fixture);
+    await fillIn(fixture);
+
+    await book(fixture);
+    http
+      .expectOne((r) => r.method === 'POST' && r.url === BOOKINGS_URL)
+      .flush({
+        ...aBooking(),
+        confirmation: { sent: false, problem: 'the booking has no customer email' },
+      });
+    await fixture.whenStable();
+
+    expect(navigate).toHaveBeenCalledWith('/bookings/k-1');
+    expect(TestBed.inject(BookingNotice).for('k-1')).toBe(
+      'Booked, but the confirmation was not sent: the booking has no customer email.',
+    );
   });
 
   it('does not book until the required fields are in, and focuses the first gap', async () => {

@@ -111,3 +111,9 @@ section {
     gap: var(--rd-space-4);
   }
 }
+
+.booked {
+  margin: 0 0 var(--rd-space-4);
+  padding: var(--rd-space-3) var(--rd-space-4);
+  text-align: left;
+}

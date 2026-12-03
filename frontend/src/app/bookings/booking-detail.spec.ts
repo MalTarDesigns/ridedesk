@@ -3,12 +3,14 @@ import { TestBed } from '@angular/core/testing';
 import { aBooking } from '../testing/fixtures';
 import { dashboardProviders } from '../testing/providers';
 import { BookingDetail } from './booking-detail';
+import { BookingNotice } from './booking-notice';
 
 describe('BookingDetail', () => {
   let http: HttpTestingController;
 
-  async function render(id = 'k-1') {
+  async function render(id = 'k-1', notice?: [string, string]) {
     TestBed.configureTestingModule({ providers: dashboardProviders() });
+    if (notice) TestBed.inject(BookingNotice).set(...notice);
     http = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(BookingDetail);
     fixture.componentRef.setInput('id', id);
@@ -58,6 +60,26 @@ describe('BookingDetail', () => {
     expect(fixture.nativeElement.querySelector('.owner-price').textContent).toContain(
       'Your price$200.00',
     );
+  });
+
+  it('shows the line the booking form left for this booking, once', async () => {
+    const fixture = await render('k-1', ['k-1', 'Booked. Confirmation sent.']);
+    http.expectOne('/v1/businesses/b-1/bookings/k-1').flush(aBooking());
+    await fixture.whenStable();
+
+    expect(fixture.nativeElement.querySelector('[role="status"]').textContent).toContain(
+      'Booked. Confirmation sent.',
+    );
+    fixture.destroy();
+    expect(TestBed.inject(BookingNotice).for('k-1')).toBeNull();
+  });
+
+  it('shows no line meant for another booking', async () => {
+    const fixture = await render('k-1', ['k-2', 'Booked.']);
+    http.expectOne('/v1/businesses/b-1/bookings/k-1').flush(aBooking());
+    await fixture.whenStable();
+
+    expect(fixture.nativeElement.querySelector('[role="status"]')).toBeNull();
   });
 
   it('says so when the booking cannot be loaded', async () => {

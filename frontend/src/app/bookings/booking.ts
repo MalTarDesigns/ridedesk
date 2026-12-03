@@ -40,6 +40,11 @@ export interface Booking {
   approved_at: string | null;
 }
 
+/** The create response: a booking, plus what happened to the confirmation he asked for. */
+export interface BookingCreated extends Booking {
+  confirmation: { sent: boolean; problem: string | null } | null;
+}
+
 /** What a screen shows: one value, so it can never be loading and failed at once. */
 export type ViewState<T> =
   { status: 'loading' } | { status: 'error'; message: string } | { status: 'done'; value: T };

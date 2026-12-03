@@ -11,6 +11,9 @@
     </div>
   }
   @case ('done') {
+    @if (notice(); as text) {
+      <p class="rd-notice booked" role="status">{{ text }}</p>
+    }
     @if (view(); as v) {
       <article>
         <header class="summary">

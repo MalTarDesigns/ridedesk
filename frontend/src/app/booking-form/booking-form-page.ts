@@ -33,7 +33,14 @@ import {
   startWith,
   switchMap,
 } from 'rxjs';
-import { FieldValue, ViewState, formatMoney, readableKey } from '../bookings/booking';
+import {
+  BookingCreated,
+  FieldValue,
+  ViewState,
+  formatMoney,
+  readableKey,
+} from '../bookings/booking';
+import { BookingNotice } from '../bookings/booking-notice';
 import { BookingsApi } from '../bookings/bookings-api';
 import { AuthService } from '../core/auth.service';
 import {
@@ -105,6 +112,7 @@ export class BookingFormPage {
   private readonly api = inject(BookingFormApi);
   private readonly bookings = inject(BookingsApi);
   private readonly router = inject(Router);
+  private readonly notice = inject(BookingNotice);
   private readonly host: HTMLElement = inject(ElementRef).nativeElement;
   // The route guard only lets a logged-in owner in.
   private readonly businessId = inject(AuthService).owner()!.business_id;
@@ -172,7 +180,10 @@ export class BookingFormPage {
         send_confirmation: this.sendConfirmation.value,
       })
       .subscribe({
-        next: (booking) => void this.router.navigateByUrl(`/bookings/${booking.id}`),
+        next: (booking) => {
+          this.notice.set(booking.id, bookedNotice(booking));
+          void this.router.navigateByUrl(`/bookings/${booking.id}`);
+        },
         error: (error: unknown) => {
           this.showServerProblems(error, form);
           this.submitting.set(false);
@@ -371,6 +382,13 @@ function tripDetails(form: FormGroup<FieldControls>): TripDetails {
   const details: TripDetails = {};
   for (const key of TRIP_KEYS) if (key in fields) details[key] = fields[key];
   return details;
+}
+
+/** What the detail screen says first: booked, and whether the confirmation went out. */
+function bookedNotice({ confirmation }: BookingCreated): string {
+  if (!confirmation) return 'Booked.';
+  if (confirmation.sent) return 'Booked. Confirmation sent.';
+  return `Booked, but the confirmation was not sent: ${confirmation.problem ?? 'unknown reason'}.`;
 }
 
 function cents(amount: string): number {

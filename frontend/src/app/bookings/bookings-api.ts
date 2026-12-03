@@ -2,7 +2,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { PhoneBooking } from '../booking-form/booking-form-api';
-import { Booking } from './booking';
+import { Booking, BookingCreated } from './booking';
 
 export interface BookingRange {
   /** Pickup at or after this instant. */
@@ -34,8 +34,8 @@ export class BookingsApi {
   }
 
   /** A booking the owner takes by phone. It is saved as confirmed. */
-  createPhoneBooking(businessId: string, booking: PhoneBooking): Observable<Booking> {
-    return this.http.post<Booking>(`/v1/businesses/${businessId}/bookings`, {
+  createPhoneBooking(businessId: string, booking: PhoneBooking): Observable<BookingCreated> {
+    return this.http.post<BookingCreated>(`/v1/businesses/${businessId}/bookings`, {
       source: 'phone',
       ...booking,
     });

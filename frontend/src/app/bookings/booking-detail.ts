@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  computed,
+  inject,
+  input,
+} from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
@@ -16,6 +23,7 @@ import {
   formatMoney,
   readableKey,
 } from './booking';
+import { BookingNotice } from './booking-notice';
 import { BookingsApi } from './bookings-api';
 import { toViewState } from './load-state';
 
@@ -33,6 +41,14 @@ export class BookingDetail {
 
   /** The booking id, from the route. */
   readonly id = input.required<string>();
+
+  private readonly notices = inject(BookingNotice);
+  /** A line from the screen that opened this one, such as the booking form. */
+  protected readonly notice = computed(() => this.notices.for(this.id()));
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => this.notices.clear());
+  }
 
   protected readonly state = toSignal(
     toObservable(this.id).pipe(
