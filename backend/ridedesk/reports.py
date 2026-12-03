@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel
 from sqlalchemy import ColumnElement, case, func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, load_only
 
 from ridedesk.config.schema import BusinessConfig
 from ridedesk.models import (
@@ -100,6 +100,8 @@ class MethodAmount(BaseModel):
     name: str
     # Payments less refunds.
     amount: Decimal
+    # Refunds given, as a positive figure.
+    refunded: Decimal
 
 
 class Collected(BaseModel):
@@ -199,7 +201,8 @@ def _bookings(session: Session, rides: Where) -> BookingsSummary:
 def _revenue(session: Session, rides: Where) -> Revenue:
     # booking_total() decides what a booking is worth (the owner's price over
     # the quote), so the sum runs over the rows rather than a column.
-    totals = [booking_total(booking) for booking in session.scalars(select(Booking).where(*rides))]
+    prices = select(Booking).options(load_only(Booking.owner_price, Booking.quote_total))
+    totals = [booking_total(booking) for booking in session.scalars(prices.where(*rides))]
     return Revenue(
         estimated=sum((total for total in totals if total is not None), Decimal("0.00")),
         unpriced_bookings=sum(total is None for total in totals),
@@ -209,22 +212,30 @@ def _revenue(session: Session, rides: Where) -> Revenue:
 def _collected(
     session: Session, config: BusinessConfig, business_id: uuid.UUID, start: datetime, end: datetime
 ) -> Collected:
-    signed = case((Payment.kind == PaymentKind.REFUND, -Payment.amount), else_=Payment.amount)
-    amount = func.sum(signed)
+    refund = Payment.kind == PaymentKind.REFUND
+    amount = func.sum(case((refund, -Payment.amount), else_=Payment.amount))
+    refunded = func.coalesce(func.sum(case((refund, Payment.amount))), 0)
     rows = session.execute(
-        select(Payment.method, amount)
+        select(Payment.method, amount, refunded)
         .where(
             Payment.business_id == business_id,
             Payment.created_at >= start,
             Payment.created_at < end,
+            # Amounts in another currency cannot be added to these.
+            Payment.currency == config.pricing.currency,
         )
         .group_by(Payment.method)
         .order_by(amount.desc(), Payment.method)
     )
     names = {method.key: method.display_name for method in config.payment_methods}
     by_method = [
-        MethodAmount(method=method, name=names.get(method, method), amount=total)
-        for method, total in rows
+        MethodAmount(
+            method=method,
+            name=names.get(method, method),
+            amount=total,
+            refunded=Decimal(given).quantize(Decimal("0.01")),
+        )
+        for method, total, given in rows
     ]
     return Collected(
         total=sum((row.amount for row in by_method), Decimal("0.00")), by_method=by_method

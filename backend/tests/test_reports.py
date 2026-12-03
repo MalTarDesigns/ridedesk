@@ -110,6 +110,7 @@ def pay(
     at: str,
     kind: str = "payment",
     idempotency_key: str | None = None,
+    currency: str = "USD",
 ) -> None:
     session.add(
         Payment(
@@ -119,7 +120,7 @@ def pay(
             method=method,
             amount=Decimal(amount),
             created_at=local(at),
-            currency="USD",
+            currency=currency,
             idempotency_key=idempotency_key,
         )
     )
@@ -237,6 +238,8 @@ def seed_week(session: Session) -> Business:
         kind=PaymentKind.REFUND,
         idempotency_key="stripe:refund:re_test_123",
     )
+    # A row in another currency cannot be added to USD totals, so it is left out.
+    pay(session, hourly, "zelle", "999.00", "2026-12-02T10:00", currency="EUR")
     pay(session, cancelled, "venmo", "50.00", "2026-11-28T10:00")
     pay(session, cancelled, "venmo", "50.00", "2026-12-03T10:00", kind=PaymentKind.REFUND)
     pay(session, next_week, "cash", "80.00", "2026-12-07T00:01")
@@ -320,10 +323,10 @@ def test_every_number_in_a_seeded_week(session: Session, config: BusinessConfig)
         "collected": {
             "total": "505.50",
             "by_method": [
-                {"method": "cash", "name": "Cash", "amount": "295.50"},
-                {"method": "zelle", "name": "Zelle", "amount": "220.00"},
-                {"method": "card", "name": "Card", "amount": "40.00"},
-                {"method": "venmo", "name": "Venmo", "amount": "-50.00"},
+                {"method": "cash", "name": "Cash", "amount": "295.50", "refunded": "0.00"},
+                {"method": "zelle", "name": "Zelle", "amount": "220.00", "refunded": "0.00"},
+                {"method": "card", "name": "Card", "amount": "40.00", "refunded": "20.00"},
+                {"method": "venmo", "name": "Venmo", "amount": "-50.00", "refunded": "50.00"},
             ],
         },
         "by_trip_type": [
