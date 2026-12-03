@@ -32,7 +32,8 @@ NUMBER = re.compile(r"^\d+(\.\d+)?$")
 class ExtractedField(BaseModel):
     """One field as the model reads it. Values are strings; code converts them."""
 
-    model_config = ConfigDict(extra="forbid")
+    # A NaN or infinite confidence is a bad reply, not a number to clamp.
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
     key: str
     value: str

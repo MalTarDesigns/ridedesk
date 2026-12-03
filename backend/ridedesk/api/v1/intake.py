@@ -4,7 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel, Field
 
-from ridedesk.api.deps import AdaptersDep, BusinessDep, ConfigDep, SessionDep
+from ridedesk.api.deps import AdaptersDep, BusinessDep, ConfigDep, SessionDep, require_owner
 from ridedesk.intake import IntakeParse, parse_intake
 
 router = APIRouter(tags=["intake"])
@@ -22,7 +22,12 @@ def get_now() -> datetime:
 @router.post(
     "/businesses/{business_id}/intake/parse",
     response_model=IntakeParse,
-    responses={status.HTTP_404_NOT_FOUND: {"description": "No business with that id"}},
+    # Each parse is a paid model call, so it is the owner's (S-5 adds owner auth).
+    dependencies=[Depends(require_owner)],
+    responses={
+        status.HTTP_403_FORBIDDEN: {"description": "Only the owner may parse a request"},
+        status.HTTP_404_NOT_FOUND: {"description": "No business with that id"},
+    },
 )
 def parse(
     body: IntakeText,
@@ -37,8 +42,9 @@ def parse(
     Nothing is booked. When the AI call fails, the answer is still 200, with
     `fallback: true` and no fields, so the owner fills in the form by hand.
     """
-    result = parse_intake(
-        session, business.id, business.timezone, config, adapters.llm, body.text, now
-    )
-    session.commit()  # keep the ai_calls rows, whatever the outcome
-    return result
+    try:
+        return parse_intake(
+            session, business.id, business.timezone, config, adapters.llm, body.text, now
+        )
+    finally:
+        session.commit()  # keep the ai_calls rows, whatever happens after the call

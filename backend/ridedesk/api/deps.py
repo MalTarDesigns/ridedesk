@@ -47,6 +47,14 @@ def get_config(business: BusinessDep, session: SessionDep, settings: SettingsDep
 ConfigDep = Annotated[BusinessConfig, Depends(get_config)]
 
 
+def require_owner() -> None:
+    """Only the business owner may go on. Owner auth does not exist yet, so nobody may.
+
+    S-5 replaces this with a check of the owner's session. Tests override it.
+    """
+    raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the owner may do this")
+
+
 def unprocessable(problems: list[tuple[tuple[str, ...], str]]) -> HTTPException:
     """A 422 in the same shape FastAPI uses for its own validation errors."""
     return HTTPException(

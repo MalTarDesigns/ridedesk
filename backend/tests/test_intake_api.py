@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ridedesk.adapters.llm import LlmError, MockLlm
+from ridedesk.api.deps import require_owner
 from ridedesk.api.v1.intake import get_now
 from ridedesk.models import AiCall
 from tests.api_helpers import Api
@@ -34,6 +35,8 @@ GOOD_REPLY = {
 @pytest.fixture
 def llm(api: Api) -> Iterator[MockLlm]:
     api.app.dependency_overrides[get_now] = lambda: NOW
+    # Stands in for the owner's session until S-5 adds owner auth.
+    api.app.dependency_overrides[require_owner] = lambda: None
     mock: MockLlm = api.app.state.adapters.llm
     yield mock
     api.app.dependency_overrides.clear()
@@ -49,6 +52,19 @@ def calls(api: Api, business_id: uuid.UUID) -> list[AiCall]:
             select(AiCall).where(AiCall.business_id == business_id).order_by(AiCall.created_at)
         )
         return list(rows)
+
+
+def test_parsing_is_refused_until_owner_auth_exists(api: Api, llm: MockLlm) -> None:
+    # Each parse is a paid model call, so only the owner may make one. Until
+    # owner auth exists (S-5), nobody may.
+    del api.app.dependency_overrides[require_owner]
+    business = api.business()
+
+    response = parse(api, business)
+
+    assert response.status_code == 403
+    assert llm.calls == []
+    assert calls(api, business) == []
 
 
 def test_free_text_becomes_form_fields_with_confidence(api: Api, llm: MockLlm) -> None:
@@ -178,3 +194,50 @@ def test_the_endpoint_is_in_the_openapi_document(api: Api) -> None:
     paths = api.client.get("/v1/openapi.json").json()["paths"]
 
     assert "post" in paths["/v1/businesses/{business_id}/intake/parse"]
+
+
+def test_a_cut_off_reply_falls_back_without_a_retry(api: Api, llm: MockLlm) -> None:
+    business = api.business()
+    llm.queue(
+        LlmError(
+            "cut off",
+            status="truncated",
+            model="mock",
+            raw='{"fields": [',
+            input_tokens=9,
+            output_tokens=8000,
+        )
+    )
+
+    body = parse(api, business).json()
+
+    assert body["fallback"] is True
+    assert len(llm.calls) == 1
+    assert [call.status for call in calls(api, business)] == ["truncated"]
+
+
+def test_a_non_finite_confidence_is_invalid_output_and_retried(api: Api, llm: MockLlm) -> None:
+    business = api.business()
+    llm.queue('{"fields": [{"key": "pickup", "value": "JFK", "confidence": NaN}], "unclear": []}')
+    llm.queue(GOOD_REPLY)
+
+    body = parse(api, business).json()
+
+    assert body["fallback"] is False
+    assert [call.status for call in calls(api, business)] == ["invalid_output", "ok"]
+
+
+def test_calls_are_kept_when_the_request_fails_after_them(
+    api: Api, llm: MockLlm, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(*args: object) -> None:
+        raise RuntimeError("a bug after the model call")
+
+    monkeypatch.setattr("ridedesk.intake.to_form", broken)
+    business = api.business()
+    llm.queue(GOOD_REPLY)
+
+    with pytest.raises(RuntimeError):
+        parse(api, business)
+
+    assert [call.status for call in calls(api, business)] == ["ok"]
