@@ -191,5 +191,9 @@ def test_production_with_more_than_one_hop_needs_a_proxy_secret(
     with pytest.raises(ValidationError, match="RIDEDESK_PROXY_SECRET"):
         Settings(_env_file=None)
 
+    monkeypatch.setenv("RIDEDESK_PROXY_SECRET", "x" * 31)
+    with pytest.raises(ValidationError, match="at least 32 characters"):
+        Settings(_env_file=None)
+
     monkeypatch.setenv("RIDEDESK_PROXY_SECRET", "x" * 32)
     assert Settings(_env_file=None).trusted_proxy_hops == 2

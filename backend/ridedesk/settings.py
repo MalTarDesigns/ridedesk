@@ -106,8 +106,13 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def _production_proxy_hops_need_a_secret(self) -> Self:
         # Without it, a direct call could claim to have come through nginx.
-        if self.env == "production" and self.trusted_proxy_hops > 1 and not self.proxy_secret:
-            raise ValueError("RIDEDESK_TRUSTED_PROXY_HOPS above 1 needs RIDEDESK_PROXY_SECRET")
+        secret = self.proxy_secret.get_secret_value() if self.proxy_secret else ""
+        behind_nginx = self.env == "production" and self.trusted_proxy_hops > 1
+        if behind_nginx and len(secret) < MIN_JOB_SECRET_LENGTH:
+            raise ValueError(
+                "RIDEDESK_TRUSTED_PROXY_HOPS above 1 needs RIDEDESK_PROXY_SECRET of at least "
+                f"{MIN_JOB_SECRET_LENGTH} characters"
+            )
         return self
 
     @model_validator(mode="after")

@@ -31,10 +31,10 @@ def client_address(request: Request) -> str:
     hops = settings.trusted_proxy_hops
     if hops == 0:
         return peer
-    secret = settings.proxy_secret
+    expected = settings.proxy_secret.get_secret_value() if settings.proxy_secret else ""
     # Constant-time comparison, so the secret cannot be found by timing it.
-    if secret is not None and not hmac.compare_digest(
-        request.headers.get(PROXY_HEADER, "").encode(), secret.get_secret_value().encode()
+    if expected and not hmac.compare_digest(
+        request.headers.get(PROXY_HEADER, "").encode(), expected.encode()
     ):
         hops = 1
     forwarded = [

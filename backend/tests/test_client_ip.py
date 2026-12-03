@@ -88,3 +88,10 @@ def test_a_wrong_proxy_header_counts_as_a_direct_call() -> None:
     seen = address_seen(2, THROUGH_NGINX, secret=PROXY_SECRET, proxy_header="a guess")
 
     assert seen == "192.0.2.50"
+
+
+def test_an_empty_proxy_secret_is_no_secret() -> None:
+    # An empty value (a blank line in .env) must not match a request without the header.
+    direct = ["10.1.1.1, 198.51.100.9"]
+
+    assert address_seen(2, direct, secret="") == "10.1.1.1"
