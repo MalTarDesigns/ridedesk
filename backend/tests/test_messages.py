@@ -274,3 +274,37 @@ def test_a_driver_without_the_chosen_contact_is_refused(
         send_driver_details(session, adapters, car_service, booking, driver, channel)
 
     assert outbox(adapters) == []
+
+
+@pytest.mark.parametrize(
+    ("setting", "channel", "driver"),
+    [
+        ("email_provider", Channel.EMAIL, DriverContact(name="Sam", email="sam@example.com")),
+        ("sms_provider", Channel.SMS, DriverContact(name="Sam", phone="+1 555 0199")),
+    ],
+)
+def test_a_disabled_channel_is_refused_and_nothing_is_stored(
+    session: Session,
+    car_service: BusinessConfig,
+    setting: str,
+    channel: Channel,
+    driver: DriverContact,
+) -> None:
+    adapters = build_adapters(Settings.model_validate({setting: "disabled"}))
+    booking = make_booking(session, CUSTOMER)
+
+    with pytest.raises(MessageError, match=f"{channel} is turned off"):
+        send_driver_details(session, adapters, car_service, booking, driver, channel)
+
+    assert session.scalars(select(Message).where(Message.booking_id == booking.id)).all() == []
+
+
+def test_a_disabled_sms_channel_leaves_email_working(
+    session: Session, car_service: BusinessConfig
+) -> None:
+    adapters = build_adapters(Settings(_env_file=None, sms_provider="disabled"))
+    booking = make_booking(session, CUSTOMER)
+
+    message = send_booking_confirmation(session, adapters, car_service, booking)
+
+    assert message.status == "sent"

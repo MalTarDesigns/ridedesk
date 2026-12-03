@@ -6,6 +6,7 @@ from pydantic import ValidationError
 
 from ridedesk.adapters import registry
 from ridedesk.adapters.maps import MockMaps
+from ridedesk.adapters.messages import ChannelDisabledError, EmailMessage, SmsMessage
 from ridedesk.settings import Settings
 
 TABLES: dict[str, Mapping[str, object]] = {
@@ -44,3 +45,14 @@ def test_an_unknown_provider_fails_at_startup_naming_the_setting(
 
     assert "maps_provider" in str(caught.value)
     assert "'mock'" in str(caught.value)
+
+
+def test_a_disabled_sender_refuses_every_send() -> None:
+    adapters = registry.build_adapters(
+        Settings(_env_file=None, email_provider="disabled", sms_provider="disabled")
+    )
+
+    with pytest.raises(ChannelDisabledError, match="email is turned off"):
+        adapters.email.send(EmailMessage(to="ana@example.com", subject="s", body="b"))
+    with pytest.raises(ChannelDisabledError, match="sms is turned off"):
+        adapters.sms.send(SmsMessage(to="+15550100", body="b"))

@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy.orm import Session
 
-from ridedesk.adapters.messages import EmailMessage, SendResult, SmsMessage
+from ridedesk.adapters.messages import Disabled, EmailMessage, SendResult, SmsMessage
 from ridedesk.adapters.registry import Adapters
 from ridedesk.config.schema import BusinessConfig
 from ridedesk.models import (
@@ -38,7 +38,10 @@ VEHICLE_CLASS = "vehicle_class"
 
 
 class MessageError(ValueError):
-    """The message has nowhere to go. Raised before anything is sent or stored."""
+    """The message has nowhere to go: no recipient, or its channel is turned off.
+
+    Raised before anything is sent or stored, so the caller can tell the owner.
+    """
 
 
 @dataclass(frozen=True)
@@ -179,6 +182,9 @@ def _send(
     logged, not raised: the booking change that asked for the message has
     already happened, and the owner sees the failure beside the booking.
     """
+    sender = adapters.email if channel == Channel.EMAIL else adapters.sms
+    if isinstance(sender, Disabled):
+        raise MessageError(f"{channel} is turned off for this deployment")
     business = session.get_one(Business, booking.business_id)
     message = Message(
         business_id=booking.business_id,

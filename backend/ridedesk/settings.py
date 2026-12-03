@@ -12,7 +12,8 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="RIDEDESK_", env_file=".env", extra="ignore")
 
     # Production refuses mock email and SMS, so real customers never get a
-    # confirmation that silently went nowhere.
+    # confirmation that silently went nowhere. "disabled" is accepted: it turns
+    # the channel off openly, and every send through it is refused.
     env: Literal["development", "production"] = "development"
 
     # The default matches the local Docker Compose database. Every other
@@ -35,8 +36,8 @@ class Settings(BaseSettings):
     # "database" reads availability from the bookings table, so it survives a
     # restart. "mock" keeps events in memory, for tests.
     calendar_provider: Literal["mock", "database"] = "database"
-    email_provider: Literal["mock", "resend"] = "mock"
-    sms_provider: Literal["mock"] = "mock"
+    email_provider: Literal["mock", "disabled", "resend"] = "mock"
+    sms_provider: Literal["mock", "disabled"] = "mock"
     payments_provider: Literal["mock"] = "mock"
     llm_provider: Literal["mock", "anthropic"] = "mock"
 

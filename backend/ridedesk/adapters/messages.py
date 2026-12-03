@@ -49,6 +49,38 @@ class MockSms:
         return SendResult(provider_message_id=f"mock-sms-{uuid.uuid4().hex}")
 
 
+class ChannelDisabledError(RuntimeError):
+    """A send through a channel this deployment has turned off."""
+
+
+class Disabled:
+    """A channel turned off on purpose (`disabled` provider): every send is refused.
+
+    Production can run without a real provider for a channel, for example before
+    an SMS provider is chosen. The send service checks for this first and raises
+    MessageError, and the dashboard can hide the channel.
+    """
+
+    channel: str
+
+    def _refuse(self) -> SendResult:
+        raise ChannelDisabledError(f"{self.channel} is turned off for this deployment")
+
+
+class DisabledEmail(Disabled):
+    channel = "email"
+
+    def send(self, message: EmailMessage) -> SendResult:
+        return self._refuse()
+
+
+class DisabledSms(Disabled):
+    channel = "sms"
+
+    def send(self, message: SmsMessage) -> SendResult:
+        return self._refuse()
+
+
 class EmailSendError(RuntimeError):
     """The provider refused the email or could not be reached."""
 

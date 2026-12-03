@@ -41,3 +41,21 @@ def test_the_resend_key_is_kept_secret(monkeypatch: pytest.MonkeyPatch) -> None:
     settings = Settings(_env_file=None)
 
     assert "re_do_not_print" not in repr(settings)
+
+
+def test_production_accepts_disabled_email_and_sms(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("RIDEDESK_ENV", "production")
+    monkeypatch.setenv("RIDEDESK_EMAIL_PROVIDER", "disabled")
+    monkeypatch.setenv("RIDEDESK_SMS_PROVIDER", "disabled")
+
+    settings = Settings(_env_file=None)
+
+    assert (settings.email_provider, settings.sms_provider) == ("disabled", "disabled")
+
+
+def test_production_accepts_real_email_with_sms_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("RIDEDESK_ENV", "production")
+    monkeypatch.setenv("RIDEDESK_EMAIL_PROVIDER", "resend")
+    monkeypatch.setenv("RIDEDESK_SMS_PROVIDER", "disabled")
+
+    assert Settings(_env_file=None).sms_provider == "disabled"
