@@ -278,3 +278,23 @@ def test_the_contact_email_must_be_an_email_address() -> None:
         validate_config(data, source="test")
 
     assert [p for p in caught.value.problems if p.startswith("profile.contact.email:")]
+
+
+@pytest.mark.parametrize("amount", ["1E+12", "1e2", "10000000", "100000", "12.345", "-1", "", " 5"])
+def test_a_price_must_be_a_plain_bounded_amount(amount: str) -> None:
+    # Exponents and huge values would overflow the bookings' money columns later.
+    data = minimal_config()
+    data["pricing"]["per_mile"] = amount
+
+    with pytest.raises(ConfigError) as caught:
+        validate_config(data, source="test")
+
+    assert [p for p in caught.value.problems if p.startswith("pricing.per_mile:")]
+
+
+@pytest.mark.parametrize("amount", ["0", "65", "65.5", "65.50", "99999.99", 65, Decimal("3.10")])
+def test_a_plain_price_up_to_the_limit_is_accepted(amount: object) -> None:
+    data = minimal_config()
+    data["pricing"]["per_mile"] = amount
+
+    assert validate_config(data, source="test").pricing.per_mile == Decimal(str(amount))

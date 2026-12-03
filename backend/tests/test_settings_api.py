@@ -294,6 +294,21 @@ def test_fields_outside_the_settings_or_out_of_bounds_are_rejected(
     assert load(api, business_id) == before
 
 
+@pytest.mark.parametrize("amount", ["1E+12", "10000000"])
+def test_a_price_too_large_or_in_exponent_form_is_rejected_at_its_field(
+    api: Api, amount: str
+) -> None:
+    business_id = owned_business(api)
+    before = load(api, business_id)
+    update = as_update(before)
+    update["pricing"]["base_fare"]["sedan"] = amount
+
+    response = save(api, business_id, update)
+
+    assert error_locs(response) == [["body", "pricing", "base_fare", "sedan"]]
+    assert load(api, business_id) == before
+
+
 # Two tabs
 
 
