@@ -4,19 +4,20 @@
 
 **State:** done
 **Updated:** 2026-12-03
-**Now:** Built and green on `feat/s-7-drivers`, branched from S-5 (`77f82ce`). Waiting for the rebase onto the final S-6 branch, then the PR.
-**Done:** Tasks 1 to 8. Backend: ruff, ruff format, mypy strict, pytest 262 passed (36 new). Frontend: lint, format check, 61 unit tests (22 new), build, Playwright 2 passed at 375px (`tmp/s7-*.png`). Migration up, down and up again (`tmp/s7-migration-downgrade.txt`).
-**Next:** Rebase onto the branch the coordinator names, then open the PR.
+**Now:** PR open against `feat/s-6-booking-form`, rebased onto it (`cc3c624`).
+**Done:** Tasks 1 to 9. Backend: ruff, ruff format, mypy strict, pytest 473 passed, 10 skipped (44 of them S-7's). Frontend: lint, format check, 107 unit tests (28 of them S-7's), build, Playwright 5 passed at 375px (`tmp/s7-*.png`). Migration up, down and up again on top of `s6_phone_bookings`.
+**Next:** Merge after S-6. Rebase again if S-6 or S-11 get review fixes.
 **Blockers:** None.
-**Notes:** The migration is `s7_drivers` on top of `0004`. The coordinator re-points it into one line when the parallel stories are rebased.
+**Notes:** The migration `s7_drivers` follows `s6_phone_bookings`, one head.
 
 Changes while building:
 - Editing a driver is a `PUT` of the whole driver, not a `PATCH`: the form always has every field, and it avoids telling "left out" from "set to null".
 - The window rule compares in UTC. A test written in New York time caught that Python adds and compares two times in the same zone by wall clock, which made the window 25 hours across the November clock change.
+- S-11.AC-3 is wired here, after the rebase onto S-6 (which carries the S-11 core): an owner action rather than a stored toggle, see Approach 6.
+- The base's detail screen and its booking-form e2e test look for "the" status line; the driver section adds live regions, so they now pick the booked notice by its text.
 - The Material button behind `#addButton` is a component, so focus code reads its `ElementRef` explicitly. Playwright surfaced the console error; a unit test now checks where focus goes.
 
 Decided now, built later:
-- Sending the driver the `driver_assignment` message when he is assigned: S-11 (notifications).
 - The rest of the Settings page (prices, payment handles, hours, wording): S-9, which extends the `/settings` shell added here.
 - Showing the driver's name on the bookings list cards: not needed for the acceptance criteria, so the list shows only the warning badge.
 - Blocking assignment on declined or cancelled rides: not needed yet. They never get the warning badge, and S-8 owns the status rules.
@@ -47,13 +48,15 @@ There is no delete route. Assigning an inactive driver, or one from another busi
 - Booking detail: the Driver section lists the active drivers as a single-select toggle group. One tap assigns or changes the driver and saves at once; "Unassign" clears it. A link to Settings shows when there are no drivers yet.
 - Bookings list: an All or Unassigned toggle, kept in the URL (`?unassigned=true`) so going back from a booking keeps the filter. Cards show a "Needs a driver" badge when `needs_driver` is true.
 
+**6. Sending the driver the ride details (S-11.AC-3).** `POST /v1/businesses/{id}/bookings/{booking_id}/driver/details` with `{"channel": "sms" | "email"}` builds a `DriverContact` from the `drivers` row and calls S-11's `send_driver_details`. Trade-off: an owner action, not a stored per-booking toggle, because sending is a moment (after assigning, or again when the ride changes) and a column would need its own rules for when it fires. The answer is `{sent, problem}` with status 200: a `MessageError` (no contact on that channel, the channel turned off) or a failed send is reported, never raised, so nothing about the booking fails. 409 when the ride has no driver. The detail screen shows "Send by text" and "Send by email" under the assigned driver, only for the contacts he has, and the outcome in a status line.
+
 ## Files
 
 | Path | What |
 |---|---|
 | `backend/ridedesk/models/driver.py`, `migrations/versions/s7_create_drivers.py` | `drivers`, and the bookings foreign key |
 | `backend/ridedesk/drivers.py` | `needs_driver`, the warning window rule |
-| `backend/ridedesk/api/v1/drivers.py` | Driver CRUD and assignment |
+| `backend/ridedesk/api/v1/drivers.py` | Driver CRUD, assignment, and sending the driver the ride details |
 | `backend/ridedesk/api/v1/bookings.py` | `needs_driver` on `BookingOut`, `?unassigned=true` |
 | `backend/ridedesk/config/schema.py`, `verticals/car_service.yaml` | `drivers.warning_hours` |
 | `backend/tests/test_drivers.py`, `test_drivers_api.py` | Window rule and API tests |
@@ -71,6 +74,7 @@ There is no delete route. Assigning an inactive driver, or one from another busi
 6. Settings shell and the driver list with unit tests. Verify: `npm test`.
 7. One-tap assignment on the detail screen, the Unassigned filter and the badge, with unit tests. Verify: `npm test`.
 8. Playwright: add a driver, assign him from the booking detail, see the badge go. 375px screenshots in `tmp/`. Verify: Playwright green, every check green.
+9. After the rebase onto S-6: send the ride details endpoint and the detail screen action, with API and component tests, and the e2e test sending by text. Verify: pytest, `npm test`, Playwright.
 
 ## Verify
 
