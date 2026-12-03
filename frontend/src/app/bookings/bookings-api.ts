@@ -1,6 +1,7 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
+import { PhoneBooking } from '../booking-form/booking-form-api';
 import { Booking } from './booking';
 
 export interface BookingRange {
@@ -30,5 +31,13 @@ export class BookingsApi {
 
   get(businessId: string, bookingId: string): Observable<Booking> {
     return this.http.get<Booking>(`/v1/businesses/${businessId}/bookings/${bookingId}`);
+  }
+
+  /** A booking the owner takes by phone. It is saved as confirmed. */
+  createPhoneBooking(businessId: string, booking: PhoneBooking): Observable<Booking> {
+    return this.http.post<Booking>(`/v1/businesses/${businessId}/bookings`, {
+      source: 'phone',
+      ...booking,
+    });
   }
 }

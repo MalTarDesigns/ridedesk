@@ -30,6 +30,9 @@ export interface Booking {
   pickup_at: string;
   fields: Record<string, FieldValue>;
   quote: Quote | null;
+  /** The owner's own price on a phone booking. It wins over the quote's total. */
+  owner_price: string | null;
+  send_confirmation: boolean;
   flags: BookingFlag[];
   driver_id: string | null;
   created_at: string;
