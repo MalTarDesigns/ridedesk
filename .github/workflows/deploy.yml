@@ -35,6 +35,7 @@ jobs:
       REGION: ${{ vars.GCP_REGION }}
       SERVICE: ${{ vars.CLOUD_RUN_SERVICE }}
       MIGRATE_JOB: ${{ vars.MIGRATE_JOB }}
+      RELEASE_COMMAND: alembic upgrade head && python -m ridedesk.cli check-configs
       IMAGE: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.GCP_ARTIFACT_REPO }}/backend:${{ github.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -55,9 +56,13 @@ jobs:
 
       # The old revision keeps serving while this runs, so migrations must stay
       # backward compatible with it (add first, remove in a later release).
-      - name: Run the migrations
+      # check-configs then validates every business's stored config against this
+      # release's schema and exits 1 if any fails, which fails the job and stops
+      # the deploy before the new API takes traffic.
+      - name: Run the migrations and check every business config
         run: |
-          gcloud run jobs update "$MIGRATE_JOB" --image "$IMAGE" --region "$REGION" --quiet
+          gcloud run jobs update "$MIGRATE_JOB" --image "$IMAGE" --region "$REGION" \
+            --command sh --args="-c,$RELEASE_COMMAND" --quiet
           gcloud run jobs execute "$MIGRATE_JOB" --region "$REGION" --wait
 
       - name: Deploy the API

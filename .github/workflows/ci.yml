@@ -188,6 +188,9 @@ jobs:
           --health-retries 15
     env:
       IMAGE: ridedesk-backend:ci
+      RIDEDESK_EMAIL_PROVIDER: disabled
+      RIDEDESK_SMS_PROVIDER: disabled
+      RIDEDESK_JOB_SECRET: ci-only-job-secret-not-used-anywhere-else
       WEB_IMAGE: ridedesk-web:ci
       DATABASE_URL: postgresql+psycopg://ridedesk:ridedesk@localhost:5432/ridedesk
     steps:
@@ -204,14 +207,20 @@ jobs:
           env_name=$(docker run --rm "$IMAGE" printenv RIDEDESK_ENV)
           echo "RIDEDESK_ENV: $env_name"
           test "$env_name" = "production"
-      - name: Run the migrations from the image, as the deploy's migration job does
-        run: docker run --rm --network host -e RIDEDESK_DATABASE_URL="$DATABASE_URL" "$IMAGE" alembic upgrade head
-      # RIDEDESK_ENV=development here only because CI has no real email or SMS
-      # provider, and the production guard rightly refuses the mocks.
+      # In production mode, as deployed: the settings check refuses mock email
+      # and SMS and needs a job secret, so CI turns both channels off openly and
+      # passes a throwaway secret. No real provider is reached.
+      - name: Run the release command from the image, as the deploy's migration job does
+        run: |
+          docker run --rm --network host -e RIDEDESK_DATABASE_URL="$DATABASE_URL" \
+            -e RIDEDESK_EMAIL_PROVIDER -e RIDEDESK_SMS_PROVIDER -e RIDEDESK_JOB_SECRET \
+            "$IMAGE" sh -c "alembic upgrade head && python -m ridedesk.cli check-configs"
       - name: Start on the port Cloud Run sets
         run: |
-          docker run -d --name api --network host -e PORT=8080 -e RIDEDESK_ENV=development \
-            -e RIDEDESK_DATABASE_URL="$DATABASE_URL" "$IMAGE"
+          docker run -d --name api --network host -e PORT=8080 \
+            -e RIDEDESK_DATABASE_URL="$DATABASE_URL" \
+            -e RIDEDESK_EMAIL_PROVIDER -e RIDEDESK_SMS_PROVIDER -e RIDEDESK_JOB_SECRET \
+            "$IMAGE"
           curl --fail --silent --show-error --retry 20 --retry-delay 1 --retry-all-errors \
             http://localhost:8080/v1/health
       - name: Lint the web Dockerfile
