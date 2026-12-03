@@ -156,9 +156,17 @@ def check_same_origin(request: Request) -> None:
     """
     if request.method in _SAFE_METHODS:
         return
-    origin = request.headers.get("origin")
-    if origin is not None and urlsplit(origin).netloc != request.headers.get("host"):
+    if not is_same_origin(request):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Cross-site request refused")
+
+
+def is_same_origin(request: Request) -> bool:
+    """Whether a browser says this request came from the API's own site.
+
+    No Origin means not a browser page, which counts as the same site.
+    """
+    origin = request.headers.get("origin")
+    return origin is None or urlsplit(origin).netloc == request.headers.get("host")
 
 
 def get_current_owner(request: Request, owner: MaybeOwnerDep) -> Owner:

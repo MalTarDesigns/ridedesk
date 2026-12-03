@@ -224,6 +224,9 @@ Origin = Annotated[str, Field(pattern=r"^https?://[a-z0-9.-]+(:[0-9]{1,5})?$", m
 class Widget(Strict):
     # Websites allowed to call the public booking API from a browser (CORS).
     allowed_origins: list[Origin] = []
+    # Online requests a business takes in 24 hours before the API answers 429,
+    # so a flood cannot bury the owner's inbox. His own phone bookings do not count.
+    daily_booking_limit: StrictInt = Field(default=200, gt=0)
 
 
 class BusinessConfig(Strict):

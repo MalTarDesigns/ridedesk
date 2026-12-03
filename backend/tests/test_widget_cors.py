@@ -1,13 +1,18 @@
 """The booking widget calls the public API from the business's own website."""
 
 import uuid
+from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 from httpx2 import Response
 
+from ridedesk.config.loader import resolve_config
 from ridedesk.main import create_app
+from ridedesk.settings import Settings
 from tests.api_helpers import Api, local_noon
 from tests.factories import suite_settings
+from tests.test_suggestions import DRAFT, UNUSUAL, llm
 
 SITE = "https://justified.example"
 OTHER_SITE = "https://someone-else.example"
@@ -134,7 +139,12 @@ def test_owner_routes_never_get_cors_headers(api: Api) -> None:
     assert "access-control-allow-origin" not in login.headers
 
 
-def test_the_local_test_pages_are_allowed_by_default(api: Api) -> None:
+def test_no_dev_origins_are_allowed_unless_configured() -> None:
+    assert Settings.model_fields["cors_dev_origins"].default == []
+
+
+def test_configured_dev_origins_are_allowed_for_every_business(api: Api) -> None:
+    # The suite sets the local test pages, as .env.example does.
     business = business_for(api)
 
     response = api.client.get(
@@ -194,6 +204,8 @@ def test_an_allowed_site_can_book_while_owner_routes_refuse_it(api: Api) -> None
 
     assert booking.status_code == 201, booking.text
     assert booking.headers["access-control-allow-origin"] == SITE
+    # Cross-site, so a receipt even with the owner's cookie in the browser.
+    assert set(booking.json()) == {"booking_number", "status", "estimate"}
     # The owner's own write from that site is still refused, cookie or not.
     assert phone.status_code == 403
     assert phone.json()["detail"] == "Cross-site request refused"
@@ -244,3 +256,105 @@ def test_the_owner_still_gets_the_full_booking_back(api: Api) -> None:
 
     assert response.status_code == 201
     assert response.json()["flags"]
+
+
+def test_an_unusual_request_from_the_site_gets_a_receipt_and_still_its_draft(api: Api) -> None:
+    business = api.business(overrides={**UNUSUAL, "widget": {"allowed_origins": [SITE]}})
+    llm(api).queue(DRAFT)
+
+    response = api.client.post(
+        f"/v1/businesses/{business}/bookings",
+        json={"fields": booking_fields()},
+        headers={"Origin": SITE},
+    )
+
+    assert response.status_code == 201, response.text
+    assert set(response.json()) == {"booking_number", "status", "estimate"}
+    assert "suggestion" not in response.text
+    [saved] = api.bookings(business)
+    assert saved.ai_suggestion is not None
+    assert saved.ai_suggestion["status"] == "ready"
+
+
+def test_the_owner_of_another_business_gets_a_receipt(api: Api) -> None:
+    business, mine = business_for(api), business_for(api)
+    api.log_in_as_owner(mine)
+
+    response = api.client.post(
+        f"/v1/businesses/{business}/bookings", json={"fields": booking_fields()}
+    )
+
+    assert response.status_code == 201
+    assert set(response.json()) == {"booking_number", "status", "estimate"}
+
+
+def test_the_owner_gets_a_receipt_when_the_request_is_cross_site(api: Api) -> None:
+    # Same rule as the owner routes' Origin check: his cookie alone is not enough.
+    business = business_for(api)
+    api.log_in_as_owner(business)
+
+    same_site = api.client.post(
+        f"/v1/businesses/{business}/bookings",
+        json={"fields": booking_fields()},
+        headers={"Origin": "https://testserver"},
+    )
+    cross_site = api.client.post(
+        f"/v1/businesses/{business}/bookings",
+        json={"fields": booking_fields()},
+        headers={"Origin": OTHER_SITE},
+    )
+
+    assert "flags" in same_site.json()
+    assert set(cross_site.json()) == {"booking_number", "status", "estimate"}
+
+
+def test_vary_origin_is_sent_even_without_an_origin(api: Api) -> None:
+    # A shared cache must not serve a response without CORS headers to the site.
+    business = business_for(api, SITE)
+
+    response = api.client.get(f"/v1/businesses/{business}/public-config")
+
+    assert response.status_code == 200
+    assert "Origin" in response.headers["vary"]
+    assert "access-control-allow-origin" not in response.headers
+
+
+def test_a_preflight_answer_varies_by_origin(api: Api) -> None:
+    business = business_for(api, SITE)
+
+    allowed = preflight(api.client, f"/v1/businesses/{business}/quotes", SITE)
+    refused = preflight(api.client, f"/v1/businesses/{business}/quotes", OTHER_SITE)
+
+    assert allowed.status_code == 204
+    assert "Origin" in allowed.headers["vary"]
+    assert "Origin" in refused.headers["vary"]
+
+
+def test_an_options_request_that_is_not_a_preflight_passes_through(api: Api) -> None:
+    business = business_for(api, SITE)
+
+    response = api.client.options(f"/v1/businesses/{business}/quotes", headers={"Origin": SITE})
+
+    # Not a preflight, so the app answers it: the route takes POST only.
+    assert response.status_code == 405
+    assert "access-control-allow-origin" not in response.headers
+    assert "Origin" in response.headers["vary"]
+
+
+def test_allowed_origins_are_cached_briefly(api: Api, monkeypatch: pytest.MonkeyPatch) -> None:
+    business = business_for(api, SITE)
+    calls: list[object] = []
+    real = resolve_config
+
+    def counting(*args: Any) -> Any:
+        calls.append(args)
+        return real(*args)
+
+    monkeypatch.setattr("ridedesk.api.public_routes.resolve_config", counting)
+    for _ in range(3):
+        response = api.client.get(
+            f"/v1/businesses/{business}/public-config", headers={"Origin": SITE}
+        )
+        assert response.headers["access-control-allow-origin"] == SITE
+
+    assert len(calls) == 1

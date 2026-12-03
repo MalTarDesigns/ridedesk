@@ -6,8 +6,9 @@ from sqlalchemy import create_engine
 
 from ridedesk.adapters.registry import build_adapters
 from ridedesk.api import v1
-from ridedesk.api.cors import widget_cors
+from ridedesk.api.public_routes import OriginCache, public_routes
 from ridedesk.login_throttle import LoginThrottle
+from ridedesk.rate_limit import PublicLimits
 from ridedesk.settings import Settings, get_settings
 
 
@@ -36,6 +37,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.adapters = build_adapters(settings)
     app.state.login_throttle = LoginThrottle()
+    app.state.public_limits = PublicLimits()
+    app.state.origin_cache = OriginCache()
     app.include_router(v1.router)
-    app.middleware("http")(widget_cors)
+    app.middleware("http")(public_routes)
     return app

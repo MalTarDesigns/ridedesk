@@ -1,17 +1,20 @@
 import logging
+import math
+import secrets
 import traceback
 import uuid
 from collections.abc import Collection
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Annotated, Any, Self
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request, status
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
-from sqlalchemy import Select, or_, select
+from sqlalchemy import Select, func, or_, select
 from sqlalchemy.orm import Session
 
 from ridedesk.adapters.registry import Adapters
+from ridedesk.api.customers import is_owner_request, limit_address, limits, too_many
 from ridedesk.api.deps import (
     AdaptersDep,
     BusinessDep,
@@ -46,7 +49,7 @@ from ridedesk.quoting import (
     local_time,
     quote_trip,
 )
-from ridedesk.suggestions import draft_suggestion, is_unusual
+from ridedesk.suggestions import AiSuggestion, draft_suggestion, is_unusual
 
 router = APIRouter(tags=["bookings"])
 logger = logging.getLogger(__name__)
@@ -65,6 +68,9 @@ class BookingCreate(BaseModel):
     price: Decimal | None = Field(default=None, gt=0, lt=1_000_000, decimal_places=2)
     # Phone bookings only. Whether to email the customer a confirmation once saved.
     send_confirmation: bool = False
+    # A honeypot: the widget hides this field from people, so only a bot fills
+    # it in. A filled one gets a made-up receipt and nothing is stored.
+    website: str | None = Field(default=None, max_length=500)
 
 
 class BookingOut(BaseModel):
@@ -202,6 +208,17 @@ def create_booking(
         if owner_only:
             raise unprocessable([(("body", key), "only for phone bookings") for key in owner_only])
     now = datetime.now(UTC)
+    owner_request = is_owner_request(owner, business.id, request)
+    if not owner_request:
+        limit_address(limits(request).bookings, request, now)
+        if body.website:
+            return BookingReceipt(
+                booking_number=secrets.token_hex(4).upper(),
+                status=BookingStatus.REQUESTED,
+                estimate=None,
+            )
+        if not phone:
+            limit_daily_requests(session, business.id, config.widget.daily_booking_limit, now)
     try:
         assessed = assess_request(body.fields, config, adapters.maps, business.timezone, now)
     except FormError as error:
@@ -243,9 +260,15 @@ def create_booking(
         session.commit()
     if body.price is not None:
         _log_owner_price(booking)
+    unusual = not phone and is_unusual(config, booking.fields, booking.flags)
+    if unusual and limits(request).drafts.take(f"business:{business.id}", now) is not None:
+        # Over the hourly cap on AI drafts: the owner sees the request without one.
+        booking.ai_suggestion = AiSuggestion(status="unavailable").model_dump()
+        session.commit()
+        unusual = False
     # Built now, while the session is open. Customers get a receipt only.
     response: BookingCreated | BookingReceipt
-    if owner is None or owner.business_id != business.id:
+    if not owner_request:
         response = receipt(booking, config)
     else:
         response = BookingCreated.of(booking, config.pricing.currency).model_copy(
@@ -253,7 +276,7 @@ def create_booking(
         )
         if body.send_confirmation:
             response.confirmation = send_confirmation_email(session, adapters, config, booking)
-    if not phone and is_unusual(config, booking.fields, booking.flags):
+    if unusual:
         tasks.add_task(
             draft_suggestion,
             request.app.state.engine,
@@ -267,6 +290,29 @@ def create_booking(
         # held while the model answers. Everything returned is already copied.
         session.close()
     return response
+
+
+def limit_daily_requests(
+    session: Session, business_id: uuid.UUID, limit: int, now: datetime
+) -> None:
+    """429 once the business has taken `limit` online requests in 24 hours.
+
+    Counted in the database, so it holds across restarts and instances.
+    """
+    since = now - timedelta(days=1)
+    count, oldest = session.execute(
+        select(func.count(), func.min(Booking.created_at)).where(
+            Booking.business_id == business_id,
+            Booking.source == BookingSource.ONLINE,
+            Booking.created_at > since,
+        )
+    ).one()
+    if count >= limit and oldest is not None:
+        wait = max(1, math.ceil((oldest - since).total_seconds()))
+        raise too_many(
+            wait,
+            "This business is not taking more online requests today. Please call them instead.",
+        )
 
 
 def receipt(booking: Booking, config: BusinessConfig) -> BookingReceipt:
