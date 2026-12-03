@@ -2,11 +2,11 @@
 
 ## Status
 
-**State:** done, waiting for the rebase and PR
+**State:** done
 **Updated:** 2026-12-03
-**Now:** Built and green on `feat/s-9-settings` (from S-5 `77f82ce`). Shaped to slot into S-7's Settings shell (see Approach 7). Waiting for the coordinator to name the final base, then one rebase and the PR.
-**Done:** Tasks 1 to 7. Backend: ruff, ruff format, mypy strict, pytest 255 passed (29 new). Frontend: lint, format, 53 unit tests (14 new), build, Playwright 3 passed at 375px (2 new). Red run of the settings API tests before the implementation: 19 failed (`tmp/s9-red-settings-api.txt`). Migration upgrades and downgrades (`tmp/s9-migration.txt`). Screenshots: `tmp/s9-settings-{prices,payments,hours,messages}.png`, `tmp/s9-field-error.png`, `tmp/s9-conflict.png`.
-**Next:** Rebase onto the final branch: re-point `s9_config_override_version` at the head it lands on, and move the settings routes into S-7's shell (Approach 7). Then open the PR.
+**Now:** Rebased onto S-8 (`feat/s-8-inbox`, `80fc809`); the PR is open against it (link in the backlog).
+**Done:** Tasks 1 to 7, and the rebase. Backend: ruff, ruff format, mypy strict, pytest 621 passed, 10 skipped (the real-adapter contract suites without keys); 33 of them are S-9 tests. Frontend: lint, format, 169 unit tests, build. Playwright: all 9 specs pass at 375px against a seeded backend, 2 of them S-9. Red run of the settings API tests before the implementation: 19 failed (`tmp/s9-red-settings-api.txt`). Migration upgrades from `s8_review`, downgrades and upgrades again. Screenshots: `tmp/s9-settings-{prices,payments,hours,messages}.png`, `tmp/s9-field-error.png`, `tmp/s9-conflict.png`.
+**Next:** Review and merge after S-8.
 **Blockers:** None.
 **Notes:** Branches from S-5 (`77f82ce`) in the parallel wave with S-6, S-7, S-8 and S-10. S-7 adds `/settings/drivers` at the same time, so the route and the shell tab are added in small, separate edits that merge cleanly.
 
@@ -28,6 +28,8 @@ Decided now, built later:
 
 - The request body is a Pydantic model with `extra="forbid"`, so any other section or field (`flags`, a payment method's `display_name`) is a 422 at its path.
 - Unknown keys are rejected at their path: a payment method or message type the business does not have, or the same payment method twice.
+- A save lists exactly the business's payment method keys. Payment records (S-12) refer to methods by key, so a renamed key is rejected as unknown and a left-out one as missing.
+- Message templates go through S-11's check on the merged config, so a template asking for an unknown variable is rejected at `templates.<type>.subject` or `.body`.
 - Strings from the form are trimmed and bounded (handle 100, subject 200, body 5000 characters). An empty handle is stored as no handle.
 
 **2. Endpoints, owner only.** `GET /v1/businesses/{id}/settings` and `PUT /v1/businesses/{id}/settings`, both behind `OwnedBusinessIdDep` (401 without a session, 404 for another tenant's id, as in S-5).
@@ -56,7 +58,7 @@ Decided now, built later:
 - Hours show all seven days, each with an Open toggle and two time fields. Closed days are left out of the saved list.
 - The form checks only that a value is there and looks like a number. The backend owns every rule, and its field errors appear under the matching field (`mat-error`), with a summary at the top in an alert region. Focus moves to the first field with an error.
 - On a 422 the form keeps the owner's edits so he can fix them; the saved config is unchanged. On a 409 the page says the settings were changed elsewhere and offers Reload. On success it says "Settings saved" in a status region and takes the new version.
-- At the rebase onto S-7: the four flat `settings/<section>` routes become children of S-7's `settings` route, the shell's `sections` array becomes `[...SETTINGS_SECTIONS, drivers]`, and S-7's Settings tab replaces this branch's. Each section's heading is an `<h2>` under the shell's `<h1>Settings</h1>`.
+- In S-7's Settings shell: the four sections are children of its `settings` route, `/settings` opens Prices, and the shell's links are `[...SETTINGS_SECTIONS, Drivers]`. Each section's heading is an `<h2>` under the shell's `<h1>Settings</h1>`. S-7's drivers spec now opens Drivers from the shell's links.
 
 ## Files
 
