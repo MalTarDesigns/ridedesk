@@ -58,7 +58,7 @@ def test_no_message_goes_out_for_a_request_until_it_is_approved(
     api.log_in_as_owner(business)
 
     # The owner reads the inbox, makes a bad edit, declines one, and cannot approve another.
-    assert len(api.client.get(f"/v1/businesses/{business}/inbox").json()) == 3
+    assert len(api.client.get(f"/v1/businesses/{business}/inbox").json()["requests"]) == 3
     bad_edit = {"fields": {**FIELDS, "passengers": "lots"}}
     assert act(api, business, request, "approve", bad_edit).status_code == 422
     assert act(api, business, declined, "decline").status_code == 200

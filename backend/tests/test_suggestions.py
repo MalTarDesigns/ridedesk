@@ -148,7 +148,7 @@ def test_the_inbox_shows_the_suggestion(api: Api) -> None:
     book(api, business, notes="We have golf bags")
     api.log_in_as_owner(business)
 
-    [item] = api.client.get(f"/v1/businesses/{business}/inbox").json()
+    [item] = api.client.get(f"/v1/businesses/{business}/inbox").json()["requests"]
 
     assert item["ai_suggestion"]["reply"] == DRAFT["reply"]
     assert item["ai_suggestion"]["flags"][0]["key"] == "special_request"

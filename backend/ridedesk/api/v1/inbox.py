@@ -12,6 +12,7 @@ from ridedesk.api.deps import AdaptersDep, BusinessDep, ConfigDep, SessionDep, u
 from ridedesk.api.v1.bookings import BookingOut, JsonScalar
 from ridedesk.auth import OwnedBusinessIdDep
 from ridedesk.booking_form import FormError
+from ridedesk.config.schema import FormField
 from ridedesk.inbox import (
     MessagePreview,
     NotRequestedError,
@@ -45,6 +46,12 @@ class InboxItem(BookingOut):
     ai_suggestion: AiSuggestion | None
 
 
+class Inbox(BaseModel):
+    # The business's booking form, so the owner can edit a request field by field.
+    form_fields: list[FormField]
+    requests: list[InboxItem]
+
+
 class ApproveBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -52,20 +59,20 @@ class ApproveBody(BaseModel):
     fields: dict[str, JsonScalar] | None = None
 
 
-@router.get("/businesses/{business_id}/inbox", response_model=list[InboxItem], responses=OWNER_ONLY)
+@router.get("/businesses/{business_id}/inbox", response_model=Inbox, responses=OWNER_ONLY)
 def list_inbox(
     business_id: OwnedBusinessIdDep,
     business: BusinessDep,
     config: ConfigDep,
     session: SessionDep,
-) -> list[InboxItem]:
-    """Requests waiting for the owner, soonest pickup first."""
+) -> Inbox:
+    """Requests waiting for the owner, soonest pickup first, and the form to edit them."""
     rows = session.scalars(
         select(Booking)
         .where(Booking.business_id == business_id, Booking.status == BookingStatus.REQUESTED)
         .order_by(Booking.pickup_at, Booking.id)
     )
-    return [
+    requests = [
         InboxItem.model_validate(
             {
                 **BookingOut.model_validate(row).model_dump(),
@@ -75,6 +82,7 @@ def list_inbox(
         )
         for row in rows
     ]
+    return Inbox(form_fields=config.form_fields, requests=requests)
 
 
 def _owned_booking(session: SessionDep, business_id: uuid.UUID, booking_id: uuid.UUID) -> Booking:
