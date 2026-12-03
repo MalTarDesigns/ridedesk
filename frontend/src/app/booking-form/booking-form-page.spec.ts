@@ -64,7 +64,17 @@ describe('BookingFormPage', () => {
     return fixture.nativeElement.querySelector(`#field-${key}`) as HTMLInputElement;
   }
 
+  /** Type into a field and leave it, as the owner does. */
   function type(fixture: ComponentFixture<BookingFormPage>, id: string, value: string) {
+    typeWithoutLeaving(fixture, id, value);
+    fixture.nativeElement.querySelector(`#${id}`).dispatchEvent(new Event('blur'));
+  }
+
+  function typeWithoutLeaving(
+    fixture: ComponentFixture<BookingFormPage>,
+    id: string,
+    value: string,
+  ) {
     const input = fixture.nativeElement.querySelector(`#${id}`) as HTMLInputElement;
     input.value = value;
     input.dispatchEvent(new Event('input'));
@@ -214,13 +224,53 @@ describe('BookingFormPage', () => {
     (await nextPreview(fixture)).flush({
       quote: null,
       missing: ['vehicle_class', 'dropoff'],
-      problem: 'not enough to price this trip',
+      problem: null,
       available: false,
     });
     await fixture.whenStable();
 
     expect(text(fixture)).toContain('Busy at that time.');
     expect(text(fixture)).toContain('No quote yet. It needs: vehicle class, dropoff.');
+  });
+
+  it('says why the trip cannot be priced when the API says', async () => {
+    const fixture = await render();
+    await loadForm(fixture);
+    type(fixture, 'field-pickup_at', '2026-12-05T10:00');
+
+    (await nextPreview(fixture)).flush({
+      quote: null,
+      missing: ['distance'],
+      problem:
+        'not enough to price this trip: distance (no driving route found between those addresses)',
+      available: true,
+    });
+    await fixture.whenStable();
+
+    expect(text(fixture)).toContain('No quote yet. It needs: distance.');
+    expect(text(fixture)).toContain('no driving route found between those addresses');
+  });
+
+  it('asks for a new price only when the owner leaves an address field', async () => {
+    // Each address lookup can be a paid maps call, so typing alone does not ask.
+    const fixture = await render();
+    await loadForm(fixture);
+    type(fixture, 'field-pickup_at', '2026-12-05T10:00');
+    (await nextPreview(fixture)).flush({
+      quote: null,
+      missing: [],
+      problem: null,
+      available: true,
+    });
+
+    typeWithoutLeaving(fixture, 'field-pickup', '350 5th');
+    await new Promise((resolve) => setTimeout(resolve, PREVIEW_DEBOUNCE_MS + 50));
+    http.expectNone(PREVIEW_URL);
+
+    fixture.nativeElement.querySelector('#field-pickup').dispatchEvent(new Event('blur'));
+    const preview = await nextPreview(fixture);
+    expect(preview.request.body).toEqual({ pickup_at: '2026-12-05T10:00', pickup: '350 5th' });
+    preview.flush({ quote: null, missing: [], problem: null, available: true });
   });
 
   it('compares the owner price with the quote', async () => {
@@ -236,7 +286,7 @@ describe('BookingFormPage', () => {
 
     type(fixture, 'owner-price', '200');
     await fixture.whenStable();
-    expect(text(fixture)).toContain('$20.00 more than the quote. Your price is saved.');
+    expect(text(fixture)).toContain('$20.00 more than the quote. Your price will be charged.');
 
     type(fixture, 'owner-price', '179.5');
     await fixture.whenStable();

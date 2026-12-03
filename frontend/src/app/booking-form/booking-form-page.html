@@ -166,7 +166,15 @@
                   </div>
                 </dl>
               } @else {
-                <p class="muted">No quote yet. It needs: {{ readableList(p.value.missing) }}.</p>
+                <p class="muted">
+                  No quote yet.
+                  @if (p.value.missing.length) {
+                    It needs: {{ readableList(p.value.missing) }}.
+                  }
+                  @if (p.value.problem; as problem) {
+                    <span class="problem">Why: {{ problem }}.</span>
+                  }
+                </p>
               }
             }
           }

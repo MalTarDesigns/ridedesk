@@ -125,6 +125,11 @@ mat-form-field {
   }
 }
 
+.problem {
+  display: block;
+  font-size: var(--rd-font-size-sm);
+}
+
 .muted {
   margin: 0 0 var(--rd-space-4);
   color: var(--rd-color-text-muted);

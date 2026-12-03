@@ -151,7 +151,7 @@ export class BookingFormPage {
     const difference = cents(price) - cents(total);
     if (difference === 0) return 'The same as the quote.';
     const amount = formatMoney((Math.abs(difference) / 100).toFixed(2), currency);
-    return `${amount} ${difference > 0 ? 'more' : 'less'} than the quote. Your price is saved.`;
+    return `${amount} ${difference > 0 ? 'more' : 'less'} than the quote. Your price will be charged.`;
   });
 
   protected readonly submitting = signal(false);
@@ -324,7 +324,12 @@ function build(
     Object.fromEntries(
       config.fields.map((field) => [
         field.key,
-        new FormControl<FieldValue>(null, validatorsFor(field)),
+        new FormControl<FieldValue>(null, {
+          validators: validatorsFor(field),
+          // An address can cost a paid maps lookup, so it counts once the
+          // owner leaves the field, not at every pause in his typing.
+          updateOn: field.type === 'address' ? 'blur' : 'change',
+        }),
       ]),
     ),
   );
