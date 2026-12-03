@@ -1,4 +1,7 @@
-<a mat-button routerLink="/settings/ai-log" class="back">Back to the AI log</a>
+<!-- The list's filters and page came along in the query string; keep them. -->
+<a mat-button routerLink="/settings/ai-log" queryParamsHandling="preserve" class="back">
+  Back to the AI log
+</a>
 
 @let s = state();
 @switch (s.status) {
@@ -38,15 +41,15 @@
           <h3 id="request-title">Request</h3>
           <p class="note">Holds customer details. Only you can see it.</p>
           <h4>User prompt</h4>
-          <pre tabindex="0" aria-label="User prompt">{{ v.user }}</pre>
+          <pre role="region" tabindex="0" aria-label="User prompt">{{ v.user }}</pre>
           <h4>System prompt</h4>
-          <pre tabindex="0" aria-label="System prompt">{{ v.system }}</pre>
+          <pre role="region" tabindex="0" aria-label="System prompt">{{ v.system }}</pre>
         </section>
 
         <section aria-labelledby="reply-title">
           <h3 id="reply-title">Reply</h3>
           @if (v.output !== null) {
-            <pre tabindex="0" aria-label="Reply">{{ v.output }}</pre>
+            <pre role="region" tabindex="0" aria-label="Reply">{{ v.output }}</pre>
           } @else {
             <p class="note">No reply came back.</p>
           }

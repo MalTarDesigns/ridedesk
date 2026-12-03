@@ -27,6 +27,8 @@ describe('AiCallDetail', () => {
     expect(page.querySelector('h2')!.textContent).toContain('Read a request');
     expect(page.textContent).toContain('1,200 in, 80 out');
     expect(page.textContent).toContain('$0.0032');
+    // Each block is a labelled region, so a screen reader can jump to it.
+    expect(page.querySelectorAll('pre[role="region"][aria-label]')).toHaveLength(3);
     expect(page.querySelector('pre[aria-label="User prompt"]')!.textContent).toBe(
       '<request>Ada, JFK Fri 9pm</request>',
     );

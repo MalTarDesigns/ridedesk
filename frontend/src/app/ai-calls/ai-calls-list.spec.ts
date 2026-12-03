@@ -79,6 +79,29 @@ describe('AiCallsList', () => {
     request.flush(page([]));
   });
 
+  it('drops a status the backend does not know instead of sending it', async () => {
+    await render({ status: 'exploded' });
+
+    const request = http.expectOne(listUrl);
+    expect(request.request.params.has('status')).toBe(false);
+    request.flush(page([]));
+  });
+
+  for (const [given, sent] of [
+    ['abc', '0'],
+    ['-20', '0'],
+    ['20.7', '20'],
+    ['99999999', '1000000'],
+  ]) {
+    it(`reads the offset ${given} as ${sent}`, async () => {
+      await render({ offset: given });
+
+      const request = http.expectOne(listUrl);
+      expect(request.request.params.get('offset')).toBe(sent);
+      request.flush(page([]));
+    });
+  }
+
   it('pages to older and newer calls', async () => {
     const fixture = await render({ offset: '20' });
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);

@@ -41,7 +41,11 @@
       <ul class="list" aria-label="AI calls">
         @for (call of v.calls; track call.id) {
           <li>
-            <a class="card" [routerLink]="['/settings/ai-log', call.id]">
+            <a
+              class="card"
+              [routerLink]="['/settings/ai-log', call.id]"
+              queryParamsHandling="preserve"
+            >
               <span class="top">
                 <span class="purpose">{{ call.purpose }}</span>
                 <span class="rd-tag" [attr.data-tone]="call.ok ? 'success' : 'warning'">

@@ -23,6 +23,15 @@ import {
 } from './ai-call';
 import { AiCallsApi } from './ai-calls-api';
 
+/** The API's largest offset. */
+const MAX_OFFSET = 1_000_000;
+
+/** The `offset` query parameter as a whole number from 0 to MAX_OFFSET; 0 when unreadable. */
+function readOffset(value: string | undefined): number {
+  const offset = Number.parseInt(value ?? '', 10);
+  return Number.isNaN(offset) ? 0 : Math.min(Math.max(offset, 0), MAX_OFFSET);
+}
+
 const options = (labels: Record<string, string>) =>
   Object.entries(labels).map(([key, label]) => ({ key, label }));
 
@@ -57,11 +66,15 @@ export class AiCallsList {
   protected readonly purposes = options(PURPOSE_LABELS);
   protected readonly statuses = options(STATUS_LABELS);
 
-  private readonly filters = computed<AiCallFilters>(() => ({
-    purpose: this.purpose(),
-    status: this.status(),
-    offset: Math.max(0, Number(this.offset()) || 0),
-  }));
+  private readonly filters = computed<AiCallFilters>(() => {
+    const status = this.status();
+    return {
+      purpose: this.purpose(),
+      // A hand-edited URL may hold anything; the API would answer 422.
+      status: status && Object.hasOwn(STATUS_LABELS, status) ? status : undefined,
+      offset: readOffset(this.offset()),
+    };
+  });
 
   // Bumped by "Try again"; switchMap drops a request still in flight.
   private readonly reload = signal(0);
