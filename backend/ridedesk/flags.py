@@ -8,15 +8,20 @@ suggestions. A booking's stored flags always come from these rules.
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
+from typing import Literal
 
 from pydantic import BaseModel
 
 from ridedesk.config.schema import BusinessConfig, FlagKey
 from ridedesk.pricing import in_window
 
+# Set on a booking by the payment webhook, never by these rules: money moved at
+# the payment provider that RideDesk could not record, or a payment disputed.
+PaymentFlagKey = Literal["payment_unrecorded", "payment_disputed"]
+
 
 class Flag(BaseModel):
-    key: FlagKey
+    key: FlagKey | PaymentFlagKey
     reason: str
 
 

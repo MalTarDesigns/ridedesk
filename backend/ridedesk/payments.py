@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from ridedesk.adapters.manual import PaymentDue, manual_method
 from ridedesk.adapters.payments import PaymentLink, PaymentProvider
 from ridedesk.config.schema import BusinessConfig, PaymentMethod
+from ridedesk.flags import Flag
 from ridedesk.models import Booking, BookingStatus, OnlinePaymentLink, Payment, PaymentKind
 
 logger = logging.getLogger(__name__)
@@ -266,6 +267,14 @@ def record_provider_payment(
         online=True,
     )
     return inserted
+
+
+def flag_booking(booking: Booking, flag: Flag) -> None:
+    """Add a flag the owner sees on the booking, once. The caller commits."""
+    entry = flag.model_dump()
+    if entry not in booking.flags:
+        # A new list, so SQLAlchemy sees the JSON column change.
+        booking.flags = [*booking.flags, entry]
 
 
 class LinkLog:
