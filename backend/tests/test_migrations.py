@@ -44,6 +44,8 @@ def test_bookings_have_one_index_for_a_business_calendar(database_url: str) -> N
     assert sorted((index["name"], index["column_names"]) for index in indexes) == [
         ("ix_bookings_business_id_pickup_at", ["business_id", "pickup_at"]),
         ("ix_bookings_calendar_holds", ["business_id", "ride_ends_at"]),
+        # Backs the driver foreign key: deactivating a driver counts his rides.
+        ("ix_bookings_driver_id_business_id", ["driver_id", "business_id"]),
     ]
 
 

@@ -55,9 +55,13 @@ def upgrade() -> None:
         ["driver_id", "business_id"],
         ["id", "business_id"],
     )
+    op.create_index(
+        "ix_bookings_driver_id_business_id", "bookings", ["driver_id", "business_id"], unique=False
+    )
 
 
 def downgrade() -> None:
+    op.drop_index("ix_bookings_driver_id_business_id", table_name="bookings")
     op.drop_constraint(op.f("fk_bookings_driver_id_drivers"), "bookings", type_="foreignkey")
     op.drop_index(op.f("ix_drivers_business_id"), table_name="drivers")
     op.drop_table("drivers")

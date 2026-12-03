@@ -63,6 +63,8 @@ class Booking(TenantMixin, TimestampMixin, Base):
         # The driver must belong to the same business. A null driver_id is not
         # checked (Postgres MATCH SIMPLE), so a booking can stay unassigned.
         ForeignKeyConstraint(["driver_id", "business_id"], ["drivers.id", "drivers.business_id"]),
+        # Backs that key: a driver's rides are found by it (deactivation counts them).
+        Index("ix_bookings_driver_id_business_id", "driver_id", "business_id"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
