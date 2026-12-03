@@ -4,22 +4,23 @@
 
 **State:** in progress (deploy-ready, stopped before anything is created)
 **Updated:** 2026-12-03
-**Now:** Rebased onto S-17 (`feat/s-17-evals`) and pushed, no PR yet. Waiting on the owner and on the earlier stories' rebases.
+**Now:** Final rebase onto S-17 (PR #18, `6726248`). PR open against `feat/s-17-evals`, waiting on review and on the owner.
 **Done:** Tasks 1 to 6, then the deferred work once S-5 to S-17 were in the base:
 - `frontend/Dockerfile.prod` and `frontend/nginx/`: Node 24 build of the dashboard and widget, nginx-unprivileged on `$PORT`, SPA fallback, `/v1/` proxied to the API (not served by nginx), the widget at `/ridedesk-widget.js` with `Access-Control-Allow-Origin: *` and a 5 minute cache, security headers with a CSP. The dashboard's production build turns off critical CSS inlining, whose inline script the CSP would block.
 - A `web` job in `deploy.yml` after the API, and CI checks for the web image (non-root, headers, fallback, proxy, 404 on a missing build file).
-- Client IP behind proxies: `RIDEDESK_TRUSTED_PROXY_HOPS` and `client_address()` (`backend/ridedesk/client_ip.py`), used by the login throttle, with tests. uvicorn's proxy headers are off in the image, because with every proxy trusted it took the leftmost, client-written entry.
-- `RIDEDESK_OWNER_ORIGINS`: the dashboard's public origin passes the owner same-origin check behind the proxy, with tests.
-- `docs/deploy.md`: every setting from S-5 to S-17 with its production value, the web service, how requests flow, the hop check, business and owner creation, the Stripe webhook (`checkout.session.completed`, pinned API version), the reminder job every 15 minutes, and a go-live checklist.
+- Client IP behind proxies: `RIDEDESK_TRUSTED_PROXY_HOPS` and `client_address()` (`backend/ridedesk/client_ip.py`), used by the login throttle and the public widget limits (S-10), with tests that spoofed entries are ignored. uvicorn's proxy headers are off in the image, because with every proxy trusted it took the leftmost, client-written entry.
+- `RIDEDESK_OWNER_ORIGINS`: the dashboard's public origin passes the owner same-origin check (`is_same_origin`) behind the proxy, with tests.
+- The release command in the migration job: `alembic upgrade head`, then `check-configs`; a failing config stops the deploy. CI runs the same command and starts the API in production mode (email and SMS `disabled`, a throwaway job secret).
+- `Dockerfile.prod` installs with `uv sync --frozen --no-dev`.
+- `docs/deploy.md`: every setting from S-5 to S-17 with its production value (job secret at least 32 characters, one Stripe account), the web service, how requests flow, the hop check, business and owner creation, the Stripe webhook (four events, pinned API version, Stripe IP allowlist at Cloudflare), the reminder job every 15 minutes, and a go-live checklist (rate limits, cache rules that keep `no-store`, Turnstile, Maps key, evals, AI call retention, S-19 blocked on the client's site details).
 - Checks: hadolint (both Dockerfiles) and actionlint clean; backend ruff, ruff format, mypy and pytest green; frontend lint, format, unit tests and both builds green.
 **Next:** Owner approves the database host (`docs/decisions/database-host.md`), then creates the GCP project and works through `docs/deploy.md`.
 **Blockers:** Owner decision. Nothing paid is created and no `gcloud` or `neonctl` command that creates or changes a resource runs in this story until the owner approves it (S-18.AC-1).
-**Notes:** The S-10 public rate limits (`ridedesk/rate_limit.py`, its `client_address` in `api/public_routes.py`) and `check-configs` are on the S-10 branch but not in this base. When S-10 is rebased under this branch, its `client_address` should call `ridedesk.client_ip.client_address` so the public limits read the same address.
+**Notes:** Placeholders only in docs (Example Car Service, `VERIFIED_DOMAIN`, `app.<domain>`), since the repo is public.
 
 Decided now, built later:
-- The public rate limits switching to `client_ip.client_address`: when S-10's newer commits are in the base.
 - Restricting API ingress so direct `run.app` calls cannot spoof the client address: a follow-up (`docs/deploy.md`, How requests flow).
-- Turnstile on the widget, AI call retention, and running `check-configs` inside the deploy: follow-ups listed in the go-live checklist.
+- Turnstile on the widget and AI call retention: follow-ups listed in the go-live checklist.
 - Owner login throttling (S-5) counts failures per process, so the API runs with `--max-instances=1` in v1 until the counts move to the database.
 - AC-3 (live health and login proof) and AC-5 (scheduler has called the endpoint once) need a live deploy, so they close after the owner approves.
 

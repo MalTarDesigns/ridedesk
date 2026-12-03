@@ -302,7 +302,7 @@ Subtasks:
 - [ ] Put the first results table in the README
 
 ### S-18: Production deploy
-Tier: Standard · Depends on: S-10, S-13, S-14 · Status: deploy-ready on `feat/s-18-deploy`, waiting on owner approval of the database host and a GCP project · Ticket: [Notion](https://app.notion.com/p/421cb0375bc881798d7ce875f54a3249) · PR: none
+Tier: Standard · Depends on: S-10, S-13, S-14 · Status: deploy-ready, PR open; live deploy waits on owner approval of the database host and a GCP project · Ticket: [Notion](https://app.notion.com/p/421cb0375bc881798d7ce875f54a3249) · PR: PR_LINK
 Outcome: The API, dashboard and widget run in production, deployed by GitHub Actions, and every step is documented.
 
 Acceptance criteria:
