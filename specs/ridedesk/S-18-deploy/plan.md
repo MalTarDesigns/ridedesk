@@ -2,10 +2,10 @@
 
 ## Status
 
-**State:** in progress
+**State:** in progress (deploy-ready, stopped before anything is created)
 **Updated:** 2026-12-03
-**Now:** Deploy-ready work on `feat/s-18-deploy`: production Dockerfile, deploy workflow (switched off), database decision and the deploy guide.
-**Done:** Nothing yet.
+**Now:** Branch `feat/s-18-deploy` pushed, no PR yet. Waiting on the owner.
+**Done:** Tasks 1 to 6. Database decision written (Neon recommended, awaiting approval). `backend/Dockerfile.prod`, the `prod-image` CI job, `deploy.yml` (skipped until `DEPLOY_ENABLED` is `true`), `docs/deploy.md` and a README Deploy section. Locally: hadolint and actionlint (with shellcheck) clean; the production file layout with a `--no-dev` venv migrated a fresh database and answered `/v1/health` 200 on `PORT=18080` (`tmp/s18-lint.txt`); ruff, ruff format, mypy strict and pytest (189 passed) green (`tmp/s18-checks.txt`).
 **Next:** Owner approves the database host (`docs/decisions/database-host.md`), then creates the GCP project and works through `docs/deploy.md`.
 **Blockers:** Owner decision. Nothing paid is created and no `gcloud` or `neonctl` command that creates or changes a resource runs in this story until the owner approves it (S-18.AC-1).
 **Notes:** S-18 depends on S-10, S-13 and S-14, which are not built yet. This pass takes the story as far as it can go without a cloud account or money, so the rest is a checklist once those stories merge.
