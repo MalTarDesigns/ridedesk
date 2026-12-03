@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from ridedesk.adapters.maps import MapsError, Route
 from ridedesk.auth import create_owner
 from ridedesk.config.loader import save_overrides
+from ridedesk.messages import booking_number
 from ridedesk.models import Booking, Business, Message
 from tests.factories import minimal_config
 
@@ -102,6 +103,14 @@ class Api:
 
     def without_routes(self) -> None:
         self.app.state.adapters = replace(self.app.state.adapters, maps=NoRouteMaps())
+
+    def requested_id(self, business_id: uuid.UUID, response: Any) -> str:
+        """The id of the booking a customer's receipt names. Customers get only a
+        booking number back, so tests that act on the booking look it up."""
+        assert response.status_code == 201, response.text
+        number = response.json()["booking_number"]
+        [booking] = [b for b in self.bookings(business_id) if booking_number(b) == number]
+        return str(booking.id)
 
     def bookings(self, business_id: uuid.UUID) -> list[Booking]:
         with Session(self.engine) as session:

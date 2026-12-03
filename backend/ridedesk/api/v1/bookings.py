@@ -31,7 +31,7 @@ from ridedesk.booking_form import FormError
 from ridedesk.config.schema import BusinessConfig, FormField
 from ridedesk.drivers import LIVE, needs_driver
 from ridedesk.flags import Flag
-from ridedesk.messages import MessageError, send_booking_confirmation
+from ridedesk.messages import MessageError, booking_number, send_booking_confirmation
 from ridedesk.models import (
     HOLDS_CALENDAR,
     Booking,
@@ -132,10 +132,28 @@ class BookingCreated(BookingOut):
     confirmation: ConfirmationResult | None = None
 
 
+class Estimate(BaseModel):
+    currency: str
+    total: Decimal
+
+
+class BookingReceipt(BaseModel):
+    """What a customer gets back for an online request, for the website widget.
+
+    Only the reference to quote, the status and the estimated total. Flags and
+    their reasons, the price breakdown and the stored fields are the owner's.
+    """
+
+    booking_number: str
+    status: BookingStatus
+    # None when the request could not be priced; the owner follows up.
+    estimate: Estimate | None
+
+
 @router.post(
     "/businesses/{business_id}/bookings",
     status_code=status.HTTP_201_CREATED,
-    response_model=BookingCreated,
+    response_model=BookingCreated | BookingReceipt,
     responses={
         status.HTTP_401_UNAUTHORIZED: {"description": "A phone booking without the owner's login"},
         status.HTTP_403_FORBIDDEN: {"description": "A phone booking sent from another site"},
@@ -155,8 +173,12 @@ def create_booking(
     owner: MaybeOwnerDep,
     request: Request,
     tasks: BackgroundTasks,
-) -> BookingCreated:
+) -> BookingCreated | BookingReceipt:
     """Save a booking: an online request for the owner to review, or his phone booking.
+
+    The business's owner gets the whole booking back. Anyone else (a customer
+    through the widget) gets a `BookingReceipt`: a booking number, the status and
+    the estimated total, nothing internal.
 
     A request that cannot be priced is still saved, without a quote and with a
     `missing_info` flag, so the owner can follow up instead of losing it.
@@ -221,11 +243,16 @@ def create_booking(
         session.commit()
     if body.price is not None:
         _log_owner_price(booking)
-    created = BookingCreated.of(booking, config.pricing.currency).model_copy(
-        update={"needs_driver": needs_driver(booking, config.drivers.warning_hours, now)}
-    )
-    if body.send_confirmation:
-        created.confirmation = send_confirmation_email(session, adapters, config, booking)
+    # Built now, while the session is open. Customers get a receipt only.
+    response: BookingCreated | BookingReceipt
+    if owner is None or owner.business_id != business.id:
+        response = receipt(booking, config)
+    else:
+        response = BookingCreated.of(booking, config.pricing.currency).model_copy(
+            update={"needs_driver": needs_driver(booking, config.drivers.warning_hours, now)}
+        )
+        if body.send_confirmation:
+            response.confirmation = send_confirmation_email(session, adapters, config, booking)
     if not phone and is_unusual(config, booking.fields, booking.flags):
         tasks.add_task(
             draft_suggestion,
@@ -239,7 +266,18 @@ def create_booking(
         # after background tasks run; close it now so its connection is not
         # held while the model answers. Everything returned is already copied.
         session.close()
-    return created
+    return response
+
+
+def receipt(booking: Booking, config: BusinessConfig) -> BookingReceipt:
+    total = booking.quote_total
+    return BookingReceipt(
+        booking_number=booking_number(booking),
+        status=booking.status,
+        estimate=Estimate(currency=config.pricing.currency, total=total)
+        if total is not None
+        else None,
+    )
 
 
 # Fixed lines for the dashboard. The provider's own error stays in the
