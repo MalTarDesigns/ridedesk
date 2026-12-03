@@ -26,7 +26,9 @@ from ridedesk.models import (
 )
 from ridedesk.payments import booking_total
 
-WEEK = re.compile(r"^(\d{4})-W(\d{2})$")
+WEEK = re.compile(r"([0-9]{4})-W([0-9]{2})")
+# The years a report can cover. Outside them a week is a typo, not a request.
+YEARS = range(2000, 2101)
 # The booking form field that names the trip type, one of the config's `trip_types`.
 TRIP_TYPE_FIELD = "trip_type"
 # Declined and cancelled bookings are not rides, so the report leaves them out.
@@ -39,18 +41,21 @@ class WeekError(ValueError):
 
 def parse_week(text: str) -> date:
     """The Monday of an ISO week written as YYYY-Www. Raises WeekError."""
-    match = WEEK.match(text)
+    match = WEEK.fullmatch(text)
     if match is None:
         raise WeekError("use an ISO week such as 2026-W49")
+    year = int(match[1])
+    if year not in YEARS:
+        raise WeekError(f"the year must be from {YEARS.start} to {YEARS.stop - 1}")
     try:
-        return date.fromisocalendar(int(match[1]), int(match[2]), 1)
+        return date.fromisocalendar(year, int(match[2]), 1)
     except ValueError as error:
         raise WeekError(f"{text} is not a week of that year") from error
 
 
 def week_label(monday: date) -> str:
     year, week, _ = monday.isocalendar()
-    return f"{year}-W{week:02d}"
+    return f"{year:04d}-W{week:02d}"
 
 
 def current_week(now: datetime, timezone: str) -> date:

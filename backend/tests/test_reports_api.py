@@ -101,7 +101,7 @@ def test_without_a_week_the_report_is_for_this_local_week(api: Api, llm: MockLlm
     assert body["bookings"]["total"] == 5
 
 
-@pytest.mark.parametrize("week", ["2026-49", "2026-W54", "W49"])
+@pytest.mark.parametrize("week", ["2026-49", "2026-W54", "W49", "0001-W01", "9999-W52"])
 def test_a_bad_week_is_a_422_on_week(api: Api, llm: MockLlm, week: str) -> None:
     business_id = seeded_owner(api)
 

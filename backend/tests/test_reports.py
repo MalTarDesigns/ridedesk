@@ -251,7 +251,21 @@ def test_a_week_is_read_as_an_iso_week() -> None:
     assert week_label(date(2025, 12, 29)) == "2026-W01"
 
 
-@pytest.mark.parametrize("text", ["2026-49", "2026-W4", "26-W49", "2026-W00", "2025-W53", ""])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "2026-49",
+        "2026-W4",
+        "26-W49",
+        "2026-W00",
+        "2025-W53",
+        "",
+        "0001-W01",  # outside the years a report can cover
+        "9999-W52",
+        "２０２６-W49",  # full-width digits, which a Unicode \d accepts
+        "2026-W49\n",
+    ],
+)
 def test_a_malformed_or_impossible_week_is_refused(text: str) -> None:
     with pytest.raises(WeekError):
         parse_week(text)
@@ -386,6 +400,28 @@ def test_the_week_boundaries_hold_across_the_autumn_change(
     assert [(day.date.isoformat(), day.bookings) for day in report.by_day if day.bookings] == [
         ("2026-10-26", 1),
         ("2026-11-01", 1),
+    ]
+
+
+def test_the_week_boundaries_hold_across_the_spring_change(
+    session: Session, config: BusinessConfig
+) -> None:
+    owner = business(session)
+    for pickup in [
+        "2027-03-07T23:45",  # Sunday before, EST: last week
+        "2027-03-08T00:15",  # Monday, EST: this week
+        "2027-03-14T23:30",  # Sunday, EDT since 02:00, 03:30 UTC on Monday: still this week
+        "2027-03-15T00:30",  # Monday after, EDT: next week (04:30 UTC, before a fixed EST end)
+    ]:
+        ride(session, owner, pickup, created="2027-03-01T09:00")
+    session.commit()
+
+    report = weekly_report(session, owner, config, date(2027, 3, 8))
+
+    assert report.bookings.total == 2
+    assert [(day.date.isoformat(), day.bookings) for day in report.by_day if day.bookings] == [
+        ("2027-03-08", 1),
+        ("2027-03-14", 1),
     ]
 
 
