@@ -1,6 +1,7 @@
 name: Deploy
 
-# Deploys the API to Cloud Run on every merge to main. Setup is in docs/deploy.md.
+# Deploys the API, then the dashboard and widget, to Cloud Run on every merge to
+# main. Setup is in docs/deploy.md.
 #
 # Switched off until production is configured: the job runs only when the
 # repository variable DEPLOY_ENABLED is "true", so merges before then show the
@@ -66,3 +67,43 @@ jobs:
         run: |
           url=$(gcloud run services describe "$SERVICE" --region "$REGION" --format 'value(status.url)')
           curl --fail --silent --show-error --retry 5 --retry-delay 3 --retry-all-errors "$url/v1/health"
+
+  # The dashboard and the widget. After the API, so the /v1 it proxies to
+  # already has this commit's routes.
+  web:
+    needs: backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      REGION: ${{ vars.GCP_REGION }}
+      SERVICE: ${{ vars.CLOUD_RUN_WEB_SERVICE }}
+      IMAGE: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.GCP_ARTIFACT_REPO }}/web:${{ github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093  # v3.0.0
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db  # v3.0.1
+
+      - name: Build and push the image
+        run: |
+          gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
+          docker build -f frontend/Dockerfile.prod -t "$IMAGE" frontend
+          docker push "$IMAGE"
+
+      - name: Deploy the dashboard and widget
+        run: gcloud run deploy "$SERVICE" --image "$IMAGE" --region "$REGION" --quiet
+
+      - name: Check the dashboard and the /v1 proxy
+        run: |
+          url=$(gcloud run services describe "$SERVICE" --region "$REGION" --format 'value(status.url)')
+          curl --fail --silent --show-error --retry 5 --retry-delay 3 --retry-all-errors -o /dev/null "$url/"
+          curl --fail --silent --show-error "$url/v1/health"
