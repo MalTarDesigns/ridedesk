@@ -4,14 +4,14 @@
 
 **State:** done (PR open)
 **Updated:** 2026-12-03
-**Now:** PR #5 open against `feat/s-4-intake-parser`, waiting for review.
+**Now:** PR #5 open against `feat/s-4-intake-parser`; review changes made (see below), waiting for re-review.
 **Done:** Tasks 1 to 9. Owner auth (migration `0005`, after S-4's `0004`), the owner-only bookings list and detail, phone bookings and the intake parse endpoint behind the owner session (replacing the interim 403s from S-3 and S-4), the Angular dashboard (login, list, calendar, detail), unit tests, Playwright, Docker Compose and CI jobs, README.
 **Next:** Review and merge after PR #4.
 **Blockers:** None.
 **Notes:** The UI library choice was made by the owner on 12/03/2026: Angular Material (M3), mobile first at 375px, every visual value from design tokens.
 
 Decided now, built later:
-- Login rate limiting and lockout: S-18, with the production deploy (a reverse proxy or Cloud Run front door is the usual place for it).
+- Login throttling is built now, but per process (see Review changes). S-18 must keep Cloud Run at one or few instances, or move the counts to the database, and read the client address from the trusted proxy's `X-Forwarded-For`.
 - Password reset and changing the owner's email: S-9 (Settings).
 - The Unassigned filter and the no-driver badge: S-7.
 - Approve and decline actions on the detail screen: S-8.
@@ -79,3 +79,19 @@ Decided now, built later:
 - Locally: ruff, ruff format, mypy strict, pytest, and the frontend lint, unit tests, build and Playwright all green.
 - A 375px screenshot of the bookings list and the calendar (`tmp/s5-*.png`).
 - On the PR: every CI job green.
+
+## Review changes
+
+From the review of PR #5 (no blockers), 12/03/2026:
+
+1. Login throttling now, not S-18: at most 4 scrypt hashes at once (a `BoundedSemaphore`), and failed logins counted per email and per address, 10 in 15 minutes, then 429 with `Retry-After`. Per process, in memory: each instance counts on its own and a restart forgets, so S-18 must keep instances low or move the counts to the database. Tests: `test_login_throttle.py`, `test_at_most_four_scrypt_hashes_run_at_once`, `test_repeated_failures_for_an_email_are_throttled`, `test_failures_from_one_address_are_throttled_across_emails`, `test_a_successful_login_resets_the_count`.
+2. `.env.example` documents `RIDEDESK_SESSION_COOKIE_SECURE=true` and a commented, scripts-only `RIDEDESK_OWNER_PASSWORD`.
+3. README seed command takes no password on the command line; it relies on the prompt, or `-e RIDEDESK_OWNER_PASSWORD` with no value.
+4. The list and calendar ask for `limit=500` (the API maximum) and say "Showing the first 500" when a result is full. Tests in `bookings-list.spec.ts` and `bookings-calendar.spec.ts`.
+5. `create-owner` refuses an email that already owns a business, and a malformed email, with a clean message. Tests in `test_cli.py`.
+6. Login ends the session the browser already holds before starting a new one. Test: `test_login_ends_the_session_the_browser_already_holds`.
+7. `restore()` treats only a 401 as logged out; other failures go to a retry screen (`/unavailable`) instead of login. Tests in `auth.service.spec.ts`, `auth.guard.spec.ts`, `unavailable-page.spec.ts`.
+8. The list's `start` and `end` are `AwareDatetime`; a naive time is 422. Test: `test_the_list_rejects_a_window_without_a_timezone`.
+9. The settings comment, `.env.example` and README say Chrome and Firefox accept the Secure cookie on `http://localhost`, and Safari may not (`RIDEDESK_SESSION_COOKIE_SECURE=false` for local Safari).
+10. Owner writes (login, logout, phone bookings, intake parse, unsafe owner routes) refuse a browser `Origin` from another host with 403; online bookings stay open to the widget. The dev proxy keeps the browser's `Host` so the dashboard passes. Regression tests pin that a phone booking or login sent as `text/plain` or with no `Content-Type` is 422 and saves nothing (FastAPI already enforced this). Tests in `test_auth_api.py`, `test_dashboard_api.py`, `test_intake_api.py`.
+11. The 375px screenshots were re-taken after these changes and attached to the PR.
