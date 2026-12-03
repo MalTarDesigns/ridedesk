@@ -130,7 +130,12 @@ def test_text_outside_the_pdf_font_still_renders(
     collected = report.collected.model_copy(
         update={
             "by_method": [
-                MethodAmount(method="card", name=f"Card {chr(0x20AC)}", amount=Decimal(40))
+                MethodAmount(
+                    method="card",
+                    name=f"Card {chr(0x20AC)}",
+                    amount=Decimal(40),
+                    refunded=Decimal(0),
+                )
             ]
         }
     )
