@@ -46,6 +46,11 @@ export const routes: Routes = [
         loadComponent: () => import('./bookings/booking-detail').then((m) => m.BookingDetail),
       },
       {
+        path: 'reports',
+        title: 'Weekly report | RideDesk',
+        loadComponent: () => import('./reports/weekly-report').then((m) => m.WeeklyReportPage),
+      },
+      {
         path: 'settings',
         loadComponent: () => import('./settings/settings-shell').then((m) => m.SettingsShell),
         children: [

@@ -1,0 +1,194 @@
+<h1>Weekly report</h1>
+
+@let s = state();
+@switch (s.status) {
+  @case ('loading') {
+    <mat-spinner class="rd-spinner" diameter="40" aria-label="Loading the report" />
+  }
+  @case ('error') {
+    <div class="rd-notice" role="alert">
+      <p>The report could not be loaded. Check your connection, then reload the page.</p>
+    </div>
+  }
+  @case ('done') {
+    @if (view(); as v) {
+      <nav class="week" aria-label="Choose a week">
+        <a
+          mat-stroked-button
+          routerLink="/reports"
+          [queryParams]="{ week: v.previousWeek }"
+          aria-label="Previous week"
+        >
+          Prev
+        </a>
+        <p class="range" aria-live="polite">
+          <span class="rd-visually-hidden">Week of </span>{{ v.range }}
+        </p>
+        <a
+          mat-stroked-button
+          routerLink="/reports"
+          [queryParams]="{ week: v.nextWeek }"
+          aria-label="Next week"
+        >
+          Next
+        </a>
+      </nav>
+      @if (week()) {
+        <a mat-button class="this-week" routerLink="/reports">Back to this week</a>
+      }
+
+      <section class="card summary" aria-labelledby="summary-title">
+        <h2 id="summary-title">Summary</h2>
+        @let summ = summary();
+        <div aria-live="polite">
+          @switch (summ.status) {
+            @case ('done') {
+              <p>{{ summ.text }}</p>
+            }
+            @case ('unavailable') {
+              <p class="muted">
+                A summary is not available right now. The numbers below are complete.
+              </p>
+            }
+          }
+        </div>
+        @if (summ.status !== 'done') {
+          <button
+            mat-flat-button
+            type="button"
+            (click)="writeSummary()"
+            [disabled]="summ.status === 'writing'"
+          >
+            {{ summ.status === 'writing' ? 'Writing the summary...' : 'Write a summary' }}
+          </button>
+        }
+      </section>
+
+      <div class="grid">
+        @if (v.shows('bookings')) {
+          <section class="card" aria-labelledby="bookings-title">
+            <h2 id="bookings-title">Bookings</h2>
+            <p class="figure">{{ v.bookings }}</p>
+            <dl class="rows">
+              @for (row of v.bySource; track row.label) {
+                <div>
+                  <dt>{{ row.label }}</dt>
+                  <dd>{{ row.bookings }}</dd>
+                </div>
+              }
+            </dl>
+          </section>
+        }
+
+        @if (v.shows('revenue')) {
+          <section class="card" aria-labelledby="revenue-title">
+            <h2 id="revenue-title">Estimated revenue</h2>
+            <p class="figure">{{ v.estimated }}</p>
+            @if (v.unpriced) {
+              <p class="muted">
+                {{ v.unpriced }} {{ v.unpriced === 1 ? 'booking has' : 'bookings have' }} no price
+                yet.
+              </p>
+            }
+          </section>
+        }
+
+        @if (v.shows('by_payment_method')) {
+          <section class="card" aria-labelledby="collected-title">
+            <h2 id="collected-title">Collected</h2>
+            <p class="figure">{{ v.collected }}</p>
+            @if (v.byMethod.length) {
+              <dl class="rows">
+                @for (row of v.byMethod; track row.key) {
+                  <div>
+                    <dt>{{ row.name }}</dt>
+                    <dd>{{ row.amount }}</dd>
+                  </div>
+                }
+              </dl>
+            } @else {
+              <p class="muted">No payments recorded this week.</p>
+            }
+          </section>
+        }
+
+        @if (v.shows('response_time')) {
+          <section class="card" aria-labelledby="response-title">
+            <h2 id="response-title">Average response time</h2>
+            @if (v.response) {
+              <p class="figure">{{ v.response }}</p>
+              <p class="muted">
+                Online requests answered: {{ v.answered }}. Still unanswered: {{ v.unanswered }}.
+              </p>
+            } @else {
+              <p class="muted">
+                No online request received this week has been answered yet.
+                @if (v.unanswered) {
+                  Unanswered: {{ v.unanswered }}.
+                }
+              </p>
+            }
+          </section>
+        }
+
+        @if (v.shows('busiest_days')) {
+          <section class="card wide" aria-labelledby="days-title">
+            <h2 id="days-title">Busiest days</h2>
+            <ol class="days">
+              @for (day of v.days; track day.date) {
+                <li [class.busiest]="day.busiest">
+                  <span class="day">{{ day.label }}</span>
+                  <span class="bar" aria-hidden="true"
+                    ><span [style.inline-size.%]="day.share"></span
+                  ></span>
+                  <span class="count">
+                    {{ day.bookings }}
+                    @if (day.busiest) {
+                      <span class="rd-tag" data-tone="success">Busiest</span>
+                    }
+                  </span>
+                </li>
+              }
+            </ol>
+          </section>
+        }
+
+        @if (v.shows('by_trip_type')) {
+          <section class="card" aria-labelledby="trips-title">
+            <h2 id="trips-title">By trip type</h2>
+            @if (v.byTripType.length) {
+              <dl class="rows">
+                @for (row of v.byTripType; track row.key) {
+                  <div>
+                    <dt>{{ row.label }}</dt>
+                    <dd>{{ row.bookings }}</dd>
+                  </div>
+                }
+              </dl>
+            } @else {
+              <p class="muted">No rides this week.</p>
+            }
+          </section>
+        }
+
+        @if (v.shows('rides_per_driver')) {
+          <section class="card" aria-labelledby="drivers-title">
+            <h2 id="drivers-title">Rides per driver</h2>
+            @if (v.drivers.length) {
+              <dl class="rows">
+                @for (row of v.drivers; track row.key) {
+                  <div>
+                    <dt>{{ row.name }}</dt>
+                    <dd>{{ row.rides }}</dd>
+                  </div>
+                }
+              </dl>
+            } @else {
+              <p class="muted">No rides this week.</p>
+            }
+          </section>
+        }
+      </div>
+    }
+  }
+}
