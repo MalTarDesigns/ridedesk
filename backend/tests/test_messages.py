@@ -405,3 +405,14 @@ def test_a_send_the_provider_accepted_without_an_id_is_stored_as_sent(
 
     assert (message.status, message.provider_message_id) == ("sent", None)
     assert message.sent_at is not None
+
+
+def test_a_rendered_subject_is_one_line(session: Session, car_service: BusinessConfig) -> None:
+    # A line break in a subject would let a customer's text add email headers.
+    booking = make_booking(session, {**CUSTOMER, "name": "Ana\r\nBcc: x@example.com\t Ruiz "})
+    business = session.get_one(Business, booking.business_id)
+
+    subject, _ = render_message(car_service, business, booking, "request_received")
+
+    assert subject == "We got your request, Ana Bcc: x@example.com Ruiz"
+    assert "\n" not in subject and "\r" not in subject

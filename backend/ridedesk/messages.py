@@ -126,7 +126,10 @@ def render_message(
     if template is None:
         raise TemplateError(f"the config has no {kind!r} template")
     variables = booking_variables(config, business, booking)
-    return render_text(template.subject, variables), render_text(template.body, variables).strip()
+    # A subject is one line: collapse every run of whitespace, CR and LF included,
+    # so a customer's text can never start a new email header.
+    subject = " ".join(render_text(template.subject, variables).split())
+    return subject, render_text(template.body, variables).strip()
 
 
 def send_booking_confirmation(
