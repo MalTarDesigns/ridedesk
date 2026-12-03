@@ -4,8 +4,8 @@
 
 **State:** done, PR open against `feat/s-13-stripe`
 **Updated:** 2026-12-03
-**Now:** Branch `feat/s-14-reminders`, rebased onto the final S-13 (`feat/s-13-stripe` d20f298, PR #13), pushed, PR opened against it.
-**Done:** Tasks 1 to 6, then the rebases. Verify green on a fresh database: ruff, ruff format, mypy strict, pytest 919 passed and 15 skipped (live providers without keys, and the `disabled` senders). Frontend lint, format, unit tests, build and all Playwright tests, the reminders spec included. Migration `s14_reminders` downgrades to `s13_payment_links` and upgrades again, one head (`tmp/s14-migration.txt`). Screenshots at 375px: `tmp/s14-inbox-reminders.png`, `tmp/s14-inbox-reminders-done.png`.
+**Now:** Branch `feat/s-14-reminders`, rebased onto the final S-13 (`feat/s-13-stripe` d20f298, PR #13), pushed, PR #15 (https://github.com/MalTarDesigns/ridedesk/pull/15) opened against it.
+**Done:** Tasks 1 to 6, then the rebases. Verify green on a fresh database: ruff, ruff format, mypy strict, pytest 919 passed and 15 skipped (live providers without keys, and the `disabled` senders). Frontend lint, format, 197 dashboard and 29 widget unit tests, build and all 16 Playwright tests, the reminders spec included. Migration `s14_reminders` downgrades to `s13_payment_links` and upgrades again, one head (`tmp/s14-migration.txt`). Screenshots at 375px: `tmp/s14-inbox-reminders.png`, `tmp/s14-inbox-reminders-done.png`.
 **Next:** Review, then the owner merges in order.
 **Blockers:** none.
 **Notes:** The Alembic revision id is `s14_reminders`, chained after `s13_payment_links`.
