@@ -4,10 +4,10 @@
 
 **State:** in progress
 **Updated:** 2026-12-03
-**Now:** S-5 PR #5 open, stacked on S-4 (PR #4), which is stacked on S-3 (PR #3), then S-2 (PR #2). S-1 merged 11/28/2026 (PR #1).
-**Done:** Stories written from the build prompt's phases 1 to 9. Backlog approved 11/23/2026. One Notion Action Task per story, each under the RideDesk project and the parent task "RideDesk: backlog and build".
-**Next:** Merge PR #2, PR #3, PR #4 and PR #5, in order.
-**Blockers:** S-19 is blocked on the website URL and platform (see `project.md`, Needs from people).
+**Now:** S-2 to S-18 are open as stacked PRs, with the real adapters (PR #14) and the anonymizing pass (PR #20) in the stack. S-20 (README, design decisions, demo script) is open as PR #21, stacked on PR #20. S-1 merged 11/28/2026 (PR #1).
+**Done:** Stories written from the build prompt's phases 1 to 9. Backlog approved 11/23/2026. One Notion Action Task per story, each under the RideDesk project and the parent task "RideDesk: backlog and build". S-1 to S-18 built and tested.
+**Next:** Merge in this order: #2, #3, #4, #5, #14, #6, #7, #8, #9, #10, #11, #12, #13, #15, #16, #17, #18, #19, #20, then #21 (S-20).
+**Blockers:** The owner: approval of the database host (`docs/decisions/database-host.md`) and a Google Cloud project, before the live deploy (S-18.AC-3, AC-5). API keys (Anthropic, Google Maps, Resend, Stripe): the eval results (S-17), cost per booking (S-20.AC-3) and real providers wait on them. S-19 is blocked on the website URL and platform (see `project.md`, Needs from people).
 **Notes:** Tickets: the Notion Action Task "RideDesk: backlog and build" tracks the project. Each story also has its own Notion Action Task, linked on its Ticket line. Stories are not mirrored as GitHub issues. Phase grouping: phase 1 is S-1 to S-3, phase 2 is S-4, phase 3 is S-5 to S-9, phase 4 is S-10, phase 5 is S-11 to S-14, phase 6 is S-15 and S-16, phase 7 is S-17, phase 8 is S-18 and S-19, and phase 9 is S-20.
 
 ## Stories
@@ -336,7 +336,7 @@ Subtasks:
 - [ ] Run a test booking end to end, then remove it
 
 ### S-20: README, diagrams and the demo script
-Tier: Standard · Depends on: S-17, S-18 · Status: todo · Ticket: [Notion](https://app.notion.com/p/421cb0375bc88176a62fd1580a9a071e) · PR: none
+Tier: Standard · Depends on: S-17, S-18 · Status: in review (AC-1 and AC-2 met; AC-3 waits on real AI calls) · Ticket: [Notion](https://app.notion.com/p/421cb0375bc88176a62fd1580a9a071e) · PR: [#21](https://github.com/MalTarDesigns/ridedesk/pull/21) · Plan: [S-20-readme/plan.md](S-20-readme/plan.md)
 Outcome: A recruiter, a hiring manager and a business owner can each understand RideDesk from the README in a few minutes.
 
 Acceptance criteria:
@@ -345,12 +345,13 @@ Acceptance criteria:
 - S-20.AC-3: The cost-per-booking estimate is computed from real `ai_calls` data, not guessed.
 
 Subtasks:
-- [ ] Write the pitches and the design decisions section
-- [ ] Draw the Mermaid architecture diagram
-- [ ] Capture mobile screenshots or a GIF of the widget and dashboard
-- [ ] Write the "adding a vertical" (funeral home), "adding a payment method" and "using the API" sections
-- [ ] Write the 2-minute demo script
-- [ ] Test the local run steps from a fresh clone
+- [x] Write the pitches and the design decisions section (`docs/design-decisions.md`)
+- [x] Draw the Mermaid architecture diagram
+- [x] Capture mobile screenshots or a GIF of the widget and dashboard (`img/readme/`)
+- [x] Write the "adding a vertical" (funeral home), "adding a payment method" and "using the API" sections
+- [x] Write the 2-minute demo script (`docs/demo-script.md`)
+- [x] Test the local run steps from a fresh clone
+- [x] Document the cost-per-booking query; the number itself waits on real `ai_calls` data (no Anthropic key yet)
 
 ## Out of scope
 

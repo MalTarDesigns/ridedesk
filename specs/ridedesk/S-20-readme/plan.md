@@ -2,11 +2,11 @@
 
 ## Status
 
-**State:** in progress
+**State:** done (in review as [PR #21](https://github.com/MalTarDesigns/ridedesk/pull/21); AC-3 waits on real AI calls)
 **Updated:** 2026-12-03
-**Now:** The README, `docs/design-decisions.md` and `docs/demo-script.md` are written. Screenshots, the fresh-clone proof, the checks, the commits and the PR are still to do (tasks 4 to 8).
-**Done:** Tasks 1 to 3, and the S-20 section and Status block of `backlog.md`.
-**Next:** Capture the screenshots (task 4), run the fresh-clone proof (task 5), run the checks, commit, push, and open the PR against `chore/anonymize-client`.
+**Now:** PR #21 is open against `chore/anonymize-client`, waiting to be merged after PR #20.
+**Done:** Tasks 1 to 8. Eight 375px screenshots in `img/readme/`. The steps without Docker were run as written from a fresh clone (no README fix needed). The README's curl examples and the cost-per-booking query were run against a seeded database. Backend and frontend checks green.
+**Next:** Merge after PR #20. Once an Anthropic key exists, run the Evals workflow (S-17) and the cost query, and put both numbers in the README.
 **Blockers:** S-20.AC-3 cannot be met yet: there are no real model calls, because no Anthropic API key exists. The README holds the query that computes it once there are.
 **Notes:** Branch `docs/s-20-readme` from `origin/chore/anonymize-client` (PR #20), which sits on S-18 (PR #19). The repo is public: the business is "Example Car Service", domains are example.com, addresses are invented.
 
