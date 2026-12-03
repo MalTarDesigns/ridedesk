@@ -59,6 +59,7 @@ describe('DriversSettings', () => {
 
     button(el, 'Add a driver').click();
     await fixture.whenStable();
+    expect(document.activeElement).toBe(el.querySelector('input[formcontrolname="name"]'));
     type(el, 'Name', '  Alex Kim ');
     type(el, 'Phone', '+1 555 0102');
     button(el, 'Save driver').click();
@@ -75,6 +76,8 @@ describe('DriversSettings', () => {
 
     expect(names(el)).toEqual(['Alex Kim']);
     expect(el.querySelector('form')).toBeNull();
+    // Focus goes back to where the owner started.
+    expect(document.activeElement).toBe(button(el, 'Add a driver'));
     expect(el.querySelector('[role="status"]')!.textContent).toContain('Saved Alex Kim.');
   });
 

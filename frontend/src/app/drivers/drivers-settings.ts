@@ -71,8 +71,8 @@ export class DriversSettings {
     email: ['', [Validators.email, Validators.maxLength(320)]],
   });
 
-  private readonly nameInput = viewChild<ElementRef<HTMLInputElement>>('nameInput');
-  private readonly addButton = viewChild<ElementRef<HTMLButtonElement>>('addButton');
+  private readonly nameInput = viewChild('nameInput', { read: ElementRef<HTMLInputElement> });
+  private readonly addButton = viewChild('addButton', { read: ElementRef<HTMLButtonElement> });
 
   protected retry(): void {
     this.reload.update((n) => n + 1);
