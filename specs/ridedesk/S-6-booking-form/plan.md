@@ -5,7 +5,7 @@
 **State:** done
 **Updated:** 2026-12-03
 **Now:** Built and green on `feat/s-6-booking-form` (from S-5 at `77f82ce`), pushed, no PR yet. Waiting for the coordinator's rebase onto the final base.
-**Done:** Tasks 1 to 8. Backend 249 tests, frontend 68 unit tests, Playwright 4 tests (2 of them new specs plus the S-5 one, and the quick-add one), all green locally. Screenshots in `tmp/s6-*.png`.
+**Done:** Tasks 1 to 8. Backend 249 tests, frontend 68 unit tests, Playwright 4 tests (3 new: manual entry, AI failure, quick-add; plus the S-5 one), all green locally. Screenshots in `tmp/s6-*.png`.
 **Next:** Rebase onto the base named by the coordinator: re-point `s6_phone_bookings` after the new head, and, with `feat/real-adapters`, set `bookings.ride_ends_at` from `_window()` in `create_booking`. Re-run Playwright; the AI failure test then goes through S-4's real fallback instead of a 404. Then open the PR.
 **Blockers:** None. S-4's parse endpoint is not on this base yet; the frontend is built against its contract (`IntakeParse` in `backend/ridedesk/intake.py` on `feat/s-4-intake-parser`) with mocked HTTP, and works whether the endpoint answers or not.
 **Notes:** Runs in parallel with S-7 to S-10. The calendar check and the insert in `create_booking` run under `SELECT ... FOR UPDATE` on the business row, so once confirmed bookings hold the calendar (`feat/real-adapters`), two saves for one slot cannot both pass the check. The migration id is `s6_phone_bookings`, re-pointed into one line when the stack is rebased.
