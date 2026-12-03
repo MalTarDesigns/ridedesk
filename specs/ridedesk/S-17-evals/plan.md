@@ -2,11 +2,11 @@
 
 ## Status
 
-**State:** in progress (built, PR not open)
+**State:** in review
 **Updated:** 2026-12-03
-**Now:** `feat/s-17-evals` sits on S-16 (`feat/s-16-report-pdf`, head `79b855d`, which carries S-6 to S-16). All four acceptance criteria are built and pushed; no PR yet. No migration: one Alembic head (`s14_reminders`).
-**Done:** Plan, tasks 1 to 9. Verify green: ruff, ruff format, mypy strict, pytest 857 passed and 14 skipped (live provider contract tests without keys). Frontend: lint, Prettier, 209 dashboard and 22 widget unit tests, build. Playwright: 17 specs pass at 375px (and the widget at 1280px) against a seeded backend; `login-and-list` timed out once under four parallel workers and passed alone, an existing spec this story does not touch (`tmp/s17-e2e.txt`). Screenshots `tmp/s17-list.png`, `tmp/s17-filtered.png`, `tmp/s17-detail.png`. Mock eval run: `tmp/s17-mock-run.txt`.
-**Next:** The PR against `feat/s-16-report-pdf` when the coordinator says. The README results table after the first workflow run with a key.
+**Now:** `feat/s-17-evals` sits on S-16 (`feat/s-16-report-pdf`, head `2f2eee3`, PR #17). The PR is open against it. No migration: one Alembic head (`s14_reminders`).
+**Done:** Plan, tasks 1 to 9. Verify green: ruff, ruff format, mypy strict, pytest 993 passed and 15 skipped (live provider contract tests without keys). Frontend: lint, Prettier, 221 dashboard and 29 widget unit tests, both builds. Playwright: all 18 specs pass with four workers on a fresh database and a freshly started backend (`tmp/s17-e2e.txt`). Screenshots `tmp/s17-list.png`, `tmp/s17-filtered.png`, `tmp/s17-detail.png`. Mock eval run: `tmp/s17-mock-run.txt`.
+**Next:** CI on the PR, one more rebase onto S-16's reviewed head, then merge in stack order. The README results table after the first workflow run with a key.
 **Blockers:** No Anthropic API key yet (see `project.md`, Needs from people), so the README holds no results table. Every test uses the mock.
 **Notes:** The samples live in `backend/evals/`, not at the repo root: the uv project, the Docker build context and the tests all sit in `backend/`, and the tests check the samples against the vertical's form, so they must be readable from there.
 
@@ -16,6 +16,8 @@ Decided while building:
 - Free-text notes are not scored: they have no single right wording.
 - A sample can list several accepted answers for text that is fairly written more than one way ("JFK T4", "JFK Terminal 4"). Text and addresses match when every expected word is present, so a parse that adds the city still counts.
 - `missing` in a sample is exactly the required fields it does not expect, and a test enforces that, so a perfect parse scores 100% on the missing list.
+
+- `login-and-list.spec.ts` (S-5's spec) was flaky under four workers. Cause: it read the month heading right after clicking the Calendar tab, while the calendar's lazy chunk was still loading, so it read the list's "Upcoming bookings" heading, paged to the next month and never found the booked day. A probe that slows script loads reproduces it every time (`tmp/s17-calendar-race-probe.txt`). The test now waits for the calendar's own controls first.
 
 Decided now, built later:
 - Retention of `ai_calls` input and output (deferred from S-4): they hold customer names, phone numbers and addresses, so a scheduled job should purge or redact `input` and `output` after a set number of days (a setting, for example `RIDEDESK_AI_CALL_RETENTION_DAYS`), keeping the tokens, latency, cost and status for cost reporting. Not built here; it needs a job runner, which no story has added yet.
