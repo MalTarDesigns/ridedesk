@@ -2,30 +2,42 @@
 
 import dataclasses
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ridedesk.adapters.messages import DisabledEmail, EmailMessage, MockEmail
-from ridedesk.config.loader import resolve_config
+from ridedesk.config.loader import resolve_config, save_overrides
 from ridedesk.messages import send_booking_confirmation
-from ridedesk.models import Booking, BookingStatus, Business, Message
+from ridedesk.models import Booking, BookingStatus, Business, Message, OnlinePaymentLink
 from ridedesk.reminders import create_due_reminders
 from tests.api_helpers import Api
-from tests.test_reminders import FailingEmail, add_booking
+from tests.test_reminders import (
+    LINK_TEMPLATE,
+    FailingEmail,
+    LinkPayments,
+    add_booking,
+    card_on,
+    priced,
+)
 
 
-def car_service(api: Api) -> uuid.UUID:
-    return api.business(vertical="car_service")
+def car_service(api: Api, overrides: dict[str, Any] | None = None) -> uuid.UUID:
+    return api.business(vertical="car_service", overrides=overrides)
 
 
 def remind(api: Api, business_id: uuid.UUID, hours_ahead: float = 3) -> tuple[str, str]:
-    """A confirmed ride inside the window, with its pending reminder. Returns both ids."""
+    """A confirmed, priced ride inside the window, with its pending reminder. Returns both ids."""
     with Session(api.engine) as session:
         business = session.get_one(Business, business_id)
-        booking = add_booking(session, business, datetime.now(UTC) + timedelta(hours=hours_ahead))
+        booking = priced(
+            session,
+            add_booking(session, business, datetime.now(UTC) + timedelta(hours=hours_ahead)),
+        )
         create_due_reminders(session, api.app.state.adapters, api.verticals_dir, datetime.now(UTC))
         reminder = session.scalars(
             select(Message).where(Message.booking_id == booking.id, Message.type == "reminder")
@@ -211,3 +223,101 @@ def test_only_reminders_can_be_approved_here(api: Api) -> None:
 
     assert api.client.post(url(business, confirmation_id, "approve")).status_code == 404
     assert api.client.post(url(business, uuid.uuid4(), "skip")).status_code == 404
+
+
+def reminder_links(api: Api, reminder: str) -> list[OnlinePaymentLink]:
+    with Session(api.engine) as session:
+        return list(
+            session.scalars(
+                select(OnlinePaymentLink).where(OnlinePaymentLink.message_id == uuid.UUID(reminder))
+            )
+        )
+
+
+def test_skipping_turns_off_the_reminders_payment_links(api: Api) -> None:
+    payments = LinkPayments()
+    api.app.state.adapters = dataclasses.replace(api.app.state.adapters, payments=payments)
+    business = car_service(api, card_on(**LINK_TEMPLATE))
+    _, reminder = remind(api, business)
+    [link] = reminder_links(api, reminder)
+    assert link.active is True
+    api.log_in_as_owner(business)
+
+    assert api.client.post(url(business, reminder, "skip")).status_code == 200
+
+    [link] = reminder_links(api, reminder)
+    assert link.active is False
+    assert payments.deactivated == [link.provider_reference]
+
+
+def test_approving_sends_the_current_wording_and_a_fresh_link(api: Api) -> None:
+    payments = LinkPayments()
+    api.app.state.adapters = dataclasses.replace(api.app.state.adapters, payments=payments)
+    business = car_service(api, card_on(**LINK_TEMPLATE))
+    _, reminder = remind(api, business)
+    [old_link] = reminder_links(api, reminder)
+    # The owner rewords the reminder after the job wrote it.
+    with Session(api.engine) as session:
+        save_overrides(
+            session,
+            session.get_one(Business, business),
+            card_on(
+                templates={
+                    "reminder": {
+                        "subject": "See you soon, {name}",
+                        "body": "{payment_instructions}",
+                    }
+                }
+            ),
+            api.verticals_dir,
+        )
+        session.commit()
+    api.log_in_as_owner(business)
+
+    response = api.client.post(url(business, reminder, "approve"))
+
+    assert response.status_code == 200
+    assert response.json()["subject"] == "See you soon, Ana Ruiz"
+    [email] = outbox(api)
+    assert email.subject == "See you soon, Ana Ruiz"
+    # Still the same message, so its id stays the provider's idempotency key.
+    assert email.idempotency_key == reminder
+    links = {link.provider_reference: link.active for link in reminder_links(api, reminder)}
+    assert links[old_link.provider_reference] is False
+    [fresh] = [ref for ref, active in links.items() if active]
+    assert fresh in email.body
+
+
+def test_two_approvals_at_once_send_one_email(api: Api) -> None:
+    business = car_service(api)
+    _, reminder = remind(api, business)
+    api.log_in_as_owner(business)
+    clients = [
+        TestClient(api.app, base_url="https://testserver", cookies=api.client.cookies)
+        for _ in range(2)
+    ]
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        statuses = sorted(
+            pool.map(lambda c: c.post(url(business, reminder, "approve")).status_code, clients)
+        )
+
+    assert statuses == [200, 409]
+    assert len(outbox(api)) == 1
+
+
+def test_a_ride_that_has_started_cannot_be_reminded(api: Api) -> None:
+    business = car_service(api)
+    booking, reminder = remind(api, business)
+    with Session(api.engine) as session:
+        session.get_one(Booking, uuid.UUID(booking)).pickup_at = datetime.now(UTC) - timedelta(
+            minutes=5
+        )
+        session.commit()
+    api.log_in_as_owner(business)
+
+    response = api.client.post(url(business, reminder, "approve"))
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": "This ride is no longer coming up"}
+    assert outbox(api) == []

@@ -92,12 +92,15 @@ def approve(
 
 @router.post("/{reminder_id}/skip", response_model=MessageOut, responses=_ACTION_RESPONSES)
 def skip(
-    business_id: OwnedBusinessIdDep, reminder_id: uuid.UUID, session: SessionDep
+    business_id: OwnedBusinessIdDep,
+    reminder_id: uuid.UUID,
+    session: SessionDep,
+    adapters: AdaptersDep,
 ) -> MessageOut:
     """Do not send this reminder. The ride gets no other one."""
     message = _locked(session, business_id, reminder_id)
     try:
-        skip_reminder(session, message, datetime.now(UTC))
+        skip_reminder(session, adapters.payments, message, datetime.now(UTC))
     except ReminderError as error:
         raise HTTPException(status.HTTP_409_CONFLICT, str(error)) from error
     return MessageOut.model_validate(message)
