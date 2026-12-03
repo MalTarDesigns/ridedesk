@@ -14,7 +14,7 @@ from sqlalchemy.pool import NullPool
 
 from ridedesk.adapters.calendar import CalendarProvider, DatabaseCalendar, MockCalendar
 from ridedesk.adapters.llm import AnthropicLlm, LlmClient, MockLlm
-from ridedesk.adapters.maps import MapsProvider, MockMaps
+from ridedesk.adapters.maps import GoogleMaps, MapsProvider, MockMaps
 from ridedesk.adapters.messages import EmailSender, MockEmail, MockSms, SmsSender
 from ridedesk.adapters.payments import MockPayments, PaymentProvider
 from ridedesk.settings import Settings
@@ -28,7 +28,16 @@ class ProviderNotConfiguredError(RuntimeError):
     """
 
 
-MAPS: dict[str, Callable[[Settings], MapsProvider]] = {"mock": lambda _: MockMaps()}
+def google_maps(settings: Settings) -> GoogleMaps:
+    if settings.google_maps_api_key is None:
+        raise ProviderNotConfiguredError("set RIDEDESK_GOOGLE_MAPS_API_KEY")
+    return GoogleMaps(settings.google_maps_api_key.get_secret_value())
+
+
+MAPS: dict[str, Callable[[Settings], MapsProvider]] = {
+    "mock": lambda _: MockMaps(),
+    "google": google_maps,
+}
 
 
 def database_calendar(settings: Settings) -> DatabaseCalendar:
