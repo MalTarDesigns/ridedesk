@@ -2,11 +2,11 @@
 
 ## Status
 
-**State:** in progress
+**State:** done, waiting for the rebase and PR
 **Updated:** 2026-12-03
-**Now:** Plan written. Building the backend endpoints test first.
-**Done:** Nothing yet.
-**Next:** Tasks 1 to 7.
+**Now:** Built and green on `feat/s-9-settings` (from S-5 `77f82ce`). Waiting for the coordinator to name the final base, then one rebase and the PR.
+**Done:** Tasks 1 to 7. Backend: ruff, ruff format, mypy strict, pytest 255 passed (29 new). Frontend: lint, format, 47 unit tests (8 new), build, Playwright 3 passed at 375px (2 new). Red run of the settings API tests before the implementation: 19 failed (`tmp/s9-red-settings-api.txt`). Migration upgrades and downgrades (`tmp/s9-migration.txt`). Screenshots: `tmp/s9-settings.png`, `tmp/s9-field-error.png`, `tmp/s9-conflict.png`.
+**Next:** Rebase onto the final branch (re-point `s9_config_override_version` at the head it lands on), then open the PR.
 **Blockers:** None.
 **Notes:** Branches from S-5 (`77f82ce`) in the parallel wave with S-6, S-7, S-8 and S-10. S-7 adds `/settings/drivers` at the same time, so the route and the shell tab are added in small, separate edits that merge cleanly.
 
