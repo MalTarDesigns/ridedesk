@@ -1,0 +1,66 @@
+import { Page, expect, test } from '@playwright/test';
+
+// The seed-demo owner, the same one login-and-list.spec.ts uses.
+const EMAIL = process.env['E2E_OWNER_EMAIL'] ?? 'owner@example.com';
+const PASSWORD = process.env['E2E_OWNER_PASSWORD'] ?? 'demo-password-123';
+// Set to a folder to save 375px screenshots of each step as proof.
+const SCREENSHOTS = process.env['E2E_SCREENSHOT_DIR'];
+
+async function snap(page: Page, name: string) {
+  if (SCREENSHOTS)
+    await page.screenshot({ path: `${SCREENSHOTS}/s17-${name}.png`, fullPage: true });
+}
+
+test('the owner finds a logged AI call, filters by status and reads its prompt', async ({
+  page,
+}) => {
+  // page.request shares the browser's cookies, so this logs the page in too.
+  const login = await page.request.post('/v1/auth/login', {
+    data: { email: EMAIL, password: PASSWORD },
+  });
+  expect(login.status()).toBe(204);
+  const { business_id: businessId } = await (await page.request.get('/v1/auth/me')).json();
+
+  // The mock model has no reply queued, so the parse falls back and the
+  // failed attempt is logged with status "error".
+  const marker = `E2E ${Date.now().toString(36)}`;
+  const parsed = await page.request.post(`/v1/businesses/${businessId}/intake/parse`, {
+    data: { text: `${marker}: JFK pickup Friday 9pm, 4 people` },
+  });
+  expect(parsed.status(), await parsed.text()).toBe(200);
+  expect((await parsed.json()).fallback).toBe(true);
+
+  await page.goto('/bookings');
+  await page.getByRole('tab', { name: 'AI log' }).click();
+  await expect(page).toHaveURL(/\/ai-calls$/);
+  await expect(page.getByRole('heading', { name: 'AI calls' })).toBeVisible();
+
+  const newest = page.getByRole('list', { name: 'AI calls' }).getByRole('link').first();
+  await expect(newest).toContainText('Read a request');
+  await expect(newest).toContainText('Error');
+  // The mock reports no usage for a call that never replied.
+  await expect(newest).toContainText('unknown');
+  // The list never shows a prompt.
+  await expect(page.getByText(marker)).toHaveCount(0);
+  await snap(page, 'list');
+
+  await page.getByRole('combobox', { name: 'Status' }).click();
+  await page.getByRole('option', { name: 'Error', exact: true }).click();
+  await expect(page).toHaveURL(/status=error/);
+  const cards = page.getByRole('list', { name: 'AI calls' }).getByRole('link');
+  await expect(cards.first()).toContainText('Error');
+  for (const card of await cards.all()) await expect(card).toContainText('Error');
+  await snap(page, 'filtered');
+
+  await cards.first().click();
+  await expect(page.getByRole('heading', { name: 'Read a request' })).toBeVisible();
+  await expect(page.getByLabel('User prompt')).toContainText(marker);
+  await expect(page.getByLabel('System prompt')).toContainText('Never extract');
+  await expect(page.getByText('No reply came back.')).toBeVisible();
+  await expect(page.getByText('no mock response queued')).toBeVisible();
+  await snap(page, 'detail');
+
+  // Back returns to the filtered list.
+  await page.goBack();
+  await expect(page).toHaveURL(/status=error/);
+});
