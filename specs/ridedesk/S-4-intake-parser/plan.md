@@ -2,11 +2,11 @@
 
 ## Status
 
-**State:** in progress
+**State:** done
 **Updated:** 2026-12-03
-**Now:** `feat/s-4-intake-parser` sits on S-3 (`feat/s-3-booking-api`), waiting for S-3's review fixes to land.
-**Done:** Plan, tasks 1 to 7. All checks green locally.
-**Next:** Rebase once onto the final S-3, then open the PR against `feat/s-3-booking-api`.
+**Now:** PR #4 open against `feat/s-3-booking-api`, waiting for review.
+**Done:** Plan, tasks 1 to 7. Rebased onto the final S-3. All checks green locally.
+**Next:** Merge after PR #2 and PR #3.
 **Blockers:** None. Live calls wait on an Anthropic API key (see `project.md`, Needs from people); every test uses the mock.
 **Notes:** The parse output is shaped by the configured `form_fields`, which are the source of truth for booking fields. Migration `0004_create_ai_calls` revises S-3's `0003`, so there is one Alembic head.
 
