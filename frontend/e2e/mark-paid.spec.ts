@@ -48,7 +48,9 @@ test('the owner marks a deposit, the balance and a refund from his phone', async
 
   await page.goto(`/bookings/${booking.id}`);
   const payments = page.getByRole('region', { name: 'Payments' });
-  await expect(payments.getByText('Unpaid', { exact: true })).toBeVisible();
+  // The status tag, not the summary rows (a refund adds a "Refunded" row too).
+  const status = payments.locator('.rd-tag');
+  await expect(status).toHaveText('Unpaid');
   // The form opens with the whole balance and the first enabled method.
   const amount = payments.getByLabel('Amount');
   await expect(amount).toHaveValue(booking.quote.total);
@@ -59,7 +61,7 @@ test('the owner marks a deposit, the balance and a refund from his phone', async
   await amount.fill('40');
   await payments.getByLabel('Note (optional)').fill('Deposit');
   await payments.getByRole('button', { name: 'Mark paid' }).click();
-  await expect(payments.getByText('Deposit paid', { exact: true })).toBeVisible();
+  await expect(status).toHaveText('Deposit paid');
   await expect(payments.getByRole('status')).toContainText('Payment of $40.00 recorded');
   await snap(page, 'deposit-paid');
 
@@ -67,7 +69,7 @@ test('the owner marks a deposit, the balance and a refund from his phone', async
   await expect(amount).toHaveValue((total - 40).toFixed(2));
   await payments.getByRole('radio', { name: 'Cash', exact: true }).click();
   await payments.getByRole('button', { name: 'Mark paid' }).click();
-  await expect(payments.getByText('Paid in full', { exact: true })).toBeVisible();
+  await expect(status).toHaveText('Paid in full');
   await expect(amount).toHaveValue('');
   await snap(page, 'paid-in-full');
 
@@ -75,7 +77,7 @@ test('the owner marks a deposit, the balance and a refund from his phone', async
   await payments.getByRole('radio', { name: 'Refund given' }).click();
   await expect(amount).toHaveValue(total.toFixed(2));
   await payments.getByRole('button', { name: 'Record refund' }).click();
-  await expect(payments.getByText('Refunded', { exact: true })).toBeVisible();
+  await expect(status).toHaveText('Refunded');
   await expect(payments.getByRole('listitem')).toHaveCount(3);
 
   // Nothing is wider than the phone.
