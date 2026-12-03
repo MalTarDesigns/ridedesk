@@ -7,7 +7,8 @@ const PASSWORD = process.env['E2E_OWNER_PASSWORD'] ?? 'demo-password-123';
 const SCREENSHOTS = process.env['E2E_SCREENSHOT_DIR'];
 
 async function snap(page: Page, name: string) {
-  if (SCREENSHOTS) await page.screenshot({ path: `${SCREENSHOTS}/s12-${name}.png`, fullPage: true });
+  if (SCREENSHOTS)
+    await page.screenshot({ path: `${SCREENSHOTS}/s12-${name}.png`, fullPage: true });
 }
 
 test('the owner marks a deposit, the balance and a refund from his phone', async ({ page }) => {
