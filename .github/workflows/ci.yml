@@ -73,6 +73,12 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
+      - name: Build the widget into one script
+        run: |
+          npm run build:widget
+          ls dist/widget/browser
+          test "$(ls dist/widget/browser | wc -l)" -eq 1
+          echo "main.js: $(wc -c < dist/widget/browser/main.js) bytes, $(gzip -9c dist/widget/browser/main.js | wc -c) gzipped"
 
   e2e:
     runs-on: ubuntu-latest
