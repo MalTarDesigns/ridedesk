@@ -7,9 +7,15 @@ import {
   inject,
   input,
   signal,
+  viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import {
+  FormGroupDirective,
+  NonNullableFormBuilder,
+  ReactiveFormsModule,
+  Validators,
+} from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -71,6 +77,7 @@ export class BookingPayments {
     amount: ['', [Validators.required, Validators.pattern(AMOUNT)]],
     note: ['', Validators.maxLength(500)],
   });
+  private readonly formDirective = viewChild(FormGroupDirective);
   protected readonly submitting = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly announcement = signal('');
@@ -152,12 +159,11 @@ export class BookingPayments {
 
   private fillDefaults(summary: PaymentSummary, kind: PaymentKind): void {
     const method = summary.methods.find((m) => m.enabled) ?? summary.methods[0];
-    this.form.reset({
-      kind,
-      method: method?.key ?? '',
-      amount: suggested(summary, kind),
-      note: '',
-    });
+    const values = { kind, method: method?.key ?? '', amount: suggested(summary, kind), note: '' };
+    // Through the directive, so the last submit no longer shows errors on the fresh form.
+    const directive = this.formDirective();
+    if (directive) directive.resetForm(values);
+    else this.form.reset(values);
   }
 }
 

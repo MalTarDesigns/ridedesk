@@ -91,8 +91,9 @@ describe('BookingPayments', () => {
     );
     expect(el().querySelector('.history')!.textContent).toContain('Zelle');
     expect(el().querySelector('.history')!.textContent).toContain('Thu, Dec 3, 9:15 AM');
-    // Nothing is left to pay, so the amount is blank for the next entry.
+    // Nothing is left to pay, so the amount is blank for the next entry, with no error yet.
     expect(input('amount').value).toBe('');
+    expect(el().querySelector('mat-error')).toBeNull();
   });
 
   it('takes a part payment by another method with a note', async () => {
