@@ -3,7 +3,7 @@
     <span class="business">{{ owner()?.business_name }}</span>
     <button mat-button type="button" (click)="logout()">Log out</button>
   </mat-toolbar>
-  <nav mat-tab-nav-bar [tabPanel]="panel" aria-label="Bookings views" mat-stretch-tabs>
+  <nav mat-tab-nav-bar [tabPanel]="panel" aria-label="Sections" mat-stretch-tabs>
     @for (tab of tabs; track tab.path) {
       <a
         mat-tab-link

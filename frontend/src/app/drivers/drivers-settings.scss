@@ -1,0 +1,112 @@
+@use 'tokens';
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--rd-space-2);
+
+  h2 {
+    font-size: var(--rd-font-size-md);
+  }
+
+  button {
+    min-height: var(--rd-touch-target);
+  }
+}
+
+.intro {
+  margin: var(--rd-space-2) 0 var(--rd-space-4);
+  color: var(--rd-color-text-muted);
+  font-size: var(--rd-font-size-sm);
+}
+
+.error {
+  margin: 0 0 var(--rd-space-3);
+  color: var(--rd-color-error);
+  font-size: var(--rd-font-size-sm);
+}
+
+.drivers {
+  display: grid;
+  gap: var(--rd-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  > li:not(.rd-notice) {
+    display: grid;
+    gap: var(--rd-space-2);
+    padding: var(--rd-space-3) var(--rd-space-4);
+    border: var(--rd-border-width) solid var(--rd-color-border);
+    border-radius: var(--rd-radius-md);
+    background: var(--rd-color-surface);
+  }
+
+  .inactive {
+    background: var(--rd-color-surface-muted);
+  }
+}
+
+.who {
+  display: grid;
+  gap: var(--rd-space-1);
+  min-width: 0;
+}
+
+.name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--rd-space-2);
+  font-weight: var(--rd-font-weight-bold);
+}
+
+.phone {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--rd-touch-target);
+  color: var(--rd-color-primary);
+}
+
+.email {
+  overflow-wrap: anywhere;
+  color: var(--rd-color-text-muted);
+  font-size: var(--rd-font-size-sm);
+}
+
+.actions,
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--rd-space-2);
+
+  button {
+    min-height: var(--rd-touch-target);
+  }
+}
+
+.form {
+  display: grid;
+  gap: var(--rd-space-1);
+  margin-bottom: var(--rd-space-3);
+  padding: var(--rd-space-4) var(--rd-space-4) var(--rd-space-3);
+  border: var(--rd-border-width) solid var(--rd-color-border);
+  border-radius: var(--rd-radius-md);
+  background: var(--rd-color-surface);
+}
+
+// In a list row the row already draws the box.
+.drivers .form {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+@media (min-width: tokens.$breakpoint-md) {
+  .drivers > li:not(.rd-notice):not(:has(.form)) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+}

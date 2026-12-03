@@ -1,0 +1,129 @@
+<section aria-labelledby="drivers-title">
+  <header class="head">
+    <h2 id="drivers-title">Drivers</h2>
+    @if (editing() !== 'new') {
+      <button #addButton mat-flat-button type="button" (click)="startAdd()">Add a driver</button>
+    }
+  </header>
+  <p class="intro">
+    Assign these drivers to rides from a booking. Deactivate a driver who has left: past rides keep
+    his name.
+  </p>
+
+  <p class="rd-visually-hidden" role="status">{{ announcement() }}</p>
+  @if (error(); as message) {
+    <p class="error" role="alert">{{ message }}</p>
+  }
+
+  @if (editing() === 'new') {
+    <ng-container
+      [ngTemplateOutlet]="driverForm"
+      [ngTemplateOutletContext]="{ title: 'New driver' }"
+    />
+  }
+
+  @let s = state();
+  @switch (s.status) {
+    @case ('loading') {
+      <mat-spinner class="rd-spinner" diameter="40" aria-label="Loading drivers" />
+    }
+    @case ('error') {
+      <div class="rd-notice" role="alert">
+        <p>{{ s.message }}</p>
+        <button mat-stroked-button type="button" (click)="retry()">Try again</button>
+      </div>
+    }
+    @case ('done') {
+      <ul class="drivers" aria-label="Drivers">
+        @for (driver of s.value; track driver.id) {
+          @let current = editing();
+          <li [class.inactive]="!driver.active">
+            @if (current !== null && current !== 'new' && current.id === driver.id) {
+              <ng-container
+                [ngTemplateOutlet]="driverForm"
+                [ngTemplateOutletContext]="{ title: 'Edit ' + driver.name }"
+              />
+            } @else {
+              <div class="who">
+                <span class="name">
+                  {{ driver.name }}
+                  @if (!driver.active) {
+                    <span class="rd-tag">Inactive</span>
+                  }
+                </span>
+                <a class="phone" [href]="'tel:' + driver.phone">{{ driver.phone }}</a>
+                @if (driver.email) {
+                  <span class="email">{{ driver.email }}</span>
+                }
+              </div>
+              <div class="actions">
+                <button
+                  mat-button
+                  type="button"
+                  [attr.aria-label]="'Edit ' + driver.name"
+                  (click)="startEdit(driver)"
+                >
+                  Edit
+                </button>
+                <button
+                  mat-button
+                  type="button"
+                  [disabled]="saving()"
+                  [attr.aria-label]="(driver.active ? 'Deactivate ' : 'Reactivate ') + driver.name"
+                  (click)="setActive(driver, !driver.active)"
+                >
+                  {{ driver.active ? 'Deactivate' : 'Reactivate' }}
+                </button>
+              </div>
+            }
+          </li>
+        } @empty {
+          <li class="rd-notice">No drivers yet. Add the people who drive for you.</li>
+        }
+      </ul>
+    }
+  }
+</section>
+
+<ng-template #driverForm let-title="title">
+  <form class="form" [formGroup]="form" (ngSubmit)="save()" novalidate [attr.aria-label]="title">
+    <mat-form-field appearance="outline">
+      <mat-label>Name</mat-label>
+      <input #nameInput matInput formControlName="name" autocomplete="off" required />
+      @if (form.controls.name.hasError('required')) {
+        <mat-error>Enter the driver's name.</mat-error>
+      } @else if (form.controls.name.hasError('maxlength')) {
+        <mat-error>Use 120 characters or fewer.</mat-error>
+      } @else if (form.controls.name.hasError('server')) {
+        <mat-error>{{ form.controls.name.getError('server') }}</mat-error>
+      }
+    </mat-form-field>
+
+    <mat-form-field appearance="outline">
+      <mat-label>Phone</mat-label>
+      <input matInput type="tel" formControlName="phone" autocomplete="off" required />
+      @if (form.controls.phone.hasError('required')) {
+        <mat-error>Enter a phone number.</mat-error>
+      } @else if (form.controls.phone.hasError('maxlength')) {
+        <mat-error>Use 40 characters or fewer.</mat-error>
+      } @else if (form.controls.phone.hasError('server')) {
+        <mat-error>{{ form.controls.phone.getError('server') }}</mat-error>
+      }
+    </mat-form-field>
+
+    <mat-form-field appearance="outline">
+      <mat-label>Email (optional)</mat-label>
+      <input matInput type="email" formControlName="email" autocomplete="off" />
+      @if (form.controls.email.hasError('email')) {
+        <mat-error>Enter an email like name&#64;example.com.</mat-error>
+      } @else if (form.controls.email.hasError('server')) {
+        <mat-error>{{ form.controls.email.getError('server') }}</mat-error>
+      }
+    </mat-form-field>
+
+    <div class="form-actions">
+      <button mat-button type="button" (click)="cancel()">Cancel</button>
+      <button mat-flat-button type="submit" [disabled]="saving()">Save driver</button>
+    </div>
+  </form>
+</ng-template>
