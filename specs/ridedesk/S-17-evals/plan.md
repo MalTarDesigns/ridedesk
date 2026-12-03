@@ -14,10 +14,19 @@ Decided while building:
 - The AI log is a section under Settings (`/settings/ai-log`), not a sixth top-level tab: five tabs already fill 375px, and the log is an owner tool used now and then, like the driver list. Its filters and page live in the query string, so Back returns to the same page.
 - The purpose filter lists the three purposes the backend logs today (`intake_parse`, `inbox_suggestion`, `weekly_summary`); an unknown purpose is still listed by its key.
 - Free-text notes are not scored: they have no single right wording.
-- A sample can list several accepted answers for text that is fairly written more than one way ("JFK T4", "JFK Terminal 4"). Text and addresses match when every expected word is present, so a parse that adds the city still counts.
-- `missing` in a sample is exactly the required fields it does not expect, and a test enforces that, so a perfect parse scores 100% on the missing list.
+- A sample can list several accepted answers for text that is fairly written more than one way ("JFK T4", "JFK Terminal 4"). Text and addresses match on the expected words in order plus a short tail, so a parse that adds the city still counts but a different address does not.
+- A sample's `unclear` list holds fields the text mentions but leaves ambiguous; its `missing` list is exactly the required fields that are neither expected nor unclear. A test enforces that, so a perfect parse scores 100% on both lists.
 
 - `login-and-list.spec.ts` (S-5's spec) was flaky under four workers. Cause: it read the month heading right after clicking the Calendar tab, while the calendar's lazy chunk was still loading, so it read the list's "Upcoming bookings" heading, paged to the next month and never found the booked day. A probe that slows script loads reproduces it every time (`tmp/s17-calendar-race-probe.txt`). The test now waits for the calendar's own controls first.
+
+Review changes (PR #18, round 1):
+- The invented-field test, lost in a rebase, is back, with a check that a wrong missing list is a miss of its own.
+- Samples may expect an `unclear` list, scored separately from `missing`; `vague-vehicle` ("a nice car") now expects the vehicle as unclear, not missing.
+- Every residential address in the samples is invented. Public places (hotels, restaurants, stations, airports, office towers) stay.
+- Phones match on the last 10 digits of a North American number. Text and addresses match on the expected words in order plus at most four extra words.
+- The API caps `offset` at 1,000,000 (422 above). The detail no longer sets its own `Cache-Control`; S-16's middleware sends `private, no-store` on every owner route, and the test checks it.
+- The workflow gives the key and model to the eval step only, checks out without persisted credentials, falls back to `claude-sonnet-5-5` when the model input is empty, and runs one at a time.
+- The screen sends only known statuses, reads `offset` as a whole number from 0 to 1,000,000, keeps the filters on "Back to the AI log", and marks each prompt block as a labelled region. The e2e test filters before it looks for its card.
 
 Decided now, built later:
 - Retention of `ai_calls` input and output (deferred from S-4): they hold customer names, phone numbers and addresses, so a scheduled job should purge or redact `input` and `output` after a set number of days (a setting, for example `RIDEDESK_AI_CALL_RETENTION_DAYS`), keeping the tokens, latency, cost and status for cost reporting. Not built here; it needs a job runner, which no story has added yet.
@@ -36,11 +45,11 @@ Decided now, built later:
 | datetime | Same instant, with a naive value read in the samples' timezone |
 | number | Same number (`4`, `4.0` and `"4"` match) |
 | select, email | Same text, ignoring case and outer spaces |
-| phone | Same digits |
-| text, address | Same words, ignoring case, punctuation and spacing |
-| textarea | Both present or both absent (free notes have no single right wording) |
+| phone | Same digits, with the leading 1 of an 11-digit North American number dropped |
+| text, address | The expected words in order, ignoring case and punctuation, then at most four extra words (city, state, ZIP) |
+| textarea | Not scored: free notes have no single right wording |
 
-A field is scored on a sample when either side has it, so an optional field that is absent on both sides does not pad the accuracy. A sample's `missing` list is right when it holds the same keys. Overall accuracy counts every scored field once.
+A field is scored on a sample when either side has it, so an optional field that is absent on both sides does not pad the accuracy. A sample's `missing` list and its `unclear` list are each right when they hold the same keys as expected, and each is scored on its own. Overall accuracy counts every scored field once.
 
 **3. The runner uses the real service.** `uv run python -m ridedesk.evals evals/car_service.yaml` loads the vertical config, builds the LLM from settings (`RIDEDESK_LLM_PROVIDER`, mock by default) and calls `parse_intake` for each sample, exactly as the endpoint does. No database is needed: the `ai_calls` rows go to a session with no connection that is never flushed, and the runner reads them back for tokens, latency and cost. It prints the per-field table in Markdown (ready for the README), the totals, and each miss with expected and actual values. With the mock, every call falls back, so the run works and scores low.
 
@@ -48,8 +57,8 @@ A field is scored on a sample when either side has it, so an optional field that
 
 **5. AI call log API (AC-4).** `ridedesk/api/v1/ai_calls.py`, owner-only like the other dashboard routes (401 without a session, 404 for another business):
 
-- `GET /v1/businesses/{id}/ai-calls?purpose=&status=&limit=&offset=`: newest first (`created_at`, then `id`), `limit` 1 to 100 (default 20), with the `total` that matches the filters, so the screen can page. Each item has purpose, status, model, tokens, latency and cost, but no prompt or reply: the list never carries customer details.
-- `GET /v1/businesses/{id}/ai-calls/{call_id}`: the same plus `input` (system and user prompts), `output` (the raw reply) and `error`. Another business's call is a 404. `Cache-Control: no-store`, since it holds customer details.
+- `GET /v1/businesses/{id}/ai-calls?purpose=&status=&limit=&offset=`: newest first (`created_at`, then `id`), `limit` 1 to 100 (default 20), `offset` 0 to 1,000,000, with the `total` that matches the filters, so the screen can page. Each item has purpose, status, model, tokens, latency and cost, but no prompt or reply: the list never carries customer details.
+- `GET /v1/businesses/{id}/ai-calls/{call_id}`: the same plus `input` (system and user prompts), `output` (the raw reply) and `error`. Another business's call is a 404. Both answers carry `Cache-Control: private, no-store` from S-16's owner-route middleware, since the detail holds customer details.
 - An unknown `status` filter is a 422 (the statuses are a fixed list); `purpose` is free text, since each feature names its own.
 - Input and output are never logged; nothing on these routes logs a body.
 
