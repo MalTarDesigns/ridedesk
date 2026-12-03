@@ -83,13 +83,13 @@ def create_booking(
     try:
         fields = validate_fields(config.form_fields, body.fields)
         details = trip_details_from_fields(fields)
+        pickup_at = local_time(details.pickup_at, business.timezone)
     except FormError as error:
         raise unprocessable(
             [(("body", "fields", key), message) for key, message in error.problems]
         ) from error
 
     now = datetime.now(UTC)
-    pickup_at = local_time(details.pickup_at, business.timezone)
     if pickup_at <= now:
         raise unprocessable([(("body", "fields", PICKUP_AT), "choose a time in the future")])
 

@@ -3,6 +3,7 @@ from decimal import Decimal
 from fastapi import APIRouter, status
 
 from ridedesk.api.deps import AdaptersDep, BusinessDep, ConfigDep, unprocessable
+from ridedesk.booking_form import FormError
 from ridedesk.pricing import Quote
 from ridedesk.quoting import TripDetails, quote_trip
 
@@ -27,7 +28,11 @@ def create_quote(
     details: TripDetails, business: BusinessDep, config: ConfigDep, adapters: AdaptersDep
 ) -> QuoteOut:
     """Price a trip from the business's rules. Nothing is saved."""
-    priced = quote_trip(details, config, adapters.maps, business.timezone)
+    try:
+        priced = quote_trip(details, config, adapters.maps, business.timezone)
+    except FormError as error:
+        problems = [(("body", key), message) for key, message in error.problems]
+        raise unprocessable(problems) from error
     if priced.quote is None:
         raise unprocessable([(("body", key), priced.problem or "") for key in priced.missing])
     return QuoteOut(**priced.quote.model_dump(), miles=priced.route.miles if priced.route else None)

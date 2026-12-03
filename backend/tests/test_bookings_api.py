@@ -125,6 +125,17 @@ def test_a_pickup_in_the_past_is_rejected(api: Api) -> None:
     assert api.bookings(business) == []
 
 
+def test_a_pickup_time_the_clocks_skip_is_rejected(api: Api) -> None:
+    # 2030-03-10 02:30 never happens in New York: the clocks jump from 02:00 to 03:00.
+    business = api.business()
+
+    response = book(api, business, pickup_at="2030-03-10T02:30:00")
+
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == ["body", "fields", "pickup_at"]
+    assert api.bookings(business) == []
+
+
 def test_a_taken_time_is_refused_through_the_calendar(api: Api) -> None:
     business = api.business()
     start = datetime.fromisoformat(FIELDS["pickup_at"]).replace(tzinfo=ZoneInfo(TIMEZONE))

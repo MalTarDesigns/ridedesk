@@ -1,7 +1,7 @@
 """Turn request details into a priced trip, using the maps adapter for distance."""
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Annotated, Any
 from zoneinfo import ZoneInfo
@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, Validation
 
 from ridedesk.adapters.maps import MapsProvider, Route
 from ridedesk.booking_form import FormError
-from ridedesk.config.schema import BusinessConfig
+from ridedesk.config.schema import PICKUP_AT, BusinessConfig
 from ridedesk.pricing import PricingError, Quote, Trip, price
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
@@ -45,8 +45,28 @@ class PricedTrip:
 
 
 def local_time(moment: datetime, timezone: str) -> datetime:
+    """The pickup time in the business's timezone.
+
+    A time with an offset keeps its instant. A time without one is read as a
+    local wall-clock time, and two of those are special on the nights the
+    clocks change:
+
+    - A time the clocks skip (spring forward, e.g. 02:30) never happens, so it
+      is rejected on `pickup_at` rather than silently moved.
+    - A time the clocks repeat (fall back, e.g. 01:30) happens twice. We take
+      the first one (fold=0, still on summer time); the owner confirms the
+      exact time with the customer anyway.
+    """
     zone = ZoneInfo(timezone)
-    return moment.replace(tzinfo=zone) if moment.tzinfo is None else moment.astimezone(zone)
+    if moment.tzinfo is not None:
+        return moment.astimezone(zone)
+    local = moment.replace(tzinfo=zone)
+    # A skipped time does not survive a round trip through UTC.
+    if local.astimezone(UTC).astimezone(zone).replace(tzinfo=None) != moment:
+        raise FormError(
+            [(PICKUP_AT, "that time does not exist here (the clocks go forward); choose another")]
+        )
+    return local
 
 
 def trip_details_from_fields(fields: dict[str, Any]) -> TripDetails:

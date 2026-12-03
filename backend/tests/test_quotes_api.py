@@ -94,3 +94,11 @@ def test_the_car_service_vertical_quotes_end_to_end(api: Api) -> None:
 
     assert response.status_code == 200
     assert Decimal(response.json()["total"]) > 0
+
+
+def test_a_pickup_time_the_clocks_skip_is_rejected(api: Api) -> None:
+    # 2030-03-10 02:30 never happens in New York: the clocks jump from 02:00 to 03:00.
+    response = quote(api, api.business(), dropoff=DROPOFF, pickup_at="2030-03-10T02:30:00")
+
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == ["body", "pickup_at"]
