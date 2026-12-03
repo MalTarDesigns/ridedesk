@@ -4,7 +4,7 @@
 
 **State:** done, in review
 **Updated:** 2026-12-03
-**Now:** Rebased onto the final S-12 (`feat/s-12-manual-payments` 7b8a2b3, PR #12). The PR is open against that branch.
+**Now:** Rebased onto the final S-12 (`feat/s-12-manual-payments` 7b8a2b3, PR #12). PR #13 is open against that branch.
 **Done:** Tasks 1 to 5 and the rebases. Verify green: ruff, ruff format, mypy strict, pytest 848 passed and 14 skipped (the skips are live provider runs that need keys, four of them Stripe). Frontend lint, format, unit tests and build green, and Playwright 15 passed against a seeded backend (`tmp/s13-e2e.txt`; S-13 changes no screen). With signature verification switched off, the four bad-signature webhook tests fail (`tmp/s13-webhook-mutation.txt`). The webhook is outside S-10's public rate limits and 32 KiB body cap, proven by `test_the_webhook_is_outside_the_public_rate_limits_and_body_cap`.
 **Next:** Review and merge after PR #12.
 **Blockers:** None.

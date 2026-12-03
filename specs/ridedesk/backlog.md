@@ -225,7 +225,7 @@ Subtasks:
 - [x] Add tests, including the fake-method test
 
 ### S-13: Stripe payments
-Tier: Standard · Depends on: S-12 · Status: in review · Ticket: [Notion](https://app.notion.com/p/421cb0375bc881a69da0e7497e5c0ec7) · PR: none
+Tier: Standard · Depends on: S-12 · Status: in review · Ticket: [Notion](https://app.notion.com/p/421cb0375bc881a69da0e7497e5c0ec7) · PR: https://github.com/MalTarDesigns/ridedesk/pull/13
 Outcome: A customer can pay by card through a Stripe payment link, and the booking is marked paid automatically.
 
 Acceptance criteria:
