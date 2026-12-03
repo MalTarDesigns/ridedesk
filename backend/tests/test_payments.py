@@ -1,6 +1,9 @@
 """Payment status rules, manual method instructions and recording payments."""
 
+import contextlib
+import threading
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -441,3 +444,44 @@ def test_a_declined_or_cancelled_booking_takes_refunds_but_no_new_payments(
 
     assert error.value.field == "kind"
     assert refund.kind == PaymentKind.REFUND
+
+
+def test_two_refunds_at_once_cannot_both_pass_the_paid_check(
+    database_url: str, car_service: BusinessConfig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    engine = create_engine(database_url)
+    with Session(engine) as setup:
+        booking = make_booking(setup, CUSTOMER)
+        record(setup, car_service, booking, amount=Decimal(100))
+        booking_id = booking.id
+    # Each thread reads what is paid, then waits for the other to read too. With
+    # the row lock the second cannot read until the first commits, so the first
+    # waits out the barrier and carries on; without it both read 100 and both refund.
+    barrier = threading.Barrier(2)
+    real = payments_module.booking_payments
+
+    def read_then_wait(session: Session, booking: Booking) -> list[Payment]:
+        rows = real(session, booking)
+        with contextlib.suppress(threading.BrokenBarrierError):
+            barrier.wait(timeout=2)
+        return rows
+
+    monkeypatch.setattr(payments_module, "booking_payments", read_then_wait)
+
+    def refund() -> str:
+        with Session(engine) as session:
+            mine = session.get_one(Booking, booking_id)
+            try:
+                record(session, car_service, mine, kind=PaymentKind.REFUND, amount=Decimal(100))
+            except PaymentError:
+                return "refused"
+            return "refunded"
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        outcomes = sorted(pool.map(lambda _: refund(), range(2)))
+
+    with Session(engine) as check:
+        rows = real(check, check.get_one(Booking, booking_id))
+    engine.dispose()
+    assert outcomes == ["refunded", "refused"]
+    assert net_paid(rows) == Decimal("0.00")
