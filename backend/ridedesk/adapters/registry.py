@@ -8,8 +8,10 @@ tests/contracts/ then run against it too.
 from collections.abc import Callable
 from dataclasses import dataclass
 
+import anthropic
+
 from ridedesk.adapters.calendar import CalendarProvider, MockCalendar
-from ridedesk.adapters.llm import LlmClient, MockLlm
+from ridedesk.adapters.llm import AnthropicLlm, LlmClient, MockLlm
 from ridedesk.adapters.maps import MapsProvider, MockMaps
 from ridedesk.adapters.messages import EmailSender, MockEmail, MockSms, SmsSender
 from ridedesk.adapters.payments import MockPayments, PaymentProvider
@@ -29,7 +31,24 @@ CALENDAR: dict[str, Callable[[Settings], CalendarProvider]] = {"mock": lambda _:
 EMAIL: dict[str, Callable[[Settings], EmailSender]] = {"mock": lambda _: MockEmail()}
 SMS: dict[str, Callable[[Settings], SmsSender]] = {"mock": lambda _: MockSms()}
 PAYMENTS: dict[str, Callable[[Settings], PaymentProvider]] = {"mock": lambda _: MockPayments()}
-LLM: dict[str, Callable[[Settings], LlmClient]] = {"mock": lambda _: MockLlm()}
+
+
+def anthropic_llm(settings: Settings) -> AnthropicLlm:
+    if settings.anthropic_api_key is None:
+        raise ProviderNotConfiguredError("set RIDEDESK_ANTHROPIC_API_KEY")
+    client = anthropic.Anthropic(
+        api_key=settings.anthropic_api_key.get_secret_value(),
+        timeout=settings.llm_timeout_seconds,
+        # One retry for a dropped connection or a 5xx. Bad output is retried by the caller.
+        max_retries=1,
+    )
+    return AnthropicLlm(client, settings.llm_model)
+
+
+LLM: dict[str, Callable[[Settings], LlmClient]] = {
+    "mock": lambda _: MockLlm(),
+    "anthropic": anthropic_llm,
+}
 
 
 @dataclass(frozen=True)
