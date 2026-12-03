@@ -5,7 +5,6 @@
   <mat-button-toggle-group
     class="filter"
     aria-label="Show"
-    hideSingleSelectionIndicator
     [value]="onlyUnassigned() ? 'unassigned' : 'all'"
     (change)="showUnassigned($event.value === 'unassigned')"
   >

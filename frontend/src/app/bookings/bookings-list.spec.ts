@@ -109,10 +109,12 @@ describe('BookingsList', () => {
       'mat-button-toggle button[aria-checked="true"]',
     );
     expect(checked.textContent.trim()).toBe('Unassigned');
+    // Not color alone: the chosen toggle also carries a check mark.
+    expect(checked.querySelector('.mat-pseudo-checkbox')).not.toBeNull();
     expect(fixture.nativeElement.textContent).toContain('Every upcoming ride has a driver.');
   });
 
-  it('puts the Unassigned filter in the URL, so going back keeps it', async () => {
+  it('navigates to ?unassigned=true when Unassigned is chosen', async () => {
     const fixture = await render();
     expect(http.expectOne(listUrl).request.params.has('unassigned')).toBe(false);
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
