@@ -4,8 +4,11 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
 from ridedesk.adapters.calendar import CalendarProvider
-from ridedesk.models import Booking
+from ridedesk.models import Booking, Business
 
 # How long a ride holds the calendar when nothing longer is known.
 MINIMUM_RIDE = timedelta(hours=1)
@@ -49,3 +52,12 @@ def hold_window(booking: Booking, window: tuple[datetime, datetime]) -> None:
     its pickup, sets both from the window it checked, through this function.
     """
     booking.pickup_at, booking.ride_ends_at = window
+
+
+def lock_business(session: Session, business_id: uuid.UUID) -> None:
+    """Hold the business row until commit, so its calendar checks and holds run one at a time.
+
+    Two saves or approvals for overlapping times would otherwise both find the
+    calendar free and both hold it. Other businesses are not affected.
+    """
+    session.execute(select(Business.id).where(Business.id == business_id).with_for_update())

@@ -1,7 +1,7 @@
 """add the AI suggestion and the calendar event to bookings
 
 Revision ID: s8_review
-Revises: 0004
+Revises: s7_drivers
 Create Date: 2026-12-03
 """
 
@@ -12,7 +12,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "s8_review"
-down_revision: str | None = "0004"
+down_revision: str | None = "s7_drivers"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

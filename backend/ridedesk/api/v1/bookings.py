@@ -19,34 +19,32 @@ from ridedesk.api.deps import (
     SessionDep,
     unprocessable,
 )
+from ridedesk.assessment import assess_request, trip_window
 from ridedesk.auth import (
     MaybeOwnerDep,
     OwnedBusinessIdDep,
     check_same_origin,
     ensure_owns_business,
 )
-from ridedesk.availability import hold_window, is_available, ride_window
-from ridedesk.booking_form import FormError, validate_fields
-from ridedesk.config.schema import PICKUP_AT, BusinessConfig, FormField
+from ridedesk.availability import hold_window, is_available, lock_business
+from ridedesk.booking_form import FormError
+from ridedesk.config.schema import BusinessConfig, FormField
 from ridedesk.drivers import LIVE, needs_driver
-from ridedesk.flags import Flag, FlagFacts, evaluate_flags
+from ridedesk.flags import Flag
 from ridedesk.messages import MessageError, send_booking_confirmation
 from ridedesk.models import (
     HOLDS_CALENDAR,
     Booking,
     BookingSource,
     BookingStatus,
-    Business,
     Driver,
     MessageStatus,
 )
-from ridedesk.pricing import Quote, billed_hours
+from ridedesk.pricing import Quote
 from ridedesk.quoting import (
-    PricedTrip,
     TripDetails,
     local_time,
     quote_trip,
-    trip_details_from_fields,
 )
 
 router = APIRouter(tags=["bookings"])
@@ -177,20 +175,13 @@ def create_booking(
         owner_only = [key for key in ("price", "send_confirmation") if getattr(body, key)]
         if owner_only:
             raise unprocessable([(("body", key), "only for phone bookings") for key in owner_only])
+    now = datetime.now(UTC)
     try:
-        fields = validate_fields(config.form_fields, body.fields)
-        details = trip_details_from_fields(fields)
-        pickup_at = local_time(details.pickup_at, business.timezone)
+        assessed = assess_request(body.fields, config, adapters.maps, business.timezone, now)
     except FormError as error:
         raise unprocessable(
             [(("body", "fields", key), message) for key, message in error.problems]
         ) from error
-
-    now = datetime.now(UTC)
-    if pickup_at <= now:
-        raise unprocessable([(("body", "fields", PICKUP_AT), "choose a time in the future")])
-
-    priced = quote_trip(details, config, adapters.maps, business.timezone)
 
     booking_status = BookingStatus.CONFIRMED if phone else BookingStatus.REQUESTED
     # A booking that holds the calendar locks its business from the calendar
@@ -200,34 +191,23 @@ def create_booking(
     # than an advisory lock, because it needs no key scheme and ends with the
     # transaction; holding saves for one business queue, nothing at this load.
     if booking_status in HOLDS_CALENDAR:
-        session.execute(select(Business.id).where(Business.id == business.id).with_for_update())
-    window = _window(pickup_at, priced, details, config)
-    if not is_available(adapters.calendar, business.id, window):
+        lock_business(session, business.id)
+    if not is_available(adapters.calendar, business.id, assessed.window):
         raise HTTPException(status.HTTP_409_CONFLICT, "That time is not available")
 
-    flags = evaluate_flags(
-        FlagFacts(
-            pickup_at=pickup_at,
-            passengers=details.passengers,
-            miles=priced.route.miles if priced.route else None,
-            missing=priced.missing,
-        ),
-        config,
-        now,
-    )
     booking = Booking(
         business_id=business.id,
         source=body.source,
         status=booking_status,
         approved_at=now if phone else None,
-        fields=fields,
-        quote=priced.quote.model_dump(mode="json") if priced.quote else None,
-        quote_total=priced.quote.total if priced.quote else None,
+        fields=assessed.fields,
+        quote=assessed.quote.model_dump(mode="json") if assessed.quote else None,
+        quote_total=assessed.quote.total if assessed.quote else None,
         owner_price=body.price,
         send_confirmation=body.send_confirmation,
-        flags=[flag.model_dump() for flag in flags],
+        flags=[flag.model_dump() for flag in assessed.flags],
     )
-    hold_window(booking, window)
+    hold_window(booking, assessed.window)
     session.add(booking)
     session.commit()
     if body.price is not None:
@@ -275,17 +255,6 @@ def _send_confirmation(
     if message.status != MessageStatus.SENT:
         return ConfirmationResult(sent=False, problem=EMAIL_FAILED)
     return ConfirmationResult(sent=True, problem=None)
-
-
-def _window(
-    pickup_at: datetime, priced: PricedTrip, details: TripDetails, config: BusinessConfig
-) -> tuple[datetime, datetime]:
-    """The time a ride holds the calendar, the same for the preview and for saving."""
-    return ride_window(
-        pickup_at,
-        priced.route.minutes if priced.route else None,
-        billed_hours(config.pricing, details.hours) if details.hours else None,
-    )
 
 
 def _log_owner_price(booking: Booking) -> None:
@@ -358,7 +327,7 @@ def preview_booking(
             [(("body", key), message) for key, message in error.problems]
         ) from error
     priced = quote_trip(details, config, adapters.maps, business.timezone)
-    window = _window(pickup_at, priced, details, config)
+    window = trip_window(pickup_at, priced, details, config)
     return BookingPreview(
         quote=priced.quote,
         missing=priced.missing,
