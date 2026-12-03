@@ -16,7 +16,8 @@ Decided now, built later:
 - `payment_instructions` lists the enabled payment methods with their handles. S-12 adds the booking number as the payment reference and the deposit amount.
 - Messages are sent synchronously inside the request, like the other adapters (S-2). A queue with retries is a later story if send volume needs it.
 - Sending is not de-duplicated: each call sends and stores one message. Approval sends once because it is a one-way change from `requested` to `confirmed`, and a resend button would be an explicit second call.
-- The send functions commit the session, so the record of a message that left survives whatever the caller does next. Callers save the booking change first, then send.
+- The send functions never commit the caller's session. Each message row is written in its own short-lived session on the same database, so the record of what went out survives the caller's rollback and the caller's pending changes stay theirs to commit. The booking row must already be committed, because the message refers to it (S-6 commits a new phone booking before sending).
+- The production guard only acts when `RIDEDESK_ENV=production` is set, and the default is `development`, so an unset variable fails open. The production Dockerfile (S-18 branch) must set `ENV RIDEDESK_ENV=production`.
 
 ## Left for after S-6, S-7 and S-8
 
@@ -62,7 +63,7 @@ One composite index on `(booking_id, business_id)` serves "what went out for thi
 
 - `send_booking_confirmation(session, adapters, config, booking)` emails the customer the `confirmation` template.
 - `send_driver_details(session, adapters, config, booking, driver, channel)` sends the `driver_assignment` template to a `DriverContact` (name, phone, email) by SMS or email. It takes a plain contact so it does not need the S-7 `drivers` table.
-- Both render, send through the adapter, store one `messages` row with the outcome, commit, and return it. A render error or a provider error is stored as `failed` with the reason and logged, never raised, because the booking change that triggered the send has already happened. A missing recipient (no email on the booking, a driver with no phone) raises `MessageError` before anything is stored, so the caller can tell the owner.
+- Both render, send through the adapter, store one `messages` row with the outcome in a session of their own, and return it. They never commit the caller's session. A render error or a provider error is stored as `failed` with the reason and logged, never raised, because the booking change that triggered the send has already happened. A missing recipient (no email on the booking, a driver with no phone) raises `MessageError` before anything is stored, so the caller can tell the owner. So does a recipient longer than 254 characters, or a channel set to `disabled`.
 
 **6. Real email provider and the production guard.**
 
@@ -83,6 +84,19 @@ One composite index on `(booking_id, business_id)` serves "what went out for thi
 | `backend/ridedesk/adapters/messages.py`, `adapters/registry.py`, `settings.py` | `ResendEmail`, registry entry, settings and the production guard |
 | `backend/tests/test_templates.py`, `test_messages.py`, `test_settings.py`, `test_messages_api.py`, `contracts/test_messages_contract.py` | Tests |
 | `.env.example`, `README.md` | New settings, a Messages section |
+
+## Changes from review
+
+Review of PR #6 (0 high, 4 medium and smaller items), all fixed test first:
+
+- Recipient length: an `email` form field is capped at 254 characters (`test_an_email_longer_than_an_address_can_be_is_rejected`), and both send functions raise `MessageError` before sending to a longer recipient (`test_a_customer_email_too_long_to_send_is_refused`, `test_a_driver_contact_too_long_to_send_is_refused`).
+- Commit ownership: the send functions no longer commit the caller's session. The message row goes through its own short-lived session on the same bind. Tests: `test_a_send_does_not_commit_the_callers_pending_changes`, `test_the_record_of_a_send_survives_the_callers_rollback`.
+- The production guard fails open when `RIDEDESK_ENV` is unset. The default stays `development` here; the production Dockerfile on the S-18 branch must set `ENV RIDEDESK_ENV=production` (recorded under "Decided now").
+- Test isolation: every test builds its settings through `tests.factories.suite_settings`, which reads no `.env`, pins `env="development"` and pins maps, email, SMS, payments and the LLM to `mock`. Constructor arguments beat environment variables, so real keys in a developer's shell cannot make a test send. Test: `test_suite_settings_ignore_the_developers_environment`. The live contract runs stay opt-in through a real key in the environment, and the email one sends only to Resend's test inbox.
+- Resend: each email carries its message id as the `Idempotency-Key` (the id is set before sending), and a 2xx reply whose body cannot be read is stored as `sent` with no provider id instead of `failed`. Tests: `test_the_idempotency_key_is_sent_when_given`, `test_an_accepted_email_with_an_unreadable_body_counts_as_sent`, `test_an_email_carries_its_message_id_as_the_idempotency_key`, `test_a_send_the_provider_accepted_without_an_id_is_stored_as_sent`.
+- Subjects: every run of whitespace in a rendered subject, CR and LF included, collapses to one space, so customer text cannot add an email header. Test: `test_a_rendered_subject_is_one_line`.
+- Index: the composite index is now `(booking_id, business_id)`, so the cascade from a deleted booking uses it. The unmerged migration was edited in place. Test: `test_messages_have_one_index_for_a_booking`.
+- Form field keys may not reuse a standard template variable's name, except `pickup_at` (`FORM_FIELDS_SHADOWED`), whose formatted value is wanted. Tests: `test_a_form_field_may_not_take_a_standard_template_variables_name`, `test_pickup_at_is_both_a_form_field_and_a_standard_variable`.
 
 ## Tasks
 
