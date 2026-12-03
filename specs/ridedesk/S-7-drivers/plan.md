@@ -4,7 +4,7 @@
 
 **State:** done
 **Updated:** 2026-12-03
-**Now:** PR open against `feat/s-6-booking-form`, rebased onto it (`cc3c624`).
+**Now:** PR #8 (https://github.com/MalTarDesigns/ridedesk/pull/8) open against `feat/s-6-booking-form`, rebased onto it (`cc3c624`).
 **Done:** Tasks 1 to 9. Backend: ruff, ruff format, mypy strict, pytest 473 passed, 10 skipped (44 of them S-7's). Frontend: lint, format check, 107 unit tests (28 of them S-7's), build, Playwright 5 passed at 375px (`tmp/s7-*.png`). Migration up, down and up again on top of `s6_phone_bookings`.
 **Next:** Merge after S-6. Rebase again if S-6 or S-11 get review fixes.
 **Blockers:** None.

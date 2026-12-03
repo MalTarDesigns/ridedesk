@@ -124,7 +124,7 @@ Subtasks:
 - [x] Add Playwright tests for quick-add, AI failure and manual entry
 
 ### S-7: Drivers and driver assignment
-Tier: Standard · Depends on: S-5 · Status: in review, stacked on S-6 · Ticket: [Notion](https://app.notion.com/p/421cb0375bc881499a63f7a8a9a975b1) · PR: PRLINK · Plan: [S-7-drivers/plan.md](S-7-drivers/plan.md)
+Tier: Standard · Depends on: S-5 · Status: in review, stacked on S-6 · Ticket: [Notion](https://app.notion.com/p/421cb0375bc881499a63f7a8a9a975b1) · PR: https://github.com/MalTarDesigns/ridedesk/pull/8 · Plan: [S-7-drivers/plan.md](S-7-drivers/plan.md)
 Outcome: The owner keeps a driver list, assigns a driver to a ride in one tap, and sees which upcoming rides still need one.
 
 Acceptance criteria:
