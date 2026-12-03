@@ -93,6 +93,8 @@ Every endpoint lives under a version prefix, and each business's resources sit u
 | `GET /v1/businesses/{id}/bookings` | The owner's bookings by pickup time, optionally within `start` and `end`. Owner only. |
 | `GET /v1/businesses/{id}/bookings/{booking_id}` | One booking with its fields, quote, flags and timestamps. Owner only. |
 | `GET /v1/businesses/{id}/bookings/{booking_id}/messages` | Every email and SMS sent about the booking, newest first: channel, recipient, type, subject, body, `sent` or `failed`, the provider's id, `sent_at` and the error. Owner only. |
+| `GET /v1/businesses/{id}/booking-form` | The business's form fields (key, label, type, required, options) and currency, so the dashboard draws its booking form from config. Owner only. |
+| `POST /v1/businesses/{id}/bookings/preview` | Takes the same trip details as `/quotes` and answers with the quote (or what pricing still needs) and whether the calendar is free. Saves nothing. Owner only. |
 
 Owner-only routes answer 401 without a session, and 404 for another business's id, so other tenants' ids are not confirmed to exist. The session is a random token in an `HttpOnly` cookie, and only its SHA-256 is stored, and logging in again ends the session the browser held before. Trade-off: unlike a JWT in `localStorage`, a script cannot read it, so an XSS bug cannot steal the session, and logout really ends it; the cost is one database read per request.
 
@@ -104,7 +106,7 @@ Login and owner writes have three more guards:
 
 Pricing is plain code (`backend/ridedesk/pricing.py`, pure functions, `Decimal` money). AI never sets a price. A request that cannot be priced, for example one with no drop-off, is still saved, without a quote and with a `missing_info` flag, so the owner can follow up. Flags (`large_group`, `last_minute`, `long_distance`, `after_hours`, `missing_info`) take their thresholds from the business's config, and each is stored with a short reason.
 
-A `pickup_at` with an offset keeps its instant; one without is read in the business's timezone. A local time the clocks skip (spring forward) is a 422 on `pickup_at`, and one they repeat (fall back) is read as the first of the two. A phone booking (`source: phone`) is the owner's: it needs his login (401 without it, 404 for another business).
+A `pickup_at` with an offset keeps its instant; one without is read in the business's timezone. A local time the clocks skip (spring forward) is a 422 on `pickup_at`, and one they repeat (fall back) is read as the first of the two. A phone booking (`source: phone`) is the owner's: it needs his login (401 without it, 404 for another business). It is saved as `confirmed`, with no approval step, because he is the one approving. Two fields are his alone, and an online request that sends either is a 422: `price`, his own price, which wins over the quote (the quote is kept beside it and the difference is written to the log), and `send_confirmation`, his choice to confirm with the customer, which S-11 acts on. The calendar check and the save run under a lock on the business row, so two saves for one slot cannot both see it free.
 
 Validation errors are 422 responses in FastAPI's own shape, a list of `{loc, msg, type}`, with form problems at `["body", "fields", "<field key>"]`. The OpenAPI document is at `/v1/openapi.json`, browsable at `/v1/docs`.
 
@@ -138,6 +140,8 @@ The owner's app is an Angular workspace in `frontend/`: standalone components, s
 
 **Mobile first, from design tokens.** The owner works from his phone, so every screen is designed at 375px first and widened with `min-width` media queries only, with touch targets of at least 44px. Every color, spacing step, radius, font size and shadow is a `--rd-*` custom property in `frontend/src/styles/_tokens.scss`, and the Material theme reads its system colors from the same properties. Component styles use tokens only, no raw hex or pixel values. The booking widget (S-10) will set a business's own branding on the same tokens, so one build serves every business.
 
+**Phone bookings in seconds.** The home screen has a quick-add box: the owner types or dictates the booking ("Mr. Smith, JFK pickup Fri 9pm, 4 people, Escalade") and taps "Fill in the form". The note goes to the AI intake parser, and the booking form opens pre-filled, with fields the parser was unsure of (listed as unclear, or below 0.6 confidence) marked "Check this" and required fields it did not find marked "Not in your note". The form is drawn from the business's configured fields, shows the itemised quote and whether the calendar is free as he types, and takes his own price, showing the difference from the quote. When the parser fails or AI is off, the same form opens with the note kept in the notes field, and "Enter by hand" opens it empty without any AI call. The mic button uses the browser's Web Speech API and is not shown where the browser has none. The note travels to the form in memory, not in the URL, so customer details stay out of browser history.
+
 Run it without Docker, with the backend on port 8000:
 
 ```bash
@@ -148,4 +152,4 @@ npm start                      # http://localhost:4200, proxies /v1 to RIDEDESK_
 
 The dev server proxies `/v1` (`frontend/proxy.conf.mjs`) and keeps the browser's `Host` header, so the browser sees one origin, the session cookie is same-origin, the API's origin check passes, and no CORS setup is needed.
 
-The Playwright test logs in at 375px against a real backend seeded with `seed-demo`, books two rides through the public API, then checks the list, the calendar and the detail screen. Seed with `RIDEDESK_OWNER_PASSWORD` set to the same value as `E2E_OWNER_PASSWORD` (the test defaults to `demo-password-123`), start the backend, then run `npm run e2e`. Set `E2E_SCREENSHOT_DIR` to save a screenshot of each screen.
+The Playwright test logs in at 375px against a real backend seeded with `seed-demo`, books two rides through the public API, then checks the list, the calendar and the detail screen. Seed with `RIDEDESK_OWNER_PASSWORD` set to the same value as `E2E_OWNER_PASSWORD` (the test defaults to `demo-password-123`), start the backend, then run `npm run e2e`. A second spec covers the booking form: manual entry with no AI call, the AI failure path (the backend's mock LLM falls back), and quick-add with the parse answer stubbed in the browser, since the mock LLM cannot be scripted from outside the backend. Set `E2E_SCREENSHOT_DIR` to save a screenshot of each screen.
