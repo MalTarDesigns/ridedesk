@@ -5,11 +5,12 @@
     "ng": "ng",
     "start": "ng serve",
     "build": "ng build",
+    "build:widget": "ng build widget",
     "watch": "ng build --watch --configuration development",
     "test": "ng test --watch=false",
     "lint": "ng lint",
     "e2e": "playwright test",
-    "format:check": "prettier --check \"src/**/*.{ts,html,scss}\" \"e2e/**/*.ts\""
+    "format:check": "prettier --check \"src/**/*.{ts,html,scss}\" \"projects/**/*.{ts,html,scss}\" \"e2e/**/*.ts\""
   },
   "private": true,
   "dependencies": {
@@ -17,6 +18,7 @@
     "@angular/common": "^22.3.0",
     "@angular/compiler": "^22.3.0",
     "@angular/core": "^22.3.0",
+    "@angular/elements": "^22.3.0",
     "@angular/forms": "^22.3.0",
     "@angular/material": "^22.3.2",
     "@angular/platform-browser": "^22.3.0",

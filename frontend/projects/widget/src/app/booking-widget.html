@@ -1,0 +1,124 @@
+<section class="rd-widget" [style]="brandStyle()" aria-labelledby="rd-title">
+  @if (config.hasValue()) {
+    @let business = config.value();
+    <header class="rd-header">
+      @if (business.branding.logo_url; as logo) {
+        <img class="rd-logo" [src]="logo" alt="" />
+      }
+      <h2 id="rd-title" class="rd-title">Book a ride with {{ business.name }}</h2>
+    </header>
+
+    @if (sent()) {
+      <div class="rd-confirmation">
+        <h3 #confirmation class="rd-confirmation-title" tabindex="-1">Request received</h3>
+        <p>
+          Thank you. {{ business.name }} reviews every request and will contact you to confirm your
+          ride and the final price.
+        </p>
+      </div>
+    } @else {
+      <form class="rd-form" (submit)="submit($event, business)">
+        @for (field of business.form_fields; track field.key) {
+          @let problem = problems()[field.key];
+          <div class="rd-field" [class.rd-field-wide]="field.type === 'textarea'">
+            <label class="rd-label" [for]="'rd-' + field.key">
+              {{ field.label }}
+              @if (field.required) {
+                <span class="rd-required" aria-hidden="true">*</span>
+              }
+            </label>
+            @switch (field.type) {
+              @case ('select') {
+                <select
+                  class="rd-control"
+                  [id]="'rd-' + field.key"
+                  [name]="field.key"
+                  [required]="field.required"
+                  [attr.aria-invalid]="problem ? 'true' : null"
+                  [attr.aria-describedby]="problem ? 'rd-' + field.key + '-problem' : null"
+                  (change)="update(field.key, $event)"
+                >
+                  <option value="" [selected]="!value(field.key)">Choose</option>
+                  @for (option of field.options; track option.value) {
+                    <option [value]="option.value" [selected]="value(field.key) === option.value">
+                      {{ option.label }}
+                    </option>
+                  }
+                </select>
+              }
+              @case ('textarea') {
+                <textarea
+                  class="rd-control"
+                  rows="3"
+                  [id]="'rd-' + field.key"
+                  [name]="field.key"
+                  [required]="field.required"
+                  [value]="value(field.key)"
+                  [attr.aria-invalid]="problem ? 'true' : null"
+                  [attr.aria-describedby]="problem ? 'rd-' + field.key + '-problem' : null"
+                  (input)="update(field.key, $event)"
+                ></textarea>
+              }
+              @default {
+                <input
+                  class="rd-control"
+                  [id]="'rd-' + field.key"
+                  [name]="field.key"
+                  [type]="inputType(field)"
+                  [attr.autocomplete]="autocomplete(field)"
+                  [attr.step]="field.type === 'number' ? 'any' : null"
+                  [required]="field.required"
+                  [value]="value(field.key)"
+                  [attr.aria-invalid]="problem ? 'true' : null"
+                  [attr.aria-describedby]="problem ? 'rd-' + field.key + '-problem' : null"
+                  (input)="update(field.key, $event)"
+                />
+              }
+            }
+            @if (problem) {
+              <p class="rd-problem" [id]="'rd-' + field.key + '-problem'">{{ problem }}</p>
+            }
+          </div>
+        }
+
+        <div class="rd-quote" aria-live="polite">
+          @if (quote.hasValue()) {
+            @let estimate = quote.value();
+            <p class="rd-quote-total">
+              <span>Estimated total</span>
+              <strong>{{ money(estimate.total, estimate.currency) }}</strong>
+            </p>
+            <ul class="rd-quote-lines">
+              @for (line of estimate.lines; track line.rule) {
+                <li>
+                  <span>{{ line.label }}</span>
+                  <span>{{ money(line.amount, estimate.currency) }}</span>
+                </li>
+              }
+            </ul>
+            <p class="rd-hint">An estimate. {{ business.name }} confirms the final price.</p>
+          } @else if (quote.isLoading()) {
+            <p class="rd-hint">Working out your estimate</p>
+          } @else if (quoteNeeds(); as needs) {
+            <p class="rd-hint">To see an estimate, add: {{ needs }}.</p>
+          } @else if (quote.error()) {
+            <p class="rd-hint">No estimate right now. You can still send your request.</p>
+          } @else {
+            <p class="rd-hint">Fill in your trip to see an instant estimate.</p>
+          }
+        </div>
+
+        @if (submitError(); as message) {
+          <p class="rd-alert" role="alert">{{ message }}</p>
+        }
+        <button class="rd-submit" type="submit" [disabled]="sending()">
+          {{ sending() ? 'Sending' : 'Request booking' }}
+        </button>
+      </form>
+    }
+  } @else if (config.error()) {
+    <p class="rd-alert" role="alert">The booking form could not load. Please try again later.</p>
+  } @else {
+    <p class="rd-hint" role="status">Loading the booking form</p>
+  }
+</section>

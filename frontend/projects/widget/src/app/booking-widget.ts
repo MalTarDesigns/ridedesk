@@ -1,0 +1,187 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  InjectionToken,
+  ViewEncapsulation,
+  computed,
+  effect,
+  inject,
+  input,
+  resource,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { brandingTokens } from './branding';
+import { ApiError, FieldValues, PublicConfig, PublicFormField, WidgetApi } from './widget-api';
+
+/** Where the API lives when the page does not say: the origin the script came from. */
+export const SCRIPT_ORIGIN = new InjectionToken<string>('SCRIPT_ORIGIN');
+
+/** How long the quote waits for typing to stop before it asks the API. */
+export const QUOTE_DELAY_MS = 400;
+
+const INPUT_TYPES: Partial<Record<PublicFormField['type'], string>> = {
+  datetime: 'datetime-local',
+  email: 'email',
+  number: 'number',
+  phone: 'tel',
+};
+const AUTOCOMPLETE: Partial<Record<PublicFormField['type'], string>> = {
+  email: 'email',
+  phone: 'tel',
+};
+
+/**
+ * The booking form a business embeds on its website as
+ * `<ridedesk-booking-widget business-id="...">`. Its name, branding and fields
+ * come from the API, so one build serves every business. Shadow DOM keeps the
+ * page's styles out and the widget's styles in.
+ */
+@Component({
+  selector: 'app-booking-widget',
+  templateUrl: './booking-widget.html',
+  styleUrl: './booking-widget.scss',
+  encapsulation: ViewEncapsulation.ShadowDom,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class BookingWidget {
+  private readonly api = inject(WidgetApi);
+  private readonly scriptOrigin = inject(SCRIPT_ORIGIN);
+
+  /** The `business-id` attribute. */
+  readonly businessId = input.required<string>();
+  /** The `api-url` attribute, when the API is not where the script came from. */
+  readonly apiUrl = input<string>();
+
+  private readonly baseUrl = computed(() =>
+    (this.apiUrl() || this.scriptOrigin).replace(/\/+$/, ''),
+  );
+
+  protected readonly config = resource({
+    params: () => ({ apiUrl: this.baseUrl(), businessId: this.businessId() }),
+    loader: ({ params, abortSignal }) =>
+      this.api.config(params.apiUrl, params.businessId, abortSignal),
+  });
+  protected readonly brandStyle = computed(() =>
+    this.config.hasValue() ? brandingTokens(this.config.value().branding) : {},
+  );
+
+  protected readonly values = signal<Record<string, string>>({});
+
+  /** The quote inputs, once every required one is filled in. Typing in other
+   * fields leaves it equal, so the quote is not asked for again. */
+  private readonly quoteDetails = computed(
+    () => {
+      if (!this.config.hasValue()) return undefined;
+      const config = this.config.value();
+      const fields = config.form_fields.filter((f) => config.quote_fields.includes(f.key));
+      if (fields.some((f) => f.required && !this.values()[f.key]?.trim())) return undefined;
+      return { ...this.target(), details: toApiValues(fields, this.values()) };
+    },
+    { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
+  );
+  protected readonly quote = resource({
+    params: () => this.quoteDetails(),
+    loader: async ({ params, abortSignal }) => {
+      await delay(QUOTE_DELAY_MS, abortSignal);
+      return this.api.quote(params.apiUrl, params.businessId, params.details, abortSignal);
+    },
+  });
+  /** Why there is no estimate, when the API said which details it still needs. */
+  protected readonly quoteNeeds = computed(() => {
+    const error = this.quote.error();
+    if (!(error instanceof ApiError) || !this.config.hasValue()) return null;
+    const labels = this.config
+      .value()
+      .form_fields.filter((f) => f.key in error.problems)
+      .map((f) => f.label);
+    return labels.length ? labels.join(', ') : null;
+  });
+
+  protected readonly sending = signal(false);
+  protected readonly sent = signal(false);
+  protected readonly problems = signal<Record<string, string>>({});
+  protected readonly submitError = signal<string | null>(null);
+
+  private readonly confirmation = viewChild<ElementRef<HTMLElement>>('confirmation');
+
+  constructor() {
+    // Move focus to the confirmation, so a screen reader announces it.
+    effect(() => this.confirmation()?.nativeElement.focus());
+  }
+
+  protected value(key: string): string {
+    return this.values()[key] ?? '';
+  }
+
+  protected update(key: string, event: Event): void {
+    const value = (event.target as HTMLInputElement).value;
+    this.values.update((values) => ({ ...values, [key]: value }));
+  }
+
+  protected inputType(field: PublicFormField): string {
+    return INPUT_TYPES[field.type] ?? 'text';
+  }
+
+  protected autocomplete(field: PublicFormField): string | null {
+    return AUTOCOMPLETE[field.type] ?? null;
+  }
+
+  protected money(amount: string, currency: string): string {
+    return new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(Number(amount));
+  }
+
+  protected async submit(event: Event, config: PublicConfig): Promise<void> {
+    event.preventDefault();
+    if (this.sending()) return;
+    this.sending.set(true);
+    this.problems.set({});
+    this.submitError.set(null);
+    const { apiUrl, businessId } = this.target();
+    try {
+      await this.api.book(apiUrl, businessId, toApiValues(config.form_fields, this.values()));
+      this.sent.set(true);
+    } catch (error) {
+      this.problems.set(error instanceof ApiError ? error.problems : {});
+      this.submitError.set(submitMessage(error));
+    } finally {
+      this.sending.set(false);
+    }
+  }
+
+  private target() {
+    return { apiUrl: this.baseUrl(), businessId: this.businessId() };
+  }
+}
+
+/** Filled-in values only, with number fields sent as numbers. */
+export function toApiValues(fields: PublicFormField[], values: Record<string, string>) {
+  const result: FieldValues = {};
+  for (const field of fields) {
+    const value = values[field.key]?.trim();
+    if (!value) continue;
+    result[field.key] = field.type === 'number' ? Number(value) : value;
+  }
+  return result;
+}
+
+function submitMessage(error: unknown): string {
+  if (error instanceof ApiError && error.status === 422) {
+    return 'Please check the highlighted details.';
+  }
+  if (error instanceof ApiError && error.status === 409) {
+    return 'That time is not available. Please choose another time.';
+  }
+  return 'Your request could not be sent. Please try again.';
+}
+
+function delay(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(resolve, ms);
+    signal.addEventListener('abort', () => {
+      clearTimeout(timer);
+      reject(signal.reason);
+    });
+  });
+}
