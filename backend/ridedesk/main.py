@@ -6,8 +6,8 @@ from sqlalchemy import create_engine
 
 from ridedesk.adapters.registry import build_adapters
 from ridedesk.api import v1
-from ridedesk.login_throttle import LoginThrottle
 from ridedesk.api.cors import widget_cors
+from ridedesk.login_throttle import LoginThrottle
 from ridedesk.settings import Settings, get_settings
 
 
