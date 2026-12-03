@@ -26,7 +26,7 @@ from ridedesk.auth import (
     check_same_origin,
     ensure_owns_business,
 )
-from ridedesk.availability import hold_window, is_available, lock_business
+from ridedesk.availability import hold_and_commit, hold_window, is_available, lock_business
 from ridedesk.booking_form import FormError
 from ridedesk.config.schema import BusinessConfig, FormField
 from ridedesk.drivers import LIVE, needs_driver
@@ -211,9 +211,14 @@ def create_booking(
         send_confirmation=body.send_confirmation,
         flags=[flag.model_dump() for flag in assessed.flags],
     )
-    hold_window(booking, assessed.window)
     session.add(booking)
-    session.commit()
+    if booking_status in HOLDS_CALENDAR:
+        hold_and_commit(session, adapters.calendar, booking, assessed.window)
+    else:
+        # A request holds nothing yet; its window is stored for the inbox and
+        # re-checked when the owner approves it.
+        hold_window(booking, assessed.window)
+        session.commit()
     if body.price is not None:
         _log_owner_price(booking)
     created = BookingCreated.of(booking, config.pricing.currency).model_copy(

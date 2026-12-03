@@ -14,9 +14,11 @@ import pytest
 import yaml
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ridedesk.availability import calendar_id
+from ridedesk.adapters.calendar import MockCalendar
+from ridedesk.availability import calendar_id, hold_and_commit
 from ridedesk.config.loader import resolve_config
 from ridedesk.inbox import SlotTakenError, approve, booking_for_update
 from ridedesk.main import create_app
@@ -546,3 +548,83 @@ def test_a_request_saved_during_a_maps_outage_gets_its_real_window_on_approval(
     booking = saved(db_api, business)
     assert booking.ride_ends_at - booking.pickup_at == timedelta(minutes=minutes)
     assert not is_free(db_api, business, pickup() + timedelta(minutes=minutes - 5))
+
+
+def test_a_phone_booking_holds_the_calendar_against_a_later_approval(api: Api) -> None:
+    business = api.business()
+    request = request_booking(api, business)
+    api.log_in_as_owner(business)
+    # A request holds nothing, so the owner can still book the slot by phone.
+    assert book(api, business, source="phone", name="Grace Hopper").status_code == 201
+
+    response = act(api, business, request, "approve")
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": "That time is no longer available"}
+
+
+class FailingCommit:
+    """Enough of a session for the hold helper, with a commit that fails."""
+
+    def flush(self) -> None: ...
+
+    def commit(self) -> None:
+        raise RuntimeError("database went away")
+
+
+def test_a_hold_is_taken_back_when_the_commit_fails() -> None:
+    calendar = MockCalendar()
+    booking = Booking(id=uuid.uuid4(), business_id=uuid.uuid4())
+    window = (pickup(), pickup() + timedelta(hours=1))
+
+    with pytest.raises(RuntimeError):
+        hold_and_commit(FailingCommit(), calendar, booking, window)  # type: ignore[arg-type]
+
+    assert calendar.is_free(calendar_id(booking.business_id), *window)
+
+
+def test_two_taps_on_one_request_at_once_confirm_it_once_and_send_one_message(
+    api: Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    business = api.business()
+    booking_id = request_booking(api, business)
+    api.log_in_as_owner(business)
+    calendar = api.app.state.adapters.calendar
+    real_is_free = calendar.is_free
+
+    def slow_is_free(*args: Any) -> bool:
+        free = bool(real_is_free(*args))
+        time.sleep(0.3)  # the second tap arrives while the first is still checking
+        return free
+
+    monkeypatch.setattr(calendar, "is_free", slow_is_free)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        codes = sorted(
+            pool.map(lambda _: act(api, business, booking_id, "approve").status_code, [1, 2])
+        )
+
+    assert codes == [200, 409]
+    assert saved(api, business).status == "confirmed"
+    with Session(api.engine) as session:
+        messages = session.scalars(select(Message).where(Message.business_id == business)).all()
+    assert len(messages) == 1
+    assert len(api.app.state.adapters.email.outbox) == 1
+
+
+def test_approving_a_request_saved_without_a_quote_stores_the_quote_it_now_gets(api: Api) -> None:
+    # Saved while the maps service was down: a distance trip with no quote.
+    business = api.business()
+    maps = api.app.state.adapters.maps
+    api.without_routes()
+    booking_id = request_booking(api, business, airport=None, dropoff="500 Park Ave")
+    assert saved(api, business).quote is None
+    api.app.state.adapters = replace(api.app.state.adapters, maps=maps)
+    api.log_in_as_owner(business)
+
+    response = act(api, business, booking_id, "approve")
+
+    booking = saved(api, business)
+    assert booking.quote is not None
+    assert booking.quote_total == Decimal(booking.quote["total"])
+    assert response.json()["quote"]["total"] == booking.quote["total"]

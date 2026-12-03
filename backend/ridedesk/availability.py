@@ -61,3 +61,30 @@ def lock_business(session: Session, business_id: uuid.UUID) -> None:
     calendar free and both hold it. Other businesses are not affected.
     """
     session.execute(select(Business.id).where(Business.id == business_id).with_for_update())
+
+
+def hold_and_commit(
+    session: Session,
+    calendar: CalendarProvider,
+    booking: Booking,
+    window: tuple[datetime, datetime],
+) -> None:
+    """Hold the window for a confirmed booking, on the booking and in the calendar, and commit.
+
+    Used by every path that confirms a booking (a phone booking, an approval),
+    so each holds its time the same way. A calendar that keeps no events of
+    its own (the database calendar) returns "", and the booking row is the
+    hold. If the commit fails, the calendar event is taken back.
+    """
+    hold_window(booking, window)
+    session.flush()  # a new booking gets its id, for the event's title
+    event_id = calendar.add_event(
+        calendar_id(booking.business_id), *window, f"Booking {booking.id}"
+    )
+    booking.calendar_event_id = event_id or None
+    try:
+        session.commit()
+    except Exception:
+        if event_id:
+            calendar.remove_event(calendar_id(booking.business_id), event_id)
+        raise

@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from ridedesk.adapters.registry import Adapters
 from ridedesk.assessment import assess_request
-from ridedesk.availability import calendar_id, hold_window, is_available, lock_business
+from ridedesk.availability import hold_and_commit, is_available, lock_business
 from ridedesk.config.schema import BusinessConfig
 from ridedesk.messages import CONFIRMATION, render_message
 from ridedesk.models import Booking, BookingStatus, Business, Message
@@ -65,7 +65,8 @@ def approve(
 
     With `edited_fields`, the owner's edit is checked, repriced and reflagged
     like a new request first. Without it, the quote and flags stay as the
-    customer saw them. Either way the ride window is worked out again and
+    customer saw them, except that a request saved with no quote gets one.
+    Either way the ride window is worked out again and
     stored, so a request saved while the maps service was down gets its real
     length now. Raises NotRequestedError, FormError or SlotTakenError, each
     before anything changes.
@@ -87,23 +88,17 @@ def approve(
 
     if edited_fields is not None:
         booking.fields = assessed.fields
+        booking.flags = [flag.model_dump() for flag in assessed.flags]
+    # An edit is priced again. A request saved with no quote (maps was down,
+    # say) gets the one it can have now: the customer saw no price, so this
+    # replaces none.
+    if edited_fields is not None or booking.quote is None:
         booking.quote = assessed.quote.model_dump(mode="json") if assessed.quote else None
         booking.quote_total = assessed.quote.total if assessed.quote else None
-        booking.flags = [flag.model_dump() for flag in assessed.flags]
-    hold_window(booking, assessed.window)
-    calendar = calendar_id(booking.business_id)
-    # A provider that keeps no events of its own (the database calendar) returns "".
-    event_id = adapters.calendar.add_event(calendar, *assessed.window, f"Booking {booking.id}")
-    booking.calendar_event_id = event_id or None
     booking.status = BookingStatus.CONFIRMED
     booking.approved_at = now
     booking.first_response_at = booking.first_response_at or now
-    try:
-        session.commit()
-    except Exception:
-        if event_id:
-            adapters.calendar.remove_event(calendar, event_id)
-        raise
+    hold_and_commit(session, adapters.calendar, booking, assessed.window)
 
 
 def decline(session: Session, booking: Booking, now: datetime) -> None:
