@@ -33,6 +33,7 @@ import {
 } from './booking';
 import { BookingMessages } from './booking-messages';
 import { BookingNotice } from './booking-notice';
+import { BookingPayments } from './booking-payments';
 import { BookingsApi } from './bookings-api';
 import { DriverAssignment } from './driver-assignment';
 import { toViewState } from './load-state';
@@ -47,6 +48,7 @@ import { toViewState } from './load-state';
     DriverAssignment,
     BookingMessages,
     RequestActions,
+    BookingPayments,
   ],
   templateUrl: './booking-detail.html',
   styleUrl: './booking-detail.scss',
@@ -94,6 +96,7 @@ export class BookingDetail {
     const zone = this.owner()!.timezone;
     const when = (iso: string | null) => (iso ? formatDateTime(iso, zone) : 'Not yet');
     return {
+      id: booking.id,
       name: customerName(booking),
       status: booking.status,
       statusLabel: STATUS_LABELS[booking.status],

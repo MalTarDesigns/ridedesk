@@ -1,6 +1,6 @@
 import { HttpTestingController } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { FORM, aBooking, aDriver } from '../testing/fixtures';
+import { FORM, aBooking, aDriver, aPaymentSummary } from '../testing/fixtures';
 import { anApproved } from '../testing/inbox-fixtures';
 import { dashboardProviders } from '../testing/providers';
 import { BookingDetail } from './booking-detail';
@@ -27,6 +27,10 @@ describe('BookingDetail', () => {
     for (const request of http.match((r) => own(r.url))) {
       if (!request.cancelled) request.flush([]);
     }
+    // So does the payments section (booking-payments.spec.ts).
+    for (const request of http.match((r) => r.url.endsWith('/payments'))) {
+      if (!request.cancelled) request.flush(aPaymentSummary());
+    }
     http.verify();
   });
 
@@ -35,6 +39,7 @@ describe('BookingDetail', () => {
     http.expectOne('/v1/businesses/b-1/bookings/k-1').flush(aBooking());
     await fixture.whenStable();
     http.expectOne('/v1/businesses/b-1/drivers').flush([]);
+    http.expectOne('/v1/businesses/b-1/bookings/k-1/payments').flush(aPaymentSummary());
     await fixture.whenStable();
     const text: string = fixture.nativeElement.textContent;
 
@@ -46,6 +51,7 @@ describe('BookingDetail', () => {
     expect(text).toContain('350 5th Ave');
     expect(text).toContain('Not assigned yet.');
     expect(text).toContain('Thu, Dec 3, 8:00 AM');
+    expect(text).toContain('Unpaid');
     // Empty answers are left out.
     expect(text).not.toContain('Notes');
   });
@@ -55,6 +61,7 @@ describe('BookingDetail', () => {
     http.expectOne('/v1/businesses/b-1/bookings/k-1').flush(aBooking({ quote: null, flags: [] }));
     await fixture.whenStable();
     http.expectOne('/v1/businesses/b-1/drivers').flush([]);
+    http.expectOne('/v1/businesses/b-1/bookings/k-1/payments').flush(aPaymentSummary());
 
     expect(fixture.nativeElement.textContent).toContain('No quote yet');
     expect(fixture.nativeElement.textContent).not.toContain('Needs a look');

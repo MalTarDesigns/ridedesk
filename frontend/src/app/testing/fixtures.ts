@@ -1,5 +1,6 @@
 import { BookingFormConfig } from '../booking-form/booking-form-api';
 import { Booking, Quote } from '../bookings/booking';
+import { PaymentSummary } from '../bookings/payment';
 import { Owner } from '../core/auth.service';
 import { Driver } from '../drivers/driver';
 
@@ -78,6 +79,24 @@ export function aDriver(overrides: Partial<Driver> = {}): Driver {
     phone: '+1 555 0101',
     email: 'sam@example.com',
     active: true,
+    ...overrides,
+  };
+}
+
+export function aPaymentSummary(overrides: Partial<PaymentSummary> = {}): PaymentSummary {
+  return {
+    booking_id: 'k-1',
+    status: 'unpaid',
+    currency: 'USD',
+    total: '180.00',
+    paid: '0.00',
+    balance: '180.00',
+    payments: [],
+    methods: [
+      { key: 'zelle', display_name: 'Zelle', kind: 'manual', enabled: true, instant: true },
+      { key: 'cash', display_name: 'Cash', kind: 'manual', enabled: true, instant: false },
+      { key: 'check', display_name: 'Check', kind: 'manual', enabled: false, instant: false },
+    ],
     ...overrides,
   };
 }

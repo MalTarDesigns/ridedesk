@@ -1,0 +1,140 @@
+@use 'tokens';
+
+:host {
+  display: grid;
+  gap: var(--rd-space-3);
+}
+
+.status {
+  margin: 0;
+}
+
+// The payment status tag: owed money reads as a warning, settled as success.
+.rd-tag {
+  &[data-payment='unpaid'],
+  &[data-payment='deposit_paid'] {
+    background: var(--rd-color-warning-surface);
+    color: var(--rd-color-on-warning-surface);
+  }
+
+  &[data-payment='paid_in_full'] {
+    background: var(--rd-color-success-surface);
+    color: var(--rd-color-on-success-surface);
+  }
+}
+
+.rows {
+  display: grid;
+  gap: var(--rd-space-2);
+  margin: 0;
+
+  div {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--rd-space-4);
+  }
+
+  dt {
+    color: var(--rd-color-text-muted);
+  }
+
+  dd {
+    margin: 0;
+    text-align: right;
+  }
+
+  .total {
+    padding-top: var(--rd-space-2);
+    border-top: var(--rd-border-width) solid var(--rd-color-border);
+    font-weight: var(--rd-font-weight-bold);
+
+    dt {
+      color: inherit;
+    }
+  }
+}
+
+form {
+  display: grid;
+  gap: var(--rd-space-2);
+  margin-top: var(--rd-space-2);
+}
+
+.label {
+  margin: 0;
+  color: var(--rd-color-text-muted);
+  font-size: var(--rd-font-size-sm);
+}
+
+// Method and kind choices: big, wrapping buttons a thumb can hit.
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  width: 100%;
+
+  mat-button-toggle {
+    flex: 1 1 auto;
+    min-height: var(--rd-touch-target);
+  }
+}
+
+.methods {
+  margin-bottom: var(--rd-space-2);
+}
+
+button[type='submit'] {
+  width: 100%;
+  min-height: var(--rd-touch-target);
+}
+
+.error {
+  margin: 0;
+  color: var(--rd-color-error);
+  font-size: var(--rd-font-size-sm);
+}
+
+.muted {
+  margin: 0;
+  color: var(--rd-color-text-muted);
+}
+
+.history-title {
+  margin: var(--rd-space-2) 0 0;
+  font-size: var(--rd-font-size-sm);
+}
+
+.history {
+  display: grid;
+  gap: var(--rd-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--rd-space-3);
+    padding: var(--rd-space-2) 0;
+    border-top: var(--rd-border-width) solid var(--rd-color-border);
+  }
+
+  .what {
+    display: grid;
+    font-size: var(--rd-font-size-sm);
+    overflow-wrap: anywhere;
+  }
+
+  .amount {
+    font-weight: var(--rd-font-weight-medium);
+    white-space: nowrap;
+  }
+}
+
+// On a wider screen the submit button no longer needs the full width.
+@media (min-width: tokens.$breakpoint-md) {
+  button[type='submit'] {
+    justify-self: start;
+    width: auto;
+    min-width: calc(var(--rd-touch-target) * 4);
+  }
+}
