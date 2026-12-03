@@ -4,7 +4,7 @@
 
 **State:** done, in review
 **Updated:** 2026-12-03
-**Now:** PR open against `feat/s-14-reminders` (e2d1ed6, PR #15).
+**Now:** PR [#16](https://github.com/MalTarDesigns/ridedesk/pull/16) open against `feat/s-14-reminders` (e2d1ed6, PR #15).
 **Done:** Tasks 1 to 7, and the rebase work: rides per driver joins `drivers` for the name, card payments and Stripe refunds (S-13, seeded with their `idempotency_key` and `currency` as the webhook records them) net out under collected by method, estimated revenue carries S-6's owner price through `booking_total()`, and response time is tested with S-8 approvals and S-6 phone bookings, seeded and through the real endpoints. S-12's `part_paid` status and S-13's payment flags need no change: the report reads payments rows and booking statuses, not payment status or flags. The Report tab joins the nav (List, Calendar, Inbox, Report, Settings); the tabs are compact below the md breakpoint so all five fit at 375px. Verify green: ruff, ruff format, mypy strict, pytest 952 passed and 15 skipped (live provider runs that need keys), `tmp/s15-backend-checks.txt`. Frontend lint, format, unit tests (206 and 29) and both builds (`tmp/s15-frontend-checks.txt`). Playwright 17 passed on a fresh database and backend (`tmp/s15-e2e.txt`), screenshots `tmp/s15-report.png`, `s15-summary-unavailable.png` and `s15-this-week.png`. One Alembic head, `s14_reminders`: S-15 adds no migration.
 **Next:** Review and merge after PR #15.
 **Blockers:** None.
