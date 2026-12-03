@@ -4,10 +4,10 @@
 
 **State:** in progress
 **Updated:** 2026-12-03
-**Now:** Plan written, implementation starting on `feat/s-5-dashboard` (built in parallel with S-3, then rebased onto `feat/s-3-booking-api`).
-**Done:** Nothing yet.
-**Next:** Tasks 1 to 9.
-**Blockers:** None. The bookings list and detail endpoints need S-3's `bookings` table, so they land after the rebase (task 9).
+**Now:** Built and green on `feat/s-3-booking-api`; waiting for S-4 to be final, then rebasing onto `feat/s-4-intake-parser` (the PR stack is a straight line).
+**Done:** Tasks 1 to 9. Owner auth, the owner-only bookings list and detail, phone bookings limited to the owner, the Angular dashboard (login, list, calendar, detail), unit tests, Playwright, Docker Compose and CI jobs, README.
+**Next:** Rebase onto S-4: renumber the owners migration after S-4's `0004`, and put the intake parse endpoint behind the owner session (replacing S-4's interim 403). Then open the PR.
+**Blockers:** S-4 review fixes.
 **Notes:** The UI library choice was made by the owner on 12/03/2026: Angular Material (M3), mobile first at 375px, every visual value from design tokens.
 
 Decided now, built later:
