@@ -4,7 +4,7 @@
 
 **State:** done
 **Updated:** 2026-12-03
-**Now:** Rebased onto `feat/s-9-settings` (PR #10) and green; PR open against it.
+**Now:** Rebased onto `feat/s-9-settings` (PR #10) and green; PR #11 open against it: https://github.com/MalTarDesigns/ridedesk/pull/11
 **Done:** Tasks 1 to 8, then the rebase changes below. Verify green after the rebase: ruff, ruff format, mypy strict, pytest 653 passed (10 skipped live contract tests); frontend lint, format, unit tests (dashboard 169, widget 22), both builds; Playwright 13 passed (the widget booking and isolation tests at 375px and 1280px, plus every dashboard test). The widget is one file, `main.js`, 163 kB raw, 54 kB gzipped. Evidence: `tmp/s10-frontend-checks.txt`, `tmp/s10-e2e.txt`, `tmp/s10-*.png`.
 **Next:** Merge after PR #10.
 **Blockers:** None.
