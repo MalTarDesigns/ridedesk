@@ -13,7 +13,7 @@ from sqlalchemy import create_engine
 
 from ridedesk.adapters.calendar import CalendarProvider, DatabaseCalendar, MockCalendar
 from ridedesk.adapters.llm import AnthropicLlm, LlmClient, MockLlm
-from ridedesk.adapters.maps import GoogleMaps, MapsProvider, MockMaps
+from ridedesk.adapters.maps import CachedMaps, GoogleMaps, MapsProvider, MockMaps
 from ridedesk.adapters.messages import (
     DisabledEmail,
     DisabledSms,
@@ -35,12 +35,12 @@ class ProviderNotConfiguredError(RuntimeError):
     """
 
 
-def google_maps(settings: Settings) -> GoogleMaps:
+def google_maps(settings: Settings) -> CachedMaps:
     key = settings.google_maps_api_key
     # An empty value (a placeholder copied from .env.example) counts as unset.
     if key is None or not key.get_secret_value():
         raise ProviderNotConfiguredError("set RIDEDESK_GOOGLE_MAPS_API_KEY")
-    return GoogleMaps(key.get_secret_value())
+    return CachedMaps(GoogleMaps(key.get_secret_value()), max_entries=512, ttl_seconds=3600)
 
 
 MAPS: dict[str, Callable[[Settings], MapsProvider]] = {
