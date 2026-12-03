@@ -11,9 +11,14 @@ With Docker:
 ```bash
 docker compose up --build
 curl http://localhost:8000/v1/health
+# A demo business and its owner, to log in to the dashboard
+docker compose exec -e RIDEDESK_OWNER_PASSWORD=choose-a-password backend \
+  python -m ridedesk.cli seed-demo --vertical car_service
 ```
 
-The API docs are at <http://localhost:8000/v1/docs>.
+The owner dashboard is at <http://localhost:4200> (log in as `owner@example.com`). The API docs are at <http://localhost:8000/v1/docs>.
+
+To create the owner of a real business instead, run `python -m ridedesk.cli create-owner --business <slug> --email <email>`. Each business has one owner, and the password is read from a prompt (or `RIDEDESK_OWNER_PASSWORD` in scripts), so it never lands in shell history.
 
 Without Docker (needs Python 3.12, [uv](https://docs.astral.sh/uv/) and a Postgres 16 server):
 
@@ -36,6 +41,15 @@ uv run pytest                  # needs RIDEDESK_TEST_DATABASE_URL, see .env.exam
 
 The test suite creates its own throwaway database on the server named by `RIDEDESK_TEST_DATABASE_URL`, migrates it, and drops it at the end.
 
+```bash
+cd frontend                    # Node 24, see frontend/.nvmrc
+npm ci
+npm run lint && npm run format:check
+npm test                       # unit tests (Vitest)
+npm run build
+npm run e2e                    # Playwright, see "Dashboard" below
+```
+
 ## Configuration
 
 Nothing about a particular business lives in code. Each business points at a **vertical**, a default config in `backend/verticals/<vertical>.yaml` (car service is the first). Its own changes are stored in the database and merged on top. The result is validated against one Pydantic schema (`backend/ridedesk/config/schema.py`), on load and before any change is saved. A bad value is reported by its path, for example `pricing.per_mile: Input should be a valid decimal`.
@@ -49,8 +63,13 @@ Every endpoint lives under a version prefix, and each business's resources sit u
 | Endpoint | Does |
 |---|---|
 | `POST /v1/businesses/{id}/quotes` | Prices a trip from the business's config: base fare and per mile (distance from the maps adapter), hourly with a minimum, airport flat rates, an after-hours surcharge and gratuity. Returns itemised lines and a total. Saves nothing. |
-| `POST /v1/businesses/{id}/bookings` | Checks the fields against the business's configured form, checks the calendar (409 when the time is taken), prices the trip, computes rule-based flags and saves the booking as `requested`. |
+| `POST /v1/businesses/{id}/bookings` | Checks the fields against the business's configured form, checks the calendar (409 when the time is taken), prices the trip, computes rule-based flags and saves the booking as `requested`. Online bookings are public; phone bookings are the owner's (see below). |
 | `POST /v1/businesses/{id}/intake/parse` | Reads free text ("Mr. Smith, JFK pickup Fri 9pm, 4 people plus golf bags") into the business's form fields, with a confidence for each, plus the required fields that are missing and the ones that need checking. Books nothing. See [AI intake](#ai-intake). |
+| `POST /v1/auth/login`, `POST /v1/auth/logout`, `GET /v1/auth/me` | The owner's session. Login answers 204 and sets an `HttpOnly`, `SameSite=Lax` cookie, or 401 with one message whatever was wrong. |
+| `GET /v1/businesses/{id}/bookings` | The owner's bookings by pickup time, optionally within `start` and `end`. Owner only. |
+| `GET /v1/businesses/{id}/bookings/{booking_id}` | One booking with its fields, quote, flags and timestamps. Owner only. |
+
+Owner-only routes answer 401 without a session, and 404 for another business's id, so other tenants' ids are not confirmed to exist. The session is a random token in an `HttpOnly` cookie, and only its SHA-256 is stored. Trade-off: unlike a JWT in `localStorage`, a script cannot read it, so an XSS bug cannot steal the session, and logout really ends it; the cost is one database read per request.
 
 Pricing is plain code (`backend/ridedesk/pricing.py`, pure functions, `Decimal` money). AI never sets a price. A request that cannot be priced, for example one with no drop-off, is still saved, without a quote and with a `missing_info` flag, so the owner can follow up. Flags (`large_group`, `last_minute`, `long_distance`, `after_hours`, `missing_info`) take their thresholds from the business's config, and each is stored with a short reason.
 
@@ -69,7 +88,7 @@ Validation errors are 422 responses in FastAPI's own shape, a list of `{loc, msg
 
 Claude does one job in the booking flow so far: it reads a messy request into booking fields. Everything around that call is plain code (`backend/ridedesk/intake.py`).
 
-- **Only the owner may call it.** Each parse is a paid model call, so the endpoint answers 403 until owner auth exists (S-5), like phone bookings.
+- **Only the owner may call it.** Each parse is a paid model call, so the endpoint needs the owner's session: 401 without it, 404 for another business, like phone bookings.
 
 - **The form is the schema.** The prompt lists the business's configured `form_fields`, and the model answers in one fixed shape (key, value, confidence). Code then checks each value against its field exactly as a submitted booking is checked. A value that does not fit, a value below 0.6 confidence, or a field the model calls ambiguous is listed in `unclear` for the owner to check. Keys that are not on the form are dropped.
 - **AI never sets a price.** The prompt forbids it, and price is not a form field, so a price in the text cannot reach the booking.
@@ -79,3 +98,23 @@ Claude does one job in the booking flow so far: it reads a messy request into bo
 - **Every call is logged** to `ai_calls`: the prompts, the raw reply, tokens, latency, cost in USD (from a per-model price table in `backend/ridedesk/ai_calls.py`) and a status (`ok`, `invalid_output`, `truncated`, `timeout`, `refused`, `config_error`, `bad_request`, `rate_limited`, `error`). A failed attempt is logged too, since it can still cost tokens, along with the HTTP status and API error type, and a warning goes to the server log. When no reply came back, tokens and cost are null rather than zero. The prompts and replies hold customer details, so every read of `ai_calls` is scoped to its business.
 
 The mock LLM is the default, and every test uses it. To call Claude, set `RIDEDESK_LLM_PROVIDER=anthropic` and `RIDEDESK_ANTHROPIC_API_KEY`. `RIDEDESK_LLM_MODEL` picks the model (default `claude-sonnet-5-5`) and `RIDEDESK_LLM_TIMEOUT_SECONDS` bounds the wait (default 20).
+
+## Dashboard
+
+The owner's app is an Angular workspace in `frontend/`: standalone components, signals, the built-in control flow, strict TypeScript, zoneless change detection and `OnPush` throughout. It has a login screen, the upcoming bookings list, a month calendar and a booking detail screen. `BookingsApi` is the typed client for the endpoints above.
+
+**UI library: Angular Material (M3), not Tailwind.** Material is the standard component library on Angular teams, and its components come accessible out of the box: labelled form fields, focus handling and keyboard support that would otherwise be written by hand. Tailwind gives styling only, so each of those would be ours to build and test.
+
+**Mobile first, from design tokens.** The owner works from his phone, so every screen is designed at 375px first and widened with `min-width` media queries only, with touch targets of at least 44px. Every color, spacing step, radius, font size and shadow is a `--rd-*` custom property in `frontend/src/styles/_tokens.scss`, and the Material theme reads its system colors from the same properties. Component styles use tokens only, no raw hex or pixel values. The booking widget (S-10) will set a business's own branding on the same tokens, so one build serves every business.
+
+Run it without Docker, with the backend on port 8000:
+
+```bash
+cd frontend
+npm ci
+npm start                      # http://localhost:4200, proxies /v1 to RIDEDESK_API_URL (default http://localhost:8000)
+```
+
+The dev server proxies `/v1` (`frontend/proxy.conf.mjs`), so the browser sees one origin, the session cookie is same-origin, and the API needs no CORS setup.
+
+The Playwright test logs in at 375px against a real backend seeded with `seed-demo`, books two rides through the public API, then checks the list, the calendar and the detail screen. Seed with `RIDEDESK_OWNER_PASSWORD` set to the same value as `E2E_OWNER_PASSWORD` (the test defaults to `demo-password-123`), start the backend, then run `npm run e2e`. Set `E2E_SCREENSHOT_DIR` to save a screenshot of each screen.
