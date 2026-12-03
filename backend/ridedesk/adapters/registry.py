@@ -10,7 +10,6 @@ from dataclasses import dataclass
 
 import anthropic
 from sqlalchemy import create_engine
-from sqlalchemy.pool import NullPool
 
 from ridedesk.adapters.calendar import CalendarProvider, DatabaseCalendar, MockCalendar
 from ridedesk.adapters.llm import AnthropicLlm, LlmClient, MockLlm
@@ -43,9 +42,14 @@ MAPS: dict[str, Callable[[Settings], MapsProvider]] = {
 
 
 def database_calendar(settings: Settings) -> DatabaseCalendar:
-    # NullPool: no idle connections to manage or dispose of. One short
-    # connection per availability check is plenty at this load.
-    return DatabaseCalendar(create_engine(settings.database_url, poolclass=NullPool))
+    # A small pool of its own, closed with the app (Adapters.close).
+    engine = create_engine(
+        settings.database_url,
+        pool_size=2,
+        pool_pre_ping=True,
+        connect_args={"connect_timeout": 3},
+    )
+    return DatabaseCalendar(engine)
 
 
 CALENDAR: dict[str, Callable[[Settings], CalendarProvider]] = {
@@ -85,6 +89,13 @@ class Adapters:
     sms: SmsSender
     payments: PaymentProvider
     llm: LlmClient
+
+    def close(self) -> None:
+        """Release what the providers hold open (connection pools, HTTP clients)."""
+        for adapter in (self.maps, self.calendar, self.email, self.sms, self.payments, self.llm):
+            close = getattr(adapter, "close", None)
+            if close is not None:
+                close()
 
 
 def build_adapters(settings: Settings) -> Adapters:

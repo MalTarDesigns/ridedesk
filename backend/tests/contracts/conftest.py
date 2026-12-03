@@ -6,7 +6,7 @@ providers only run when their keys are set. Providers are built with settings
 pointed at the test database, for those that keep their data there.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import Any
 
 import pytest
@@ -19,12 +19,15 @@ def implementations(table: dict[str, Callable[[Settings], Any]]) -> Any:
     names = sorted(table)
 
     @pytest.fixture(params=names, ids=names)
-    def build(request: pytest.FixtureRequest) -> Any:
+    def build(request: pytest.FixtureRequest) -> Iterator[Any]:
+        database_url = request.getfixturevalue("database_url")
         try:
-            database_url = request.getfixturevalue("database_url")
-            return table[request.param](Settings(database_url=database_url))
+            provider = table[request.param](Settings(database_url=database_url))
         except registry.ProviderNotConfiguredError as missing:
             pytest.skip(f"{request.param} is not configured: {missing}")
+        yield provider
+        if close := getattr(provider, "close", None):
+            close()
 
     return build
 
