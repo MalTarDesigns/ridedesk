@@ -135,7 +135,7 @@ templates:
   driver_assignment:
     subject: "Ride {booking_number}: {pickup_at}"
     body: |
-      Pickup {pickup_at} at {pickup}. Passenger {name},
+      Pickup {pickup_at} at {pickup}. Drop-off {dropoff}. Passenger {name},
       {phone}, {passengers} people. Notes: {notes}
 
 agent:
