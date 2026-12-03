@@ -45,7 +45,7 @@ Decided now, built later:
 - Every id is a GitHub environment variable (`GCP_PROJECT_ID`, `GCP_REGION`, `GCP_WIF_PROVIDER`, `GCP_DEPLOY_SA`, `GCP_ARTIFACT_REPO`, `CLOUD_RUN_SERVICE`, `MIGRATE_JOB`). App secrets live in Secret Manager and are attached to the service once, by hand, so the workflow needs no GitHub secrets at all and never sees a secret value.
 - The workflow only changes the image. Service settings (secrets, service account, database connection, scaling) are set once by the steps in `docs/deploy.md`, so a merge cannot change them by accident.
 
-**5. Frontend deploy design (built after S-5).** Recommended: the Angular build served by nginx on its own Cloud Run service (`ridedesk-web`).
+**5. Frontend image (built once S-5 and S-10 were in the base).** Recommended: the Angular build served by nginx on its own Cloud Run service (`ridedesk-web`).
 
 | Option | For | Against |
 |---|---|---|
