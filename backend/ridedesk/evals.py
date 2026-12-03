@@ -107,6 +107,16 @@ def _words(value: Any) -> list[str]:
     return re.findall(r"[a-z0-9]+", str(value).lower())
 
 
+# Extra words a parse may add after the expected text, such as "New York NY 10016".
+MAX_TAIL_WORDS = 4
+
+
+def _phone_digits(value: Any) -> str:
+    """The digits, with the leading 1 of an 11-digit North American number dropped."""
+    digits = re.sub(r"\D", "", str(value))
+    return digits[1:] if len(digits) == 11 and digits.startswith("1") else digits
+
+
 def same_value(form_field: FormField, expected: Any, actual: Any, timezone: str) -> bool:
     """Whether the parsed value counts as the expected one, by the field's type."""
     if isinstance(expected, list):
@@ -125,11 +135,12 @@ def same_value(form_field: FormField, expected: Any, actual: Any, timezone: str)
         case "select" | "email":
             return str(expected).strip().lower() == str(actual).strip().lower()
         case "phone":
-            return re.sub(r"\D", "", str(expected)) == re.sub(r"\D", "", str(actual))
+            return _phone_digits(expected) == _phone_digits(actual)
         case _:
-            # Text and addresses: every expected word, in any case or punctuation.
-            # The parse may add more, such as a city after the street.
-            return set(_words(expected)) <= set(_words(actual))
+            # Text and addresses: the expected words in order, ignoring case and
+            # punctuation, then at most a short tail such as the city and ZIP.
+            want, got = _words(expected), _words(actual)
+            return got[: len(want)] == want and len(got) - len(want) <= MAX_TAIL_WORDS
 
 
 @dataclass

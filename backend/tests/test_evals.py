@@ -73,16 +73,39 @@ def test_phones_match_on_digits() -> None:
     assert not same_value(field("phone"), "917-555-0134", "917-555-0135", TZ)
 
 
-def test_text_and_addresses_match_when_every_expected_word_is_there() -> None:
+@pytest.mark.parametrize("actual", ["+1 (917) 555-0134", "1-917-555-0134", "+19175550134"])
+def test_a_north_american_number_matches_with_or_without_the_country_code(actual: str) -> None:
+    assert same_value(field("phone"), "917-555-0134", actual, TZ)
+
+
+def test_other_numbers_must_match_every_digit() -> None:
+    # Only a leading 1 on an 11-digit number is dropped; nothing else is guessed.
+    assert not same_value(field("phone"), "917-555-0134", "2-917-555-0134", TZ)
+    assert not same_value(field("phone"), "+44 20 7946 0958", "020 7946 0958", TZ)
+    assert same_value(field("phone"), "+44 20 7946 0958", "44 20 7946 0958", TZ)
+
+
+def test_text_and_addresses_match_on_the_expected_words_in_order() -> None:
     assert same_value(field("text"), "Mr. Smith", "mr smith", TZ)
     assert same_value(field("address"), "JFK Terminal 4", "JFK, terminal  4", TZ)
-    assert same_value(field("address"), "80 Park Ave", "80 Park Ave, New York, NY", TZ)
     assert not same_value(field("address"), "JFK Terminal 4", "JFK Terminal 5", TZ)
     assert not same_value(field("text"), "Maria Lopez", "Maria", TZ)
+    assert not same_value(field("text"), "Maria Lopez", "Lopez Maria", TZ)
+
+
+def test_a_short_tail_such_as_city_state_and_zip_is_allowed() -> None:
+    expected = "37 Larkmoor Ave"
+    assert same_value(field("address"), expected, "37 Larkmoor Ave, New York, NY 10016", TZ)
+    # More than four extra words is a different answer, not a tail.
+    assert not same_value(
+        field("address"), expected, "37 Larkmoor Ave, side door by the blue awning please", TZ
+    )
+    # Extra words in front are not a tail either.
+    assert not same_value(field("address"), expected, "Apartment 5 37 Larkmoor Ave", TZ)
 
 
 def test_any_listed_answer_counts() -> None:
-    answers = ["JFK Terminal 4", "JFK T4"]
+    answers = ["JFK Terminal 4", "JFK T4", "JFK Airport Terminal 4"]
     assert same_value(field("address"), answers, "JFK T4", TZ)
     assert same_value(field("address"), answers, "JFK Airport Terminal 4", TZ)
     assert not same_value(field("address"), answers, "JFK", TZ)
