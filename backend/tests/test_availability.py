@@ -6,7 +6,8 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from ridedesk.adapters.calendar import MockCalendar
-from ridedesk.availability import calendar_id, is_available, ride_window
+from ridedesk.availability import calendar_id, hold_window, is_available, ride_window
+from ridedesk.models import Booking
 
 PICKUP = datetime(2027, 1, 4, 15, 0, tzinfo=UTC)
 
@@ -66,3 +67,14 @@ def test_ride_window_holds_real_hours_across_dst(pickup_at: datetime, hours: Dec
     assert start == pickup_at  # the same instant
     assert start.utcoffset() == end.utcoffset() == timedelta(0)  # kept in UTC
     assert end - start == timedelta(hours=2)
+
+
+def test_hold_window_puts_the_checked_window_on_the_booking() -> None:
+    booking = Booking(pickup_at=PICKUP, ride_ends_at=PICKUP + timedelta(hours=1))
+    later = PICKUP + timedelta(days=1)
+    window = ride_window(later, 150, None)
+
+    hold_window(booking, window)
+
+    assert (booking.pickup_at, booking.ride_ends_at) == window
+    assert booking.ride_ends_at - booking.pickup_at == timedelta(minutes=150)
