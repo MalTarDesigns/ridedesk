@@ -1,5 +1,33 @@
 <h1>Weekly report</h1>
 
+<!-- Outside the states below, so the links (and the focus on them) stay while a week loads. -->
+@if (nav(); as n) {
+  <nav class="week" aria-label="Choose a week">
+    <a
+      mat-stroked-button
+      routerLink="/reports"
+      [queryParams]="{ week: n.previousWeek }"
+      aria-label="Previous week"
+    >
+      Prev
+    </a>
+    <p class="range" aria-live="polite">
+      <span class="rd-visually-hidden">Week of </span>{{ n.range }}
+    </p>
+    <a
+      mat-stroked-button
+      routerLink="/reports"
+      [queryParams]="{ week: n.nextWeek }"
+      aria-label="Next week"
+    >
+      Next
+    </a>
+  </nav>
+  @if (week()) {
+    <a mat-button class="this-week" routerLink="/reports">Back to this week</a>
+  }
+}
+
 @let s = state();
 @switch (s.status) {
   @case ('loading') {
@@ -12,31 +40,6 @@
   }
   @case ('done') {
     @if (view(); as v) {
-      <nav class="week" aria-label="Choose a week">
-        <a
-          mat-stroked-button
-          routerLink="/reports"
-          [queryParams]="{ week: v.previousWeek }"
-          aria-label="Previous week"
-        >
-          Prev
-        </a>
-        <p class="range" aria-live="polite">
-          <span class="rd-visually-hidden">Week of </span>{{ v.range }}
-        </p>
-        <a
-          mat-stroked-button
-          routerLink="/reports"
-          [queryParams]="{ week: v.nextWeek }"
-          aria-label="Next week"
-        >
-          Next
-        </a>
-      </nav>
-      @if (week()) {
-        <a mat-button class="this-week" routerLink="/reports">Back to this week</a>
-      }
-
       <section class="card summary" aria-labelledby="summary-title">
         <h2 id="summary-title">Summary</h2>
         @let summ = summary();
@@ -52,16 +55,26 @@
             }
           }
         </div>
-        @if (summ.status !== 'done') {
-          <button
-            mat-flat-button
-            type="button"
-            (click)="writeSummary()"
-            [disabled]="summ.status === 'writing'"
-          >
-            {{ summ.status === 'writing' ? 'Writing the summary...' : 'Write a summary' }}
-          </button>
-        }
+        <!-- Always present, so the focus stays on it when the summary arrives. -->
+        <button
+          mat-flat-button
+          type="button"
+          (click)="writeSummary()"
+          [disabled]="summ.status === 'writing'"
+          disabledInteractive
+        >
+          @switch (summ.status) {
+            @case ('writing') {
+              Writing the summary...
+            }
+            @case ('done') {
+              Write again
+            }
+            @default {
+              Write a summary
+            }
+          }
+        </button>
       </section>
 
       <div class="grid">

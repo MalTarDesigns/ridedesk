@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  input,
+  linkedSignal,
+  signal,
+} from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
@@ -43,6 +51,26 @@ export class WeeklyReportPage {
     { initialValue: { status: 'loading' } as ViewState<WeeklyReport> },
   );
 
+  /** The last report loaded, kept while the next week loads so the week links stay put. */
+  private readonly shown = linkedSignal<ViewState<WeeklyReport>, WeeklyReport | null>({
+    source: this.state,
+    computation: (state, previous) =>
+      state.status === 'done' ? state.value : (previous?.value ?? null),
+  });
+
+  protected readonly nav = computed(() => {
+    const report = this.shown();
+    if (!report) return null;
+    return {
+      previousWeek: report.previous_week,
+      nextWeek: report.next_week,
+      range: `${formatDay(report.starts_on, { month: 'short', day: 'numeric' })} to ${formatDay(
+        report.ends_on,
+        { month: 'short', day: 'numeric', year: 'numeric' },
+      )}`,
+    };
+  });
+
   protected readonly view = computed(() => {
     const state = this.state();
     if (state.status !== 'done') return null;
@@ -52,12 +80,6 @@ export class WeeklyReportPage {
     const response = report.response_time;
     return {
       week: report.week,
-      previousWeek: report.previous_week,
-      nextWeek: report.next_week,
-      range: `${formatDay(report.starts_on, { month: 'short', day: 'numeric' })} to ${formatDay(
-        report.ends_on,
-        { month: 'short', day: 'numeric', year: 'numeric' },
-      )}`,
       shows: (metric: string) => report.metrics.includes(metric),
       bookings: report.bookings.total,
       bySource: report.bookings.by_source.map((row) => ({

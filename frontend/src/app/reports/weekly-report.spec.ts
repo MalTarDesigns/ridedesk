@@ -95,6 +95,34 @@ describe('WeeklyReportPage', () => {
     expect(el().querySelector('.this-week')!.getAttribute('href')).toBe('/reports');
   });
 
+  it('keeps the week links, and the focus on them, while the next week loads', async () => {
+    await render(aWeeklyReport(), '2026-W49');
+    const next = el().querySelector<HTMLAnchorElement>('a[aria-label="Next week"]')!;
+    next.focus();
+
+    fixture.componentRef.setInput('week', '2026-W50');
+    await fixture.whenStable();
+    const request = http.expectOne((req) => req.url === URL);
+    expect(el().querySelector('mat-spinner')).not.toBeNull();
+    expect(next.isConnected).toBe(true);
+    expect(document.activeElement).toBe(next);
+
+    request.flush(
+      aWeeklyReport({
+        week: '2026-W50',
+        previous_week: '2026-W49',
+        next_week: '2026-W51',
+        starts_on: '2026-12-07',
+        ends_on: '2026-12-13',
+      }),
+    );
+    await fixture.whenStable();
+    expect(next.isConnected).toBe(true);
+    expect(document.activeElement).toBe(next);
+    expect(next.getAttribute('href')).toBe('/reports?week=2026-W51');
+    expect(el().querySelector('.range')!.textContent).toContain('Dec 7 to Dec 13, 2026');
+  });
+
   it('shows only the sections the business config lists', async () => {
     await render(aWeeklyReport({ metrics: ['bookings', 'revenue'] }));
 
@@ -105,19 +133,24 @@ describe('WeeklyReportPage', () => {
     expect(section('Rides per driver')).toBeUndefined();
   });
 
-  it('shows the summary when the AI writes one', async () => {
+  it('shows the summary when the AI writes one, and keeps the focus on the button', async () => {
     await render();
+    const write = button('Write a summary')!;
+    write.focus();
 
-    button('Write a summary')!.click();
+    write.click();
     await fixture.whenStable();
-    expect(button('Writing the summary')!.disabled).toBe(true);
+    expect(write.textContent).toContain('Writing the summary');
+    expect(write.getAttribute('aria-disabled')).toBe('true');
     const request = http.expectOne(`${URL}/summary?week=2026-W49`);
     expect(request.request.method).toBe('POST');
     request.flush({ week: '2026-W49', summary: 'A busy Tuesday.', fallback: false });
     await fixture.whenStable();
 
     expect(section('Summary')!.textContent).toContain('A busy Tuesday.');
-    expect(button('Write a summary')).toBeUndefined();
+    expect(write.isConnected).toBe(true);
+    expect(write.textContent).toContain('Write again');
+    expect(document.activeElement).toBe(write);
   });
 
   it('keeps every number on screen when the summary is unavailable', async () => {
