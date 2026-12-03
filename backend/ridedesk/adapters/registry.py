@@ -9,8 +9,10 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 import anthropic
+from sqlalchemy import create_engine
+from sqlalchemy.pool import NullPool
 
-from ridedesk.adapters.calendar import CalendarProvider, MockCalendar
+from ridedesk.adapters.calendar import CalendarProvider, DatabaseCalendar, MockCalendar
 from ridedesk.adapters.llm import AnthropicLlm, LlmClient, MockLlm
 from ridedesk.adapters.maps import MapsProvider, MockMaps
 from ridedesk.adapters.messages import EmailSender, MockEmail, MockSms, SmsSender
@@ -27,7 +29,18 @@ class ProviderNotConfiguredError(RuntimeError):
 
 
 MAPS: dict[str, Callable[[Settings], MapsProvider]] = {"mock": lambda _: MockMaps()}
-CALENDAR: dict[str, Callable[[Settings], CalendarProvider]] = {"mock": lambda _: MockCalendar()}
+
+
+def database_calendar(settings: Settings) -> DatabaseCalendar:
+    # NullPool: no idle connections to manage or dispose of. One short
+    # connection per availability check is plenty at this load.
+    return DatabaseCalendar(create_engine(settings.database_url, poolclass=NullPool))
+
+
+CALENDAR: dict[str, Callable[[Settings], CalendarProvider]] = {
+    "mock": lambda _: MockCalendar(),
+    "database": database_calendar,
+}
 EMAIL: dict[str, Callable[[Settings], EmailSender]] = {"mock": lambda _: MockEmail()}
 SMS: dict[str, Callable[[Settings], SmsSender]] = {"mock": lambda _: MockSms()}
 PAYMENTS: dict[str, Callable[[Settings], PaymentProvider]] = {"mock": lambda _: MockPayments()}

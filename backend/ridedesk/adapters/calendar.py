@@ -4,6 +4,11 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
+from sqlalchemy import Engine, exists, select
+from sqlalchemy.orm import Session
+
+from ridedesk.models.booking import HOLDS_CALENDAR, Booking
+
 
 class CalendarProvider(Protocol):
     """Availability per calendar. Each business has its own calendar id."""
@@ -50,3 +55,34 @@ class MockCalendar:
 
     def remove_event(self, calendar_id: str, event_id: str) -> None:
         self.calendars[calendar_id].pop(event_id, None)
+
+
+class DatabaseCalendar:
+    """Availability from the bookings table: no external calendar needed.
+
+    The calendar id is the business id. A time is taken when one of the
+    business's bookings in a holding status (HOLDS_CALENDAR) overlaps it, so
+    confirming, declining or cancelling a booking is what holds or frees time.
+    """
+
+    def __init__(self, engine: Engine) -> None:
+        self.engine = engine
+
+    def is_free(self, calendar_id: str, start: datetime, end: datetime) -> bool:
+        _check_window(start, end)
+        overlapping = exists().where(
+            Booking.business_id == uuid.UUID(calendar_id),
+            Booking.status.in_(HOLDS_CALENDAR),
+            Booking.pickup_at < end,
+            Booking.ride_ends_at > start,
+        )
+        with Session(self.engine) as session:
+            return not session.scalar(select(overlapping))
+
+    def add_event(self, calendar_id: str, start: datetime, end: datetime, title: str) -> str:
+        """Nothing to store: a booking's status already holds its time. Returns ""."""
+        _check_window(start, end)
+        return ""
+
+    def remove_event(self, calendar_id: str, event_id: str) -> None:
+        """Nothing to remove: declining or cancelling the booking frees its time."""

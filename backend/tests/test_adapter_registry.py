@@ -37,7 +37,7 @@ def test_the_provider_is_chosen_by_environment_variable(monkeypatch: pytest.Monk
 def test_an_unknown_provider_fails_at_startup_naming_the_setting(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("RIDEDESK_MAPS_PROVIDER", "google")
+    monkeypatch.setenv("RIDEDESK_MAPS_PROVIDER", "atlas")
 
     with pytest.raises(ValidationError) as caught:
         Settings()

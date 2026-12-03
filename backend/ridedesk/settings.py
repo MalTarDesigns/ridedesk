@@ -27,7 +27,9 @@ class Settings(BaseSettings):
 
     # Which implementation backs each external service. "mock" needs no keys.
     maps_provider: Literal["mock"] = "mock"
-    calendar_provider: Literal["mock"] = "mock"
+    # "database" reads availability from the bookings table, so it survives a
+    # restart. "mock" keeps events in memory, for tests.
+    calendar_provider: Literal["mock", "database"] = "database"
     email_provider: Literal["mock"] = "mock"
     sms_provider: Literal["mock"] = "mock"
     payments_provider: Literal["mock"] = "mock"

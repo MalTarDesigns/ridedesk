@@ -68,12 +68,18 @@ def client(database_url: str) -> Iterator[TestClient]:
 
 @pytest.fixture
 def api(database_url: str, tmp_path: Path) -> Iterator[Api]:
-    """The app with a test vertical, plus a copy of every real vertical file."""
+    """The app with a test vertical, plus a copy of every real vertical file.
+
+    It uses the in-memory calendar, so a test can hold time with add_event.
+    Tests of the database calendar build their own app.
+    """
     for real in (BACKEND_DIR / "verticals").glob("*.yaml"):
         (tmp_path / real.name).write_text(real.read_text())
     (tmp_path / f"{TEST_VERTICAL}.yaml").write_text(yaml.safe_dump(api_config()))
 
-    app = create_app(Settings(database_url=database_url, verticals_dir=tmp_path))
+    app = create_app(
+        Settings(database_url=database_url, verticals_dir=tmp_path, calendar_provider="mock")
+    )
     engine = create_engine(database_url)
     try:
         with TestClient(app, base_url="https://testserver") as test_client:
