@@ -1,6 +1,7 @@
 import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -45,3 +46,23 @@ def test_each_business_has_its_own_calendar() -> None:
 
     assert not is_available(calendar, busy, ride_window(PICKUP, None, None))
     assert is_available(calendar, other, ride_window(PICKUP, None, None))
+
+
+NY = ZoneInfo("America/New_York")
+
+
+@pytest.mark.parametrize(
+    ("pickup_at", "hours"),
+    [
+        # Fall back: 02:00 EDT becomes 01:00 EST, so the wall clock repeats an hour.
+        (datetime(2027, 11, 7, 0, 30, tzinfo=NY), Decimal(2)),
+        # Spring forward: 02:00 EST becomes 03:00 EDT, so the wall clock skips an hour.
+        (datetime(2027, 3, 14, 1, 30, tzinfo=NY), Decimal(2)),
+    ],
+)
+def test_ride_window_holds_real_hours_across_dst(pickup_at: datetime, hours: Decimal) -> None:
+    start, end = ride_window(pickup_at, None, hours)
+
+    assert start == pickup_at  # the same instant
+    assert start.utcoffset() == end.utcoffset() == timedelta(0)  # kept in UTC
+    assert end - start == timedelta(hours=2)
