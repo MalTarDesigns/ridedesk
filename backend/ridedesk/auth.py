@@ -12,6 +12,7 @@ import binascii
 import hashlib
 import hmac
 import secrets
+import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
@@ -123,15 +124,37 @@ def owner_for_token(session: Session, token: str, now: datetime) -> Owner | None
     ).first()
 
 
-def get_current_owner(
+def get_optional_owner(
     session: Annotated[Session, Depends(get_session)],
     token: Annotated[str | None, Cookie(alias=SESSION_COOKIE)] = None,
-) -> Owner:
+) -> Owner | None:
+    """The logged-in owner, or None for a public request."""
+    return owner_for_token(session, token, datetime.now(UTC)) if token else None
+
+
+MaybeOwnerDep = Annotated[Owner | None, Depends(get_optional_owner)]
+
+
+def get_current_owner(owner: MaybeOwnerDep) -> Owner:
     """The logged-in owner, or 401. Every dashboard route depends on this."""
-    owner = owner_for_token(session, token, datetime.now(UTC)) if token else None
     if owner is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not logged in")
     return owner
 
 
 OwnerDep = Annotated[Owner, Depends(get_current_owner)]
+
+
+def ensure_owns_business(owner: Owner, business_id: uuid.UUID) -> None:
+    """404 rather than 403, so another tenant's id is not confirmed to exist."""
+    if owner.business_id != business_id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No business with that id")
+
+
+def get_owned_business_id(business_id: uuid.UUID, owner: OwnerDep) -> uuid.UUID:
+    """The business in the path, once it is known to be the logged-in owner's."""
+    ensure_owns_business(owner, business_id)
+    return business_id
+
+
+OwnedBusinessIdDep = Annotated[uuid.UUID, Depends(get_owned_business_id)]

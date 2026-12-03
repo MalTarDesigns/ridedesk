@@ -1,9 +1,10 @@
 import uuid
 from datetime import UTC, datetime
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import BaseModel, ConfigDict
+from sqlalchemy import select
 
 from ridedesk.api.deps import (
     AdaptersDep,
@@ -12,6 +13,7 @@ from ridedesk.api.deps import (
     SessionDep,
     unprocessable,
 )
+from ridedesk.auth import MaybeOwnerDep, OwnedBusinessIdDep, ensure_owns_business
 from ridedesk.availability import is_available, ride_window
 from ridedesk.booking_form import FormError, validate_fields
 from ridedesk.config.schema import PICKUP_AT
@@ -28,7 +30,7 @@ JsonScalar = str | int | float | bool | None
 class BookingCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    # Phone bookings are the owner's: refused until owner auth exists (S-5).
+    # Phone bookings are the owner's, so `phone` needs him logged in.
     source: BookingSource = BookingSource.ONLINE
     # Keyed by the business's configured form fields.
     fields: dict[str, JsonScalar]
@@ -56,7 +58,7 @@ class BookingOut(BaseModel):
     status_code=status.HTTP_201_CREATED,
     response_model=BookingOut,
     responses={
-        status.HTTP_403_FORBIDDEN: {"description": "Only the owner may enter a phone booking"},
+        status.HTTP_401_UNAUTHORIZED: {"description": "A phone booking without the owner's login"},
         status.HTTP_404_NOT_FOUND: {"description": "No business with that id"},
         status.HTTP_409_CONFLICT: {"description": "The business is not free at that time"},
         status.HTTP_422_UNPROCESSABLE_CONTENT: {
@@ -70,16 +72,18 @@ def create_booking(
     config: ConfigDep,
     adapters: AdaptersDep,
     session: SessionDep,
+    owner: MaybeOwnerDep,
 ) -> BookingOut:
     """Save a booking request for the owner to review.
 
     A request that cannot be priced is still saved, without a quote and with a
     `missing_info` flag, so the owner can follow up instead of losing it.
+    Online requests are public. A phone booking needs the owner logged in.
     """
     if body.source == BookingSource.PHONE:
-        # S-5 adds owner auth and lets the logged-in owner through.
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the owner may enter a phone booking")
-
+        if owner is None:
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not logged in")
+        ensure_owns_business(owner, business.id)
     try:
         fields = validate_fields(config.form_fields, body.fields)
         details = trip_details_from_fields(fields)
@@ -125,4 +129,47 @@ def create_booking(
     )
     session.add(booking)
     session.commit()
+    return BookingOut.model_validate(booking)
+
+
+@router.get(
+    "/businesses/{business_id}/bookings",
+    response_model=list[BookingOut],
+    responses={
+        status.HTTP_401_UNAUTHORIZED: {"description": "Not logged in"},
+        status.HTTP_404_NOT_FOUND: {"description": "Not the logged-in owner's business"},
+    },
+)
+def list_bookings(
+    business_id: OwnedBusinessIdDep,
+    session: SessionDep,
+    start: datetime | None = None,
+    end: datetime | None = None,
+    limit: Annotated[int, Query(ge=1, le=500)] = 200,
+) -> list[BookingOut]:
+    """The owner's bookings by pickup time, optionally within [start, end)."""
+    query = select(Booking).where(Booking.business_id == business_id)
+    if start is not None:
+        query = query.where(Booking.pickup_at >= start)
+    if end is not None:
+        query = query.where(Booking.pickup_at < end)
+    rows = session.scalars(query.order_by(Booking.pickup_at, Booking.id).limit(limit))
+    return [BookingOut.model_validate(row) for row in rows]
+
+
+@router.get(
+    "/businesses/{business_id}/bookings/{booking_id}",
+    response_model=BookingOut,
+    responses={
+        status.HTTP_401_UNAUTHORIZED: {"description": "Not logged in"},
+        status.HTTP_404_NOT_FOUND: {"description": "No such booking for this owner"},
+    },
+)
+def get_booking(
+    business_id: OwnedBusinessIdDep, booking_id: uuid.UUID, session: SessionDep
+) -> BookingOut:
+    booking = session.get(Booking, booking_id)
+    # Scoped by business too, so a booking id from another tenant is simply not found.
+    if booking is None or booking.business_id != business_id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such booking")
     return BookingOut.model_validate(booking)

@@ -76,7 +76,7 @@ def api(database_url: str, tmp_path: Path) -> Iterator[Api]:
     app = create_app(Settings(database_url=database_url, verticals_dir=tmp_path))
     engine = create_engine(database_url)
     try:
-        with TestClient(app) as test_client:
+        with TestClient(app, base_url="https://testserver") as test_client:
             yield Api(test_client, app, engine, tmp_path)
     finally:
         engine.dispose()
