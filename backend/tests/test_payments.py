@@ -10,7 +10,8 @@ from typing import Any
 
 import pytest
 from pydantic import ValidationError
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ridedesk import payments as payments_module
@@ -30,6 +31,7 @@ from ridedesk.payments import (
     payment_instructions,
     payment_status,
     record_payment,
+    record_provider_payment,
 )
 from tests.test_messages import CUSTOMER, make_booking
 
@@ -629,3 +631,116 @@ def test_two_refunds_at_once_cannot_both_pass_the_paid_check(
     engine.dispose()
     assert outcomes == ["refunded", "refused"]
     assert net_paid(rows) == Decimal("0.00")
+
+
+# ---- payments a provider reported (S-13.AC-2) ----
+
+
+def record_card(session: Session, config: BusinessConfig, booking: Booking, event_id: str) -> bool:
+    return record_provider_payment(
+        session,
+        with_card(config),
+        booking,
+        method="card",
+        amount=Decimal("120.00"),
+        idempotency_key=f"stripe:{event_id}",
+        note="Stripe checkout cs_test_1",
+    )
+
+
+def test_a_provider_event_is_recorded_once(session: Session, car_service: BusinessConfig) -> None:
+    booking = make_booking(session, CUSTOMER, total="120.00")
+
+    assert record_card(session, car_service, booking, "evt_test_once") is True
+    assert record_card(session, car_service, booking, "evt_test_once") is False
+
+    [row] = booking_payments(session, booking)
+    assert (row.method, row.amount, row.currency, row.idempotency_key) == (
+        "card",
+        Decimal("120.00"),
+        "USD",
+        "stripe:evt_test_once",
+    )
+    assert payment_status([row], booking_total(booking)) == PaymentStatus.PAID_IN_FULL
+
+
+def test_the_database_refuses_a_second_row_for_one_provider_event(session: Session) -> None:
+    booking = make_booking(session, CUSTOMER, total="120.00")
+    for _ in range(2):
+        session.add(
+            Payment(
+                business_id=booking.business_id,
+                booking_id=booking.id,
+                kind=PaymentKind.PAYMENT,
+                method="card",
+                amount=Decimal(10),
+                currency="USD",
+                idempotency_key="stripe:evt_test_twice",
+            )
+        )
+
+    with pytest.raises(IntegrityError):
+        session.commit()
+    session.rollback()
+    stored = session.scalars(
+        select(Payment).where(Payment.idempotency_key == "stripe:evt_test_twice")
+    )
+    assert list(stored) == []
+
+
+def test_a_racing_duplicate_meets_the_unique_key_and_is_stored_once(
+    session: Session, car_service: BusinessConfig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    booking = make_booking(session, CUSTOMER, total="120.00")
+    assert record_card(session, car_service, booking, "evt_test_race") is True
+    # The other delivery looked before this one committed, so both of its
+    # checks (its own and record_payment's) saw nothing.
+    real = payments_module.payment_with_key
+    looks: list[str] = []
+
+    def payment_with_key(session: Session, booking: Booking, key: str) -> Payment | None:
+        looks.append(key)
+        return None if len(looks) <= 2 else real(session, booking, key)
+
+    monkeypatch.setattr(payments_module, "payment_with_key", payment_with_key)
+
+    record_card(session, car_service, booking, "evt_test_race")
+
+    assert len(looks) == 3  # looked twice, met the unique key, looked again
+    assert len(booking_payments(session, booking)) == 1
+
+
+def test_an_online_payment_needs_an_online_method_and_mark_paid_still_refuses_one(
+    session: Session, car_service: BusinessConfig
+) -> None:
+    booking = make_booking(session, CUSTOMER, total="120.00")
+    card = with_card(car_service)
+
+    with pytest.raises(PaymentError, match="not a manual payment method"):
+        record_payment(
+            session, card, booking, kind=PaymentKind.PAYMENT, method="card", amount=Decimal(10)
+        )
+    with pytest.raises(PaymentError, match="not a automatic payment method"):
+        record_provider_payment(
+            session,
+            card,
+            booking,
+            method="cash",
+            amount=Decimal(10),
+            idempotency_key="stripe:evt_test_cash",
+            note="",
+        )
+    assert booking_payments(session, booking) == []
+
+
+def test_an_online_methods_deposit_counts_toward_deposit_paid(car_service: BusinessConfig) -> None:
+    only_card = car_service.model_copy(
+        update={
+            "payment_methods": [
+                m.model_copy(update={"enabled": m.key == "card", "deposit_percent": Decimal(25)})
+                for m in car_service.payment_methods
+            ]
+        }
+    )
+
+    assert deposit_due(only_card, Decimal("120.00")) == Decimal("30.00")
