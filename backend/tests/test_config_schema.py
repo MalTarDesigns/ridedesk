@@ -376,5 +376,5 @@ def test_the_reminder_window_is_at_most_a_week(hours: int, valid: bool) -> None:
     if valid:
         assert validate_config(data, source="test").reminders.hours_before == hours
     else:
-        with pytest.raises(ConfigError, match="reminders.hours_before"):
+        with pytest.raises(ConfigError, match=r"reminders\.hours_before"):
             validate_config(data, source="test")
