@@ -5,7 +5,7 @@ For a Loom recording. Record the dashboard in a phone-sized window (375px wide) 
 ## Before you record
 
 - Run the app locally (README, "Run it locally") and seed the demo business with `seed-demo`.
-- Have three things ready: one online request waiting in the inbox (book it through the widget beforehand), one confirmed ride with no driver, and one driver added in Settings.
+- Have three things ready: one online request waiting in the inbox (book it through the widget beforehand), one confirmed ride with no driver, picking up within the next 24 hours (so the "Needs a driver" badge shows), and one driver added in Settings.
 - Have this note ready to paste or dictate: `Mr. Smith, JFK pickup Fri 9pm, 4 people, Escalade`.
 - Set `RIDEDESK_LLM_PROVIDER=anthropic` and `RIDEDESK_ANTHROPIC_API_KEY` on the backend. With the default mock, quick-add takes the fallback path and the AI log shows only failed calls.
 - Turn off notifications. Close other tabs.

@@ -14,6 +14,7 @@ Decided now, built later:
 - The eval results table stays a placeholder until the first run of the Evals workflow with a real key (S-17).
 - Cost per booking is a documented SQL query, not a CLI command: it is read once, by hand, and needs nothing a query cannot do. A command can come later if the number is wanted on a schedule.
 - The license is the owner's choice; the README says "to be decided".
+- Follow-up: quote line labels from `pricing.py` name the vehicle class by its key ("Airport flat rate (JFK, sedan)"). They should use the configured label ("Luxury sedan"); pricing is left unchanged in S-20.
 
 Review changes (PR #21 review, 3 December 2026):
 - H1: the funeral home example quotes its pickup label, so it is valid YAML. A one-off script read the README's YAML, put its sections over `car_service.yaml` and validated the result with `BusinessConfig` (transcript in `tmp/s20-funeral-home-check.txt`).
@@ -30,6 +31,7 @@ Review changes (PR #21 review, 3 December 2026):
 - L9: the docs say "the owner" and "they", not "he".
 - L11: the fresh-clone date is written "3 December 2026".
 - L13: the widget was rebuilt and measured: 167,072 bytes, 55,005 bytes gzipped.
+- L2, L3, L4, L6, L7, L10: the reviewer's wording for the Neon cost floor, the approval gate (online requests only), the in-memory limits (per address), Claude's four jobs (README AI intake made consistent), the demo's "Needs a driver" set-up, and the widget caption.
 - L14: the Notion ticket links in `backlog.md` are replaced with "Notion (internal)".
 - The screenshots were retaken on a fresh database, with the new business name and option labels.
 

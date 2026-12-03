@@ -74,7 +74,7 @@ Screenshots at 375px, the width the owner uses on their phone. The data is made 
 | ![Inbox with an online request waiting for approval](img/readme/inbox.png) | ![Settings, prices](img/readme/settings-prices.png) |
 | **Inbox.** Online requests wait for approval, with the exact confirmation that will be sent. | **Settings.** Prices, payment methods, hours and message wording, validated before saving. |
 | ![Weekly report](img/readme/weekly-report.png) | ![The booking widget on a plain web page, showing an instant estimate](img/readme/widget.png) |
-| **Weekly report.** Bookings, revenue, payments by method, response time. Also as a PDF. | **Widget.** One script tag on any website, with an instant estimate. |
+| **Weekly report.** Bookings, revenue, payments by method, response time. Also as a PDF. | **Widget.** One script tag and one element on any website, with an instant estimate. |
 
 ## Run it locally
 
@@ -533,7 +533,7 @@ For an online request that matches the business's `agent.unusual` rules (chosen 
 
 ### AI intake
 
-Claude does one job in the booking flow: it reads a messy request into booking fields. Everything around that call is plain code (`backend/ridedesk/intake.py`).
+Claude does four small jobs: it reads a free-text request into booking fields, drafts a reply for an unusual online request, suggests flags, and writes an optional two or three sentence summary of the weekly report. This section covers the first. Everything around that call is plain code (`backend/ridedesk/intake.py`).
 
 - **Only the owner may call it.** Each parse is a paid model call, so the endpoint needs the owner's session: 401 without it, 404 for another business, like phone bookings.
 - **The form is the schema.** The prompt lists the business's configured `form_fields`, and the model answers in one fixed shape (key, value, confidence). Code then checks each value against its field exactly as a submitted booking is checked. A value that does not fit, a value below 0.6 confidence, or a field the model calls ambiguous is listed in `unclear` for the owner to check. Keys that are not on the form are dropped.

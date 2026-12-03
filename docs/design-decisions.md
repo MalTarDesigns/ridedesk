@@ -4,7 +4,7 @@ The decisions behind RideDesk, one section each, written to be said out loud in 
 
 ## 1. Code first, AI only for messy input
 
-**Decision.** Pricing, availability, validation, flags, messages, payments and reports are plain code. Claude does three jobs: it reads a free-text request into booking fields, drafts a reply for an unusual online request, and suggests flags. It also writes an optional two or three sentence summary of the weekly report.
+**Decision.** Pricing, availability, validation, flags, messages, payments and reports are plain code. Claude does four small jobs: it reads a free-text request into booking fields, drafts a reply for an unusual online request, suggests flags, and writes an optional two or three sentence summary of the weekly report.
 
 **Considered.** An agent that runs the whole booking conversation and calls tools for quotes and the calendar.
 
@@ -33,7 +33,7 @@ The decisions behind RideDesk, one section each, written to be said out loud in 
 
 ## 3. The approval gate
 
-**Decision.** Nothing reaches a customer for an online request until the owner approves it. Approval is the only code path that sends the confirmation. Phone bookings skip the gate, because the owner is the one entering them.
+**Decision.** Nothing reaches a customer for an online request until the owner approves it. For an online request, approval is the only code path that sends anything. Phone bookings skip the gate, because the owner is the one entering them.
 
 **Considered.** Auto-confirming requests that look normal.
 
@@ -160,7 +160,7 @@ The decisions behind RideDesk, one section each, written to be said out loud in 
 
 **Considered.** Cloud SQL `db-f1-micro`.
 
-**Why.** RideDesk is idle most of the day. Neon scales to zero and was estimated at about $7 a month on Launch, against about $9.45 for the smallest Cloud SQL instance, which bills every hour. Restoring to a point in time is a branch, not a new instance.
+**Why.** RideDesk is idle most of the day. Neon scales to zero and was estimated at a floor of about $6.80 a month on Launch (more with real use), against about $9.45 for the smallest Cloud SQL instance, which bills every hour. Restoring to a point in time is a branch, not a new instance.
 
 **Trade-off.** A second vendor and bill, a password in a connection string instead of IAM, and a resume delay of a few hundred milliseconds after five idle minutes.
 
@@ -168,7 +168,7 @@ The decisions behind RideDesk, one section each, written to be said out loud in 
 
 ## 14. Rate limits per process, and a single instance
 
-**Decision.** The login throttle and the public widget limits count in the server process's memory. Production runs one API instance (`--max-instances=1`).
+**Decision.** The login throttle and the per-address widget limits count in the server process's memory. Production runs one API instance (`--max-instances=1`).
 
 **Considered.** Counting in Postgres or Redis.
 
