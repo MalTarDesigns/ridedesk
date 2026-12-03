@@ -136,7 +136,7 @@ The decisions behind RideDesk, one section each, written to be said out loud in 
 
 **Considered.** Tailwind.
 
-**Why.** Material is the standard on Angular teams, and its components are accessible out of the box: labelled fields, focus handling, keyboard support. The owner runs his business from his phone, so the phone layout comes first.
+**Why.** Material is the standard on Angular teams, and its components are accessible out of the box: labelled fields, focus handling, keyboard support. The owner runs the business from their phone, so the phone layout comes first.
 
 **Trade-off.** Material's look is recognisable, and its bundle is larger than hand-written components.
 
