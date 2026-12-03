@@ -241,6 +241,26 @@ Claude does one job in the booking flow so far: it reads a messy request into bo
 
 The mock LLM is the default, and every test uses it. To call Claude, set `RIDEDESK_LLM_PROVIDER=anthropic` and `RIDEDESK_ANTHROPIC_API_KEY`. `RIDEDESK_LLM_MODEL` picks the model (default `claude-sonnet-5-5`) and `RIDEDESK_LLM_TIMEOUT_SECONDS` bounds the wait (default 20).
 
+### Evals
+
+The parser is measured on 30 hand-labelled requests in `backend/evals/car_service.yaml`: shorthand, typos, relative dates, missing fields, multiple stops, price and payment mentioned or not, and spam. Each sample lists the fields it should produce and the required fields it should report missing. The file fixes "now" and the timezone, so "tomorrow" means the same date on every run.
+
+```bash
+cd backend
+RIDEDESK_LLM_PROVIDER=anthropic RIDEDESK_ANTHROPIC_API_KEY=... \
+  uv run python -m ridedesk.evals evals/car_service.yaml
+```
+
+The samples go through the real parse service, as the endpoint calls it, and the command prints accuracy per field as a Markdown table, the share of samples with the right missing list, token use, cost, and every miss. No database is needed. With the default mock provider every call falls back, so the command still runs (and scores 0%), which is how the tests smoke-test it.
+
+Scoring rules, unit-tested in `backend/tests/test_evals.py`: datetimes match on the same instant, numbers by value, select values and emails ignoring case, phones on digits, and text and addresses when every expected word is present (a sample can list several accepted answers, such as "JFK T4" and "JFK Terminal 4"). A field counts only when the sample expects it or the parse returns it, so absent optional fields do not pad the score. Free-text notes are not scored.
+
+The **Evals** GitHub Actions workflow runs the same command on manual trigger only, with the key from the `ANTHROPIC_API_KEY` repository secret, and posts the report to the run summary.
+
+### Eval results
+
+No results yet. The table is filled in from the first run of the Evals workflow once an Anthropic API key is available.
+
 ## Dashboard
 
 The owner's app is an Angular workspace in `frontend/`: standalone components, signals, the built-in control flow, strict TypeScript, zoneless change detection and `OnPush` throughout. It has a login screen, the upcoming bookings list (with an All or Unassigned filter kept in the URL, and a "Needs a driver" badge), a month calendar, a booking detail screen where one tap on a driver assigns him and another sends him the ride details by text or email, the inbox, where the owner approves, edits then approves, or declines online requests and sends or skips the reminders waiting for approval, the weekly report, and Settings: prices, payment methods, business hours, messages and the driver list, one page each. `BookingsApi` is the typed client for the endpoints above.
