@@ -1,5 +1,15 @@
 import { HttpErrorResponse, HttpStatusCode } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
@@ -10,6 +20,9 @@ import { AuthService } from '../core/auth.service';
 import { Reminder, ReminderOutcome, RemindersApi } from './reminders-api';
 
 type Action = 'approve' | 'skip';
+
+// The API's 409 for a reminder already sent or skipped, which leaves the list.
+const ALREADY_HANDLED = /already (sent|skipped|failed)/;
 
 /**
  * Reminders waiting for the owner: send or skip each one.
@@ -28,6 +41,9 @@ export class ReminderQueue {
   private readonly api = inject(RemindersApi);
   // The route guard only lets a logged-in owner in, so the owner is set here.
   protected readonly owner = inject(AuthService).owner;
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+  private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
 
   // Bumped by "Try again"; switchMap drops a request still in flight.
   private readonly reload = signal(0);
@@ -46,8 +62,8 @@ export class ReminderQueue {
 
   /** Reminders sent or skipped since the list loaded, so they leave it. */
   private readonly handled = signal<ReadonlySet<string>>(new Set());
-  /** The reminder whose action is in flight, so its buttons are disabled. */
-  protected readonly busy = signal<string | null>(null);
+  /** Reminders with an action in flight, so their buttons are disabled. */
+  protected readonly busy = signal<ReadonlySet<string>>(new Set());
   /** An action that failed, shown on its card. */
   protected readonly cardErrors = signal<Readonly<Record<string, string>>>({});
   /** What the last action did, read out by screen readers. */
@@ -63,7 +79,7 @@ export class ReminderQueue {
   });
 
   protected act(reminder: Reminder, action: Action): void {
-    this.busy.set(reminder.id);
+    this.setBusy(reminder.id, true);
     this.setCardError(reminder.id, null);
     const businessId = this.owner()!.business_id;
     const request =
@@ -72,19 +88,50 @@ export class ReminderQueue {
         : this.api.skip(businessId, reminder.id);
     request.subscribe({
       next: (outcome) => {
-        this.busy.set(null);
-        this.handled.update((ids) => new Set([...ids, reminder.id]));
-        this.notice.set(describe(outcome));
+        this.setBusy(reminder.id, false);
+        this.remove(reminder.id, describe(outcome));
       },
       error: (error: unknown) => {
-        this.busy.set(null);
-        this.setCardError(reminder.id, explain(error));
+        this.setBusy(reminder.id, false);
+        const message = explain(error);
+        // Sent or skipped already (another tab, or the job): it has nothing left to do here.
+        if (ALREADY_HANDLED.test(message)) this.remove(reminder.id, message);
+        else this.setCardError(reminder.id, message);
       },
+    });
+  }
+
+  /** Take a card off the list, say what happened, and move focus to the next card. */
+  private remove(id: string, notice: string): void {
+    const ids = this.reminders().map((reminder) => reminder.id);
+    const at = ids.indexOf(id);
+    const next = ids[at + 1] ?? ids[at - 1] ?? null;
+    this.handled.update((handled) => new Set([...handled, id]));
+    this.notice.set(notice);
+    // The focused button is gone with its card; focus the neighbour, or the heading.
+    afterNextRender(
+      () => {
+        const target = next
+          ? this.host.nativeElement.querySelector<HTMLElement>(`#reminder-card-${next}`)
+          : null;
+        (target ?? this.heading().nativeElement).focus();
+      },
+      { injector: this.injector },
+    );
+  }
+
+  private setBusy(id: string, busy: boolean): void {
+    this.busy.update((ids) => {
+      const next = new Set(ids);
+      if (busy) next.add(id);
+      else next.delete(id);
+      return next;
     });
   }
 
   protected retry(): void {
     this.handled.set(new Set());
+    this.busy.set(new Set());
     this.cardErrors.set({});
     this.notice.set('');
     this.reload.update((n) => n + 1);

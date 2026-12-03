@@ -5,6 +5,14 @@ h2 {
   font-size: var(--rd-font-size-lg);
 }
 
+h2,
+.card {
+  &:focus-visible {
+    outline: calc(var(--rd-border-width) * 2) solid var(--rd-color-primary);
+    outline-offset: var(--rd-space-1);
+  }
+}
+
 .intro {
   margin: 0 0 var(--rd-space-2);
   color: var(--rd-color-text-muted);

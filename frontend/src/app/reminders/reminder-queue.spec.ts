@@ -144,6 +144,74 @@ describe('ReminderQueue', () => {
     );
   });
 
+  it('talks about upcoming rides, not only tomorrow', async () => {
+    const fixture = await render([]);
+
+    const text = fixture.nativeElement.textContent;
+    expect(text).toContain('Reminders for upcoming rides wait here');
+    expect(text).toContain('No reminders waiting.');
+    expect(text).not.toContain('tomorrow');
+  });
+
+  it('moves focus to the next card, then to the heading once the list is empty', async () => {
+    const fixture = await render([aReminder(), aReminder({ id: 'r-2' })]);
+    const root: HTMLElement = fixture.nativeElement;
+
+    buttons(root, 'Send')[0].click();
+    http
+      .expectOne('/v1/businesses/b-1/reminders/r-1/approve')
+      .flush({ id: 'r-1', status: 'sent', recipient: 'ada@example.com', error: null });
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(root.querySelector('#reminder-card-r-2'));
+
+    buttons(root, 'Skip')[0].click();
+    http
+      .expectOne('/v1/businesses/b-1/reminders/r-2/skip')
+      .flush({ id: 'r-2', status: 'skipped', recipient: 'ada@example.com', error: null });
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(root.querySelector('h2'));
+  });
+
+  it('keeps each card busy on its own while two actions are in flight', async () => {
+    const fixture = await render([aReminder(), aReminder({ id: 'r-2' })]);
+    const root: HTMLElement = fixture.nativeElement;
+
+    buttons(root, 'Send')[0].click();
+    buttons(root, 'Skip')[1].click();
+    await fixture.whenStable();
+    expect(buttons(root, 'Send').map((b) => b.disabled)).toEqual([true, true]);
+
+    http
+      .expectOne('/v1/businesses/b-1/reminders/r-1/approve')
+      .flush({ id: 'r-1', status: 'sent', recipient: 'ada@example.com', error: null });
+    await fixture.whenStable();
+    // r-1 is gone; r-2 is still waiting for its own answer.
+    expect(buttons(root, 'Skip').map((b) => b.disabled)).toEqual([true]);
+
+    http
+      .expectOne('/v1/businesses/b-1/reminders/r-2/skip')
+      .flush({ id: 'r-2', status: 'skipped', recipient: 'ada@example.com', error: null });
+    await fixture.whenStable();
+    expect(root.querySelectorAll('.card')).toHaveLength(0);
+  });
+
+  it('drops a card that was already sent or skipped elsewhere, and says so', async () => {
+    const fixture = await render([aReminder(), aReminder({ id: 'r-2' })]);
+    const root: HTMLElement = fixture.nativeElement;
+
+    buttons(root, 'Send')[0].click();
+    http
+      .expectOne('/v1/businesses/b-1/reminders/r-1/approve')
+      .flush({ detail: 'This reminder is already sent' }, { status: 409, statusText: 'Conflict' });
+    await fixture.whenStable();
+
+    expect(root.querySelectorAll('.card')).toHaveLength(1);
+    expect(root.querySelector('[role="status"]')!.textContent).toContain(
+      'This reminder is already sent.',
+    );
+    expect(document.activeElement).toBe(root.querySelector('#reminder-card-r-2'));
+  });
+
   it('shows a load error with a way to try again', async () => {
     TestBed.configureTestingModule({ providers: dashboardProviders() });
     http = TestBed.inject(HttpTestingController);

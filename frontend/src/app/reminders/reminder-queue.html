@@ -1,6 +1,6 @@
 <section aria-labelledby="reminders-title">
-  <h2 id="reminders-title">Reminders to approve</h2>
-  <p class="intro">Reminders for tomorrow's rides wait here until you send or skip them.</p>
+  <h2 #heading id="reminders-title" tabindex="-1">Reminders to approve</h2>
+  <p class="intro">Reminders for upcoming rides wait here until you send or skip them.</p>
 
   <p class="notice" role="status">{{ notice() }}</p>
 
@@ -18,7 +18,12 @@
     @case ('done') {
       <ul class="list" aria-label="Reminders to approve">
         @for (reminder of reminders(); track reminder.id) {
-          <li class="card" [attr.aria-labelledby]="'reminder-' + reminder.id">
+          <li
+            class="card"
+            tabindex="-1"
+            [id]="'reminder-card-' + reminder.id"
+            [attr.aria-labelledby]="'reminder-' + reminder.id"
+          >
             <p class="when" [id]="'reminder-' + reminder.id">Ride {{ reminder.when }}</p>
             <p class="to">To {{ reminder.recipient }}</p>
             <div class="message">
@@ -34,7 +39,7 @@
               <button
                 mat-flat-button
                 type="button"
-                [disabled]="busy() === reminder.id"
+                [disabled]="busy().has(reminder.id)"
                 (click)="act(reminder, 'approve')"
               >
                 Send
@@ -42,7 +47,7 @@
               <button
                 mat-stroked-button
                 type="button"
-                [disabled]="busy() === reminder.id"
+                [disabled]="busy().has(reminder.id)"
                 (click)="act(reminder, 'skip')"
               >
                 Skip
@@ -50,7 +55,9 @@
             </div>
           </li>
         } @empty {
-          <li class="rd-notice">No reminders waiting. Rides due tomorrow show up here.</li>
+          <li class="rd-notice">
+            No reminders waiting. Reminders for upcoming rides show up here.
+          </li>
         }
       </ul>
     }
