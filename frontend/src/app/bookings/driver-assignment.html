@@ -1,0 +1,55 @@
+<p class="rd-visually-hidden" role="status">{{ announcement() }}</p>
+
+@let d = drivers();
+@switch (d.status) {
+  @case ('loading') {
+    <mat-spinner diameter="24" aria-label="Loading drivers" />
+  }
+  @case ('error') {
+    <p class="error" role="alert">{{ d.message }}</p>
+  }
+  @case ('done') {
+    @if (options().length) {
+      @if (!booking().driver_id) {
+        <p class="muted">Not assigned yet. Tap a driver to put him on this ride.</p>
+      }
+      <mat-button-toggle-group
+        class="drivers"
+        vertical
+        aria-label="Driver for this ride"
+        [value]="booking().driver_id"
+        [disabled]="saving()"
+        (change)="assign($event.value)"
+      >
+        @for (driver of options(); track driver.id) {
+          <mat-button-toggle [value]="driver.id" [disabled]="!driver.active">
+            {{ driver.name }}
+            @if (!driver.active) {
+              (inactive)
+            }
+          </mat-button-toggle>
+        }
+      </mat-button-toggle-group>
+      @if (booking().driver_id) {
+        <button
+          mat-button
+          type="button"
+          class="unassign"
+          [disabled]="saving()"
+          (click)="assign(null)"
+        >
+          Unassign
+        </button>
+      }
+    } @else {
+      <p class="muted">
+        Not assigned yet. You have no drivers to choose from:
+        <a routerLink="/settings/drivers">add one in Settings</a>.
+      </p>
+    }
+  }
+}
+
+@if (error(); as message) {
+  <p class="error" role="alert">{{ message }}</p>
+}

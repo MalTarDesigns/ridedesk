@@ -1,5 +1,6 @@
 import { HttpTestingController } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { Router } from '@angular/router';
 import { aBooking } from '../testing/fixtures';
 import { dashboardProviders } from '../testing/providers';
 import { BOOKINGS_LIMIT } from './bookings-api';
@@ -8,10 +9,11 @@ import { BookingsList } from './bookings-list';
 describe('BookingsList', () => {
   let http: HttpTestingController;
 
-  async function render() {
+  async function render(unassigned?: string) {
     TestBed.configureTestingModule({ providers: dashboardProviders() });
     http = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(BookingsList);
+    if (unassigned) fixture.componentRef.setInput('unassigned', unassigned);
     await fixture.whenStable();
     return fixture;
   }
@@ -82,5 +84,45 @@ describe('BookingsList', () => {
 
     expect(fixture.nativeElement.querySelector('[role="alert"]')).toBeNull();
     expect(fixture.nativeElement.textContent).toContain('Ada Lovelace');
+  });
+
+  it('shows a warning badge only on rides the API says need a driver', async () => {
+    const fixture = await render();
+    http
+      .expectOne(listUrl)
+      .flush([aBooking({ needs_driver: true }), aBooking({ id: 'k-2', needs_driver: false })]);
+    await fixture.whenStable();
+
+    const cards = fixture.nativeElement.querySelectorAll('app-booking-card a');
+    expect(cards[0].textContent).toContain('Needs a driver');
+    expect(cards[1].textContent).not.toContain('Needs a driver');
+  });
+
+  it('asks for unassigned rides only when the URL says so', async () => {
+    const fixture = await render('true');
+    const request = http.expectOne(listUrl);
+    expect(request.request.params.get('unassigned')).toBe('true');
+    request.flush([]);
+    await fixture.whenStable();
+
+    const checked = fixture.nativeElement.querySelector(
+      'mat-button-toggle button[aria-checked="true"]',
+    );
+    expect(checked.textContent.trim()).toBe('Unassigned');
+    expect(fixture.nativeElement.textContent).toContain('Every upcoming ride has a driver.');
+  });
+
+  it('puts the Unassigned filter in the URL, so going back keeps it', async () => {
+    const fixture = await render();
+    expect(http.expectOne(listUrl).request.params.has('unassigned')).toBe(false);
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+
+    const [, unassigned] = fixture.nativeElement.querySelectorAll('mat-button-toggle button');
+    unassigned.click();
+
+    expect(navigate).toHaveBeenCalledWith(
+      [],
+      expect.objectContaining({ queryParams: { unassigned: 'true' }, replaceUrl: true }),
+    );
   });
 });

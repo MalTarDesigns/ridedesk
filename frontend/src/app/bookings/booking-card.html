@@ -10,6 +10,9 @@
     <span class="pickup">{{ v.pickup }}</span>
   }
   <span class="tags">
+    @if (b.needs_driver) {
+      <span class="rd-tag" data-tone="warning">Needs a driver</span>
+    }
     <span class="rd-tag" [attr.data-status]="b.status">{{ v.status }}</span>
     <span class="rd-tag">{{ v.source }}</span>
     @for (flag of b.flags; track flag.key) {

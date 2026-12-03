@@ -1,12 +1,24 @@
 @use 'tokens';
 
-h1 {
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--rd-space-2);
   margin-bottom: var(--rd-space-4);
+}
+
+h1 {
   font-size: var(--rd-font-size-lg);
 }
 
 .rd-notice {
   margin-bottom: var(--rd-space-3);
+}
+
+.filter mat-button-toggle {
+  min-height: var(--rd-touch-target);
 }
 
 .list {

@@ -1,6 +1,6 @@
 import { HttpTestingController } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { aBooking } from '../testing/fixtures';
+import { aBooking, aDriver } from '../testing/fixtures';
 import { dashboardProviders } from '../testing/providers';
 import { BookingDetail } from './booking-detail';
 import { BookingNotice } from './booking-notice';
@@ -24,6 +24,8 @@ describe('BookingDetail', () => {
     const fixture = await render();
     http.expectOne('/v1/businesses/b-1/bookings/k-1').flush(aBooking());
     await fixture.whenStable();
+    http.expectOne('/v1/businesses/b-1/drivers').flush([]);
+    await fixture.whenStable();
     const text: string = fixture.nativeElement.textContent;
 
     expect(fixture.nativeElement.querySelector('h1').textContent).toContain('Ada Lovelace');
@@ -42,6 +44,7 @@ describe('BookingDetail', () => {
     const fixture = await render();
     http.expectOne('/v1/businesses/b-1/bookings/k-1').flush(aBooking({ quote: null, flags: [] }));
     await fixture.whenStable();
+    http.expectOne('/v1/businesses/b-1/drivers').flush([]);
 
     expect(fixture.nativeElement.textContent).toContain('No quote yet');
     expect(fixture.nativeElement.textContent).not.toContain('Needs a look');
@@ -105,5 +108,23 @@ describe('BookingDetail', () => {
     expect(fixture.nativeElement.querySelector('[role="alert"]').textContent).toContain(
       'could not be loaded',
     );
+  });
+
+  it('warns about a ride that needs a driver, and drops the warning once one is assigned', async () => {
+    const fixture = await render();
+    http.expectOne('/v1/businesses/b-1/bookings/k-1').flush(aBooking({ needs_driver: true }));
+    await fixture.whenStable();
+    http.expectOne('/v1/businesses/b-1/drivers').flush([aDriver()]);
+    await fixture.whenStable();
+    const summary = () => fixture.nativeElement.querySelector('.summary').textContent;
+    expect(summary()).toContain('Needs a driver');
+
+    fixture.nativeElement.querySelector('mat-button-toggle button').click();
+    http
+      .expectOne('/v1/businesses/b-1/bookings/k-1/driver')
+      .flush(aBooking({ driver_id: 'd-1', needs_driver: false }));
+    await fixture.whenStable();
+
+    expect(summary()).not.toContain('Needs a driver');
   });
 });

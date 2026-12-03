@@ -1,6 +1,18 @@
 <app-quick-add />
 
-<h1>Upcoming bookings</h1>
+<header class="head">
+  <h1>Upcoming bookings</h1>
+  <mat-button-toggle-group
+    class="filter"
+    aria-label="Show"
+    hideSingleSelectionIndicator
+    [value]="onlyUnassigned() ? 'unassigned' : 'all'"
+    (change)="showUnassigned($event.value === 'unassigned')"
+  >
+    <mat-button-toggle value="all">All</mat-button-toggle>
+    <mat-button-toggle value="unassigned">Unassigned</mat-button-toggle>
+  </mat-button-toggle-group>
+</header>
 
 @let s = state();
 @switch (s.status) {
@@ -23,7 +35,13 @@
       @for (booking of s.value; track booking.id) {
         <li><app-booking-card [booking]="booking" [timeZone]="owner()!.timezone" /></li>
       } @empty {
-        <li class="rd-notice">No upcoming bookings yet. New requests show up here.</li>
+        <li class="rd-notice">
+          @if (onlyUnassigned()) {
+            Every upcoming ride has a driver.
+          } @else {
+            No upcoming bookings yet. New requests show up here.
+          }
+        </li>
       }
     </ul>
   }

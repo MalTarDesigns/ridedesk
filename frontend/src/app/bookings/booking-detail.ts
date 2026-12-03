@@ -5,6 +5,7 @@ import {
   computed,
   inject,
   input,
+  linkedSignal,
 } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
@@ -25,12 +26,13 @@ import {
 } from './booking';
 import { BookingNotice } from './booking-notice';
 import { BookingsApi } from './bookings-api';
+import { DriverAssignment } from './driver-assignment';
 import { toViewState } from './load-state';
 
-/** Everything about one booking: what the customer sent, the quote, flags and timestamps. */
+/** Everything about one booking: what the customer sent, the quote, flags, driver and timestamps. */
 @Component({
   selector: 'app-booking-detail',
-  imports: [RouterLink, MatButtonModule, MatProgressSpinnerModule],
+  imports: [RouterLink, MatButtonModule, MatProgressSpinnerModule, DriverAssignment],
   templateUrl: './booking-detail.html',
   styleUrl: './booking-detail.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -54,12 +56,14 @@ export class BookingDetail {
     inject(DestroyRef).onDestroy(() => this.notices.clear());
   }
 
-  protected readonly state = toSignal(
+  private readonly loaded = toSignal(
     toObservable(this.id).pipe(
       switchMap((id) => toViewState(this.api.get(this.owner()!.business_id, id))),
     ),
     { initialValue: { status: 'loading' } as ViewState<Booking> },
   );
+  /** The loaded booking, replaced by the saved one when its driver changes. */
+  protected readonly state = linkedSignal(() => this.loaded());
 
   protected readonly view = computed(() => {
     const state = this.state();
@@ -72,6 +76,7 @@ export class BookingDetail {
       status: booking.status,
       statusLabel: STATUS_LABELS[booking.status],
       source: SOURCE_LABELS[booking.source],
+      needsDriver: booking.needs_driver,
       pickupAt: formatDateTime(booking.pickup_at, zone),
       fields: Object.entries(booking.fields)
         .filter(([, value]) => value !== null && value !== '')
@@ -98,6 +103,10 @@ export class BookingDetail {
       ],
     };
   });
+
+  protected driverChanged(booking: Booking): void {
+    this.state.set({ status: 'done', value: booking });
+  }
 }
 
 function show(value: FieldValue): string {
