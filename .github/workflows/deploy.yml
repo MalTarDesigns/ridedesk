@@ -1,0 +1,68 @@
+name: Deploy
+
+# Deploys the API to Cloud Run on every merge to main. Setup is in docs/deploy.md.
+#
+# Switched off until production is configured: the job runs only when the
+# repository variable DEPLOY_ENABLED is "true", so merges before then show the
+# deploy as skipped instead of failed. It is a repository variable because
+# environment variables cannot be read in a job-level `if`. Every other id comes
+# from the `production` environment's variables. App secrets live in Secret
+# Manager and are attached to the service once, so this workflow never sees one.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  backend:
+    if: vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    permissions:
+      contents: read
+      id-token: write  # Workload Identity Federation, no service account keys
+    env:
+      REGION: ${{ vars.GCP_REGION }}
+      SERVICE: ${{ vars.CLOUD_RUN_SERVICE }}
+      MIGRATE_JOB: ${{ vars.MIGRATE_JOB }}
+      IMAGE: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.GCP_ARTIFACT_REPO }}/backend:${{ github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093  # v3.0.0
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db  # v3.0.1
+
+      - name: Build and push the image
+        run: |
+          gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
+          docker build -f backend/Dockerfile.prod -t "$IMAGE" backend
+          docker push "$IMAGE"
+
+      # The old revision keeps serving while this runs, so migrations must stay
+      # backward compatible with it (add first, remove in a later release).
+      - name: Run the migrations
+        run: |
+          gcloud run jobs update "$MIGRATE_JOB" --image "$IMAGE" --region "$REGION" --quiet
+          gcloud run jobs execute "$MIGRATE_JOB" --region "$REGION" --wait
+
+      - name: Deploy the API
+        run: gcloud run deploy "$SERVICE" --image "$IMAGE" --region "$REGION" --quiet
+
+      - name: Check the live health endpoint
+        run: |
+          url=$(gcloud run services describe "$SERVICE" --region "$REGION" --format 'value(status.url)')
+          curl --fail --silent --show-error --retry 5 --retry-delay 3 --retry-all-errors "$url/v1/health"
