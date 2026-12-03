@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from ridedesk.auth import verify_password
 from ridedesk.cli import DEMO_SLUG, config_failures, main
+from ridedesk.config.loader import load_vertical
 from ridedesk.models import Business, BusinessConfigOverride, Owner
 from ridedesk.settings import Settings
 from tests.factories import suite_settings
@@ -128,6 +129,23 @@ def test_seed_demo_creates_the_demo_business_and_owner_once(
     business = db.scalars(select(Business).where(Business.slug == DEMO_SLUG)).one()
     owners = db.scalar(select(func.count()).where(Owner.business_id == business.id))
     assert owners == 1
+
+
+def test_seed_demo_names_the_business_from_its_vertical(settings: Settings, db: Session) -> None:
+    assert main(SEED, settings) == 0
+
+    business = db.scalars(select(Business).where(Business.slug == DEMO_SLUG)).one()
+    # The dashboard header then shows the same name as the widget.
+    assert business.name == load_vertical("car_service", settings.verticals_dir).profile.name
+
+
+def test_seed_demo_refuses_an_unknown_vertical(
+    settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code = main(["seed-demo", "--vertical", "no_such_vertical"], settings)
+
+    assert code == 1
+    assert "no_such_vertical" in capsys.readouterr().err
 
 
 def test_check_configs_names_each_business_whose_merged_config_fails(
