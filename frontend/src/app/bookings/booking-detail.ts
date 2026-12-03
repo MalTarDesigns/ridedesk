@@ -16,8 +16,8 @@ import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { RouterLink } from '@angular/router';
-import { catchError, map, of, switchMap } from 'rxjs';
-import { BookingFormApi } from '../booking-form/booking-form-api';
+import { catchError, of, switchMap } from 'rxjs';
+import { BookingFormApi, optionLabel } from '../booking-form/booking-form-api';
 import { Outcome, RequestActions, outcomeMessage } from '../inbox/request-actions';
 import { AuthService } from '../core/auth.service';
 import {
@@ -95,6 +95,8 @@ export class BookingDetail {
     const booking = state.value;
     const zone = this.owner()!.timezone;
     const when = (iso: string | null) => (iso ? formatDateTime(iso, zone) : 'Not yet');
+    const form = this.form();
+    const selects = new Set(form?.fields.filter((f) => f.type === 'select').map((f) => f.key));
     return {
       id: booking.id,
       name: customerName(booking),
@@ -109,7 +111,12 @@ export class BookingDetail {
           key,
           label: readableKey(key),
           // The typed pickup time has no zone, so show the saved instant instead.
-          value: key === 'pickup_at' ? formatDateTime(booking.pickup_at, zone) : show(value),
+          value:
+            key === 'pickup_at'
+              ? formatDateTime(booking.pickup_at, zone)
+              : form && selects.has(key)
+                ? optionLabel(form, key, String(value))
+                : show(value),
         })),
       quote: booking.quote && {
         lines: booking.quote.lines.map((line) => ({
@@ -134,19 +141,19 @@ export class BookingDetail {
     return state.status === 'done' && state.value.status === 'requested';
   });
 
-  /** The booking form, for editing a request before approval. Loaded only for requests. */
-  protected readonly formFields = toSignal(
-    toObservable(this.requested).pipe(
-      switchMap((requested) =>
-        requested
-          ? this.forms.form(this.owner()!.business_id).pipe(
-              map((form) => form.fields),
-              catchError(() => of(null)),
-            )
-          : of(null),
-      ),
-    ),
+  /**
+   * The business's booking form: the labels of select options (a vehicle class
+   * reads "Luxury SUV", not "suv"), and the fields for editing a request. Until
+   * it loads, or if it fails, values show as stored.
+   */
+  private readonly form = toSignal(
+    this.forms.form(this.owner()!.business_id).pipe(catchError(() => of(null))),
     { initialValue: null },
+  );
+
+  /** The fields for editing a request before approval. */
+  protected readonly formFields = computed(() =>
+    this.requested() ? (this.form()?.fields ?? null) : null,
   );
 
   protected driverChanged(booking: Booking): void {

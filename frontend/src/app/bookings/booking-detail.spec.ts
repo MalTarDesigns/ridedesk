@@ -20,12 +20,14 @@ describe('BookingDetail', () => {
   }
 
   afterEach(() => {
-    // The driver and messages sections load their own data (their own specs), and a
-    // request loads the booking form for its Edit action.
-    const own = (url: string) =>
-      url.endsWith('/drivers') || url.endsWith('/messages') || url.endsWith('/booking-form');
+    // The driver and messages sections load their own data (their own specs).
+    const own = (url: string) => url.endsWith('/drivers') || url.endsWith('/messages');
     for (const request of http.match((r) => own(r.url))) {
       if (!request.cancelled) request.flush([]);
+    }
+    // The booking form gives the option labels, and a request's Edit action.
+    for (const request of http.match((r) => r.url.endsWith('/booking-form'))) {
+      if (!request.cancelled) request.flush(FORM);
     }
     // So does the payments section (booking-payments.spec.ts).
     for (const request of http.match((r) => r.url.endsWith('/payments'))) {
@@ -180,7 +182,23 @@ describe('BookingDetail', () => {
 
     expect(fixture.nativeElement.textContent).not.toContain('Waiting for you');
     expect(fixture.nativeElement.textContent).toContain('Messages');
-    // No booking form is loaded for a booking that is not a request: verify() in afterEach.
-    expect(http.match('/v1/businesses/b-1/booking-form')).toEqual([]);
+  });
+
+  it('shows a select answer by its configured label, not its stored key', async () => {
+    const fixture = await render();
+    const fields = { ...aBooking().fields, vehicle_class: 'suv', airport: 'JFK' };
+    http
+      .expectOne('/v1/businesses/b-1/bookings/k-1')
+      .flush(aBooking({ status: 'confirmed', fields }));
+    http.expectOne('/v1/businesses/b-1/booking-form').flush(FORM);
+    await fixture.whenStable();
+    const values = [...fixture.nativeElement.querySelectorAll('dd')].map((dd: Element) =>
+      dd.textContent!.trim(),
+    );
+
+    expect(values).toContain('Luxury SUV');
+    expect(values).not.toContain('suv');
+    // An option with no configured label reads as its key.
+    expect(values).toContain('JFK');
   });
 });

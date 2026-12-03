@@ -94,7 +94,7 @@ describe('BookingFormPage', () => {
     type(fixture, 'field-pickup', '350 5th Ave');
     type(fixture, 'field-pickup_at', '2026-12-05T10:00');
     type(fixture, 'field-passengers', '2');
-    await choose(fixture, 'vehicle_class', 'Suv');
+    await choose(fixture, 'vehicle_class', 'Luxury SUV');
   }
 
   async function book(fixture: ComponentFixture<BookingFormPage>) {
@@ -144,7 +144,7 @@ describe('BookingFormPage', () => {
     expect(control(fixture, 'passengers').value).toBe('4');
     // The business's local time, without the offset, as a datetime-local input takes it.
     expect(control(fixture, 'pickup_at').value).toBe('2026-12-04T21:00');
-    expect(control(fixture, 'vehicle_class').textContent).toContain('Suv');
+    expect(control(fixture, 'vehicle_class').textContent).toContain('Luxury SUV');
 
     // Unclear and low-confidence fields say to check them; missing ones say so.
     expect(field(fixture, 'vehicle_class').classList).toContain('check');
