@@ -2,16 +2,17 @@
 
 ## Status
 
-**State:** done, rebased onto S-13 (PR #13), PR waits for S-13's review fixes
+**State:** done, PR open against `feat/s-13-stripe`
 **Updated:** 2026-12-03
-**Now:** Branch `feat/s-14-reminders`, rebased onto `feat/s-13-stripe` (a4aeae6) and pushed. The PR opens against `feat/s-13-stripe` once S-13's review fixes land and this branch is rebased onto them.
-**Done:** Tasks 1 to 6, then the rebases. Verify green on a fresh database: ruff, ruff format, mypy strict, pytest 890 passed and 14 skipped (live providers without keys, and the `disabled` senders). Frontend lint, format, 197 dashboard and 29 widget unit tests, build, and all 16 Playwright tests, the reminders spec included. Migration `s14_reminders` downgrades to `s12_payments` and upgrades again, one head (`tmp/s14-migration.txt`). Screenshots at 375px: `tmp/s14-inbox-reminders.png`, `tmp/s14-inbox-reminders-done.png`.
-**Next:** Rebase onto S-13's new head, rerun the checks, open the PR with `--base feat/s-13-stripe`.
+**Now:** Branch `feat/s-14-reminders`, rebased onto the final S-13 (`feat/s-13-stripe` d20f298, PR #13), pushed, PR opened against it.
+**Done:** Tasks 1 to 6, then the rebases. Verify green on a fresh database: ruff, ruff format, mypy strict, pytest 919 passed and 15 skipped (live providers without keys, and the `disabled` senders). Frontend lint, format, unit tests, build and all Playwright tests, the reminders spec included. Migration `s14_reminders` downgrades to `s13_payment_links` and upgrades again, one head (`tmp/s14-migration.txt`). Screenshots at 375px: `tmp/s14-inbox-reminders.png`, `tmp/s14-inbox-reminders-done.png`.
+**Next:** Review, then the owner merges in order.
 **Blockers:** none.
-**Notes:** The Alembic revision id is `s14_reminders`, chained after `s12_payments` (S-13 adds no migration).
+**Notes:** The Alembic revision id is `s14_reminders`, chained after `s13_payment_links`.
 
 Changed at the rebase:
 - The S-11 send function in its final form (its own session for the message row, the message id as the email idempotency key, the recipient length check, one-line subjects) is split into `compose` and `deliver`. Confirmations and driver messages behave exactly as before. A reminder is composed and claimed in the job's own session, so the idempotency key is the reminder's id whether it is sent by the job or on approval.
+- `compose` renders through S-13's `LinkLog` and returns the message with the payment link rows its text carries; the send function and the job save them together. A job run that loses the race for a ride switches off any link it made, since that text is never sent.
 - Rendering passes the payments provider, so a reminder template that uses `{payment_instructions}` gets a payment link like a confirmation; the car_service reminder does not use it, so the job creates no links (`test_a_reminder_makes_a_payment_link_only_when_its_template_asks_for_one`). The link is made when the reminder is written, which with approval on is before the owner sends it.
 - The reminders screen is a section of the S-8 inbox ("Reminders to approve"), below the requests. The separate `/reminders` route and tab are gone.
 - `RIDEDESK_JOB_SECRET` is its own production validator beside the S-11 mock-provider rule and the S-13 live-key rule; a test checks the three together.
@@ -75,7 +76,7 @@ The send service from S-11 is split into compose (render and build the row) and 
 
 ## Tasks
 
-1. Model statuses, index and migration `s14_reminders`. Verify: `test_models_match_migrations`, a downgrade to `s12_payments` and back.
+1. Model statuses, index and migration `s14_reminders`. Verify: `test_models_match_migrations`, a downgrade to `s13_payment_links` and back.
 2. Compose and deliver split, with the S-11 tests unchanged. Verify: `pytest tests/test_messages.py tests/test_messages_api.py`.
 3. The job, test first: inside and outside the window, statuses that do not hold the calendar, approval by default, auto-send, no email, a business without a reminder template, run twice, run concurrently. Verify: `pytest tests/test_reminders.py`.
 4. Job endpoint and setting: 401, 403, 503, 200 with counts, the secret absent from logs, production refuses a missing secret. Verify: `pytest tests/test_jobs_api.py tests/test_settings.py`.
@@ -85,5 +86,5 @@ The send service from S-11 is split into compose (render and build the row) and 
 ## Verify
 
 - Backend: ruff, ruff format, mypy strict and pytest all green.
-- Migration `s14_reminders` downgrades to `s12_payments` and upgrades again (`tmp/s14-migration.txt`).
+- Migration `s14_reminders` downgrades to `s13_payment_links` and upgrades again (`tmp/s14-migration.txt`).
 - Frontend: lint, format, unit tests and build green.
