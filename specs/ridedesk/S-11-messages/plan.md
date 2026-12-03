@@ -2,13 +2,13 @@
 
 ## Status
 
-**State:** backend core done, rebased onto S-5; wiring waits for S-6, S-7 and S-8
+**State:** backend core done, rebased onto the real adapters branch; wiring waits for S-6, S-7 and S-8
 **Updated:** 2026-12-03
-**Now:** Branch `feat/s-11-messages` is rebased onto `feat/s-5-dashboard` (PR #5) and pushed, with no PR yet. A `feat/real-adapters` PR will sit between S-5 and S-11, so the branch is rebased again before its PR opens.
-**Done:** Tasks 1 to 7. Verify green: ruff, ruff format, mypy strict, pytest 371 passed and 6 skipped on top of S-5 (the S-11 skips are the live Resend contract run, which needs a key, and the two `disabled` senders, which send nothing by design). Frontend lint, format, 47 unit tests and build green. Migration `s11_messages` downgrades to `0005` and upgrades again (`tmp/s11-migration.txt`).
+**Now:** Branch `feat/s-11-messages` is rebased onto `feat/real-adapters` (which sits on S-5, PR #5) and pushed, with no PR yet.
+**Done:** Tasks 1 to 7. Verify green: ruff, ruff format, mypy strict, pytest 400 passed and 10 skipped on top of the real adapters (the S-11 skips are the live Resend contract run, which needs a key, and the two `disabled` senders, which send nothing by design; the rest are other providers' live runs). Frontend lint, format, 47 unit tests and build green. Migration `s11_messages` downgrades to `real_adapters_ride_ends_at` and upgrades again (`tmp/s11-migration.txt`).
 **Next:** The list under "Left for after S-6, S-7 and S-8".
 **Blockers:** S-8 (approval inbox), S-6 (phone booking form) and S-7 (drivers) are not in this branch's base.
-**Notes:** The Alembic revision id is `s11_messages`, chained after S-5's `0005`. When another branch lands between them it is re-pointed after whichever revision is then the head.
+**Notes:** The Alembic revision id is `s11_messages`, chained after the real adapters revision `real_adapters_ride_ends_at`. When another branch lands between them it is re-pointed after whichever revision is then the head.
 
 Decided now, built later:
 - The production guard refuses mock email and SMS (S-18 covers the other mocks), but accepts `disabled`. With no real SMS adapter yet, production runs with `RIDEDESK_SMS_PROVIDER=disabled`. A send through a disabled channel raises `MessageError` before anything is stored, the same rule as a missing recipient, so the owner is told; the dashboard can hide that channel later (for example the SMS choice on the driver toggle).
@@ -88,7 +88,7 @@ One composite index on `(business_id, booking_id)` serves "what went out for thi
 
 1. Renderer, test first: placeholders, refused forms, missing names. Verify: `pytest tests/test_templates.py`.
 2. Schema rule for template placeholders and the `car_service.yaml` renames. Verify: `pytest tests/test_config_schema.py tests/test_config_loader.py`.
-3. `Message` model and migration `s11_messages`. Verify: `test_models_match_migrations`, `test_every_model_table_carries_business_id`, and a downgrade to `0003` and back.
+3. `Message` model and migration `s11_messages`. Verify: `test_models_match_migrations`, `test_every_model_table_carries_business_id`, and a downgrade to the previous head and back.
 4. Booking variables and the send service, with a test that renders every message type in `car_service.yaml` for a real booking, and tests for sent, failed (provider error) and refused (no recipient) sends. Verify: `pytest tests/test_messages.py`.
 5. Resend adapter, settings and the production guard. Verify: the email contract tests pass for `mock` and skip `resend` without a key; the Resend request shape is tested against a fake transport; `pytest tests/test_settings.py`.
 6. README and `.env.example`. Verify: ruff, ruff format, mypy strict and pytest all green.
@@ -97,5 +97,5 @@ One composite index on `(business_id, booking_id)` serves "what went out for thi
 ## Verify
 
 - Locally: ruff, ruff format, mypy strict and pytest all green.
-- Migration `s11_messages` downgrades to `0005` and upgrades again (`tmp/s11-migration.txt`).
+- Migration `s11_messages` downgrades to `real_adapters_ride_ends_at` and upgrades again (`tmp/s11-migration.txt`).
 - No test needs a key: Resend is exercised through an `httpx.MockTransport`, and the live contract run skips without `RIDEDESK_RESEND_API_KEY`.
