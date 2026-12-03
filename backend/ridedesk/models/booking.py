@@ -4,7 +4,7 @@ from decimal import Decimal
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import CheckConstraint, DateTime, Numeric, String, Uuid
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Numeric, String, Uuid
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -32,12 +32,19 @@ class Booking(TenantMixin, TimestampMixin, Base):
     """One ride request, from either source, with its quote and flags."""
 
     __tablename__ = "bookings"
-    __table_args__ = (_one_of("source", BookingSource), _one_of("status", BookingStatus))
+    __table_args__ = (
+        _one_of("source", BookingSource),
+        _one_of("status", BookingStatus),
+        # Bookings are read per business by pickup time (calendar, upcoming
+        # rides), so one composite index replaces the mixin's plain one.
+        Index("ix_bookings_business_id_pickup_at", "business_id", "pickup_at"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    business_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"))
     source: Mapped[str] = mapped_column(String(16))
     status: Mapped[str] = mapped_column(String(16), default=BookingStatus.REQUESTED)
-    pickup_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    pickup_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     # The submitted form fields, validated against the business's form.
     fields: Mapped[dict[str, Any]] = mapped_column(JSONB)
     # The itemised quote, or null when the request lacked what pricing needs.

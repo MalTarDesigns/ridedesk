@@ -58,8 +58,9 @@ def upgrade() -> None:
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_bookings")),
     )
-    op.create_index(op.f("ix_bookings_business_id"), "bookings", ["business_id"])
-    op.create_index(op.f("ix_bookings_pickup_at"), "bookings", ["pickup_at"])
+    op.create_index(
+        op.f("ix_bookings_business_id_pickup_at"), "bookings", ["business_id", "pickup_at"]
+    )
 
 
 def downgrade() -> None:
