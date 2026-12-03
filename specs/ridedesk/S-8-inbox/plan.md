@@ -19,6 +19,7 @@ Decided now, built later:
 - The `request_received` template must never be sent automatically: it would reach the customer before approval and break S-8.AC-4.
 - The edit form reads the business's form from the inbox response. When S-6 or S-10 add a shared form endpoint, the inbox can use it instead.
 - `feat/real-adapters` adds a database calendar that treats `HOLDS_CALENDAR` statuses as busy. S-8 adds no new status: approval moves a booking to `confirmed`, which is already in that set, so at the rebase approval also sets `ride_ends_at` from the assessed window.
+- At the rebase onto `feat/real-adapters`: `approve()` sets `booking.pickup_at` and `booking.ride_ends_at` from the window it just re-checked, through that branch's helper, on plain approve and on edit-then-approve. Tests to add then: approve with a changed pickup time and check that the new slot is busy and the old one free in the database calendar (`test_an_edited_pickup_time_moves_the_booking_and_its_calendar_hold` already covers this on the mock calendar), and a booking saved during a maps outage (1-hour window) gets its real window on approval.
 
 ## Approach
 
