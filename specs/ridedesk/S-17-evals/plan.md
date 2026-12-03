@@ -4,13 +4,15 @@
 
 **State:** in progress (built, PR not open)
 **Updated:** 2026-12-03
-**Now:** `feat/s-17-evals` sits on S-16 (`feat/s-16-report-pdf`, head `8047241`). All four acceptance criteria are built and pushed; no PR yet.
-**Done:** Plan, tasks 1 to 9. Verify green: ruff, ruff format, mypy strict, pytest 518 passed and 10 skipped (live provider contract tests without keys), with 26 eval tests and 8 AI call log API tests. Frontend: lint, Prettier, 78 unit tests (13 for the AI log), build. Playwright: all 4 specs pass at 375px against a seeded backend (`tmp/s17-e2e.txt`), screenshots `tmp/s17-list.png`, `tmp/s17-filtered.png`, `tmp/s17-detail.png`. Mock eval run: `tmp/s17-mock-run.txt`.
+**Now:** `feat/s-17-evals` sits on S-16 (`feat/s-16-report-pdf`, head `79b855d`, which carries S-6 to S-16). All four acceptance criteria are built and pushed; no PR yet. No migration: one Alembic head (`s14_reminders`).
+**Done:** Plan, tasks 1 to 9. Verify green: ruff, ruff format, mypy strict, pytest 857 passed and 14 skipped (live provider contract tests without keys). Frontend: lint, Prettier, 209 dashboard and 22 widget unit tests, build. Playwright: 17 specs pass at 375px (and the widget at 1280px) against a seeded backend; `login-and-list` timed out once under four parallel workers and passed alone, an existing spec this story does not touch (`tmp/s17-e2e.txt`). Screenshots `tmp/s17-list.png`, `tmp/s17-filtered.png`, `tmp/s17-detail.png`. Mock eval run: `tmp/s17-mock-run.txt`.
 **Next:** The PR against `feat/s-16-report-pdf` when the coordinator says. The README results table after the first workflow run with a key.
 **Blockers:** No Anthropic API key yet (see `project.md`, Needs from people), so the README holds no results table. Every test uses the mock.
 **Notes:** The samples live in `backend/evals/`, not at the repo root: the uv project, the Docker build context and the tests all sit in `backend/`, and the tests check the samples against the vertical's form, so they must be readable from there.
 
 Decided while building:
+- The AI log is a section under Settings (`/settings/ai-log`), not a sixth top-level tab: five tabs already fill 375px, and the log is an owner tool used now and then, like the driver list. Its filters and page live in the query string, so Back returns to the same page.
+- The purpose filter lists the three purposes the backend logs today (`intake_parse`, `inbox_suggestion`, `weekly_summary`); an unknown purpose is still listed by its key.
 - Free-text notes are not scored: they have no single right wording.
 - A sample can list several accepted answers for text that is fairly written more than one way ("JFK T4", "JFK Terminal 4"). Text and addresses match when every expected word is present, so a parse that adds the city still counts.
 - `missing` in a sample is exactly the required fields it does not expect, and a test enforces that, so a perfect parse scores 100% on the missing list.
@@ -49,7 +51,7 @@ A field is scored on a sample when either side has it, so an optional field that
 - An unknown `status` filter is a 422 (the statuses are a fixed list); `purpose` is free text, since each feature names its own.
 - Input and output are never logged; nothing on these routes logs a body.
 
-**6. AI call log screen (AC-4).** An "AI log" tab in the dashboard, Angular Material, mobile first at 375px, tokens only:
+**6. AI call log screen (AC-4).** An "AI log" section under Settings, Angular Material, mobile first at 375px, tokens only:
 
 - The list: one card per call with purpose, status, model, tokens in and out, latency and cost. A null cost shows "unknown" (the model is not in the price table, or no reply came back). Filters for purpose and status, and Newer and Older buttons with "21 to 40 of 45".
 - The detail: the same facts, the error if any, and the system prompt, user prompt and reply in scrollable, wrapped blocks.
