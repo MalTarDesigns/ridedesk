@@ -58,7 +58,7 @@ def get_weekly_report(
 
 
 @router.get(
-    f"{PATH}.pdf",
+    f"{PATH}/pdf",
     response_class=Response,
     responses={status.HTTP_200_OK: {"content": {"application/pdf": {}}}},
 )
