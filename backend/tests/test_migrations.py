@@ -126,8 +126,9 @@ def test_messages_only_store_known_channels_kinds_and_statuses(
             booking = conn.execute(
                 text(
                     "INSERT INTO bookings"
-                    " (id, business_id, source, status, pickup_at, fields, flags) VALUES"
-                    " (gen_random_uuid(), :business, 'online', 'requested', now(), '{}', '[]')"
+                    " (id, business_id, source, status, pickup_at, ride_ends_at, fields, flags)"
+                    " VALUES (gen_random_uuid(), :business, 'online', 'requested', now(),"
+                    " now() + interval '1 hour', '{}', '[]')"
                     " RETURNING id"
                 ),
                 {"business": business},

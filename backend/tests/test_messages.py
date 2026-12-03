@@ -1,7 +1,7 @@
 import dataclasses
 import uuid
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -72,6 +72,7 @@ def make_booking(
         source="online",
         status=BookingStatus.CONFIRMED,
         pickup_at=PICKUP,
+        ride_ends_at=PICKUP + timedelta(hours=1),
         fields={"pickup_at": PICKUP.isoformat(), **fields},
         quote={"currency": "USD", "lines": [], "total": total} if total else None,
         quote_total=Decimal(total) if total else None,
