@@ -47,7 +47,7 @@ def booking_total(booking: Booking) -> Decimal | None:
 
 def net_paid(payments: Iterable[Payment]) -> Decimal:
     """Payments received, less refunds given."""
-    total = Decimal(0)
+    total = Decimal("0.00")
     for payment in payments:
         total += -payment.amount if payment.kind == PaymentKind.REFUND else payment.amount
     return total
