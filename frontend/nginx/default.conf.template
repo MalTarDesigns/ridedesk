@@ -1,0 +1,55 @@
+# Rendered when the container starts: ${PORT} and ${API_UPSTREAM} come from the
+# environment (API_UPSTREAM is the API service's URL, e.g. https://ridedesk-api-xxxx.a.run.app).
+server {
+    listen ${PORT};
+    server_name _;
+    root /usr/share/nginx/html;
+    server_tokens off;
+    # Cloud Run's front end terminates TLS, so keep redirects relative.
+    absolute_redirect off;
+
+    include /etc/nginx/ridedesk/security-headers.conf;
+
+    # The API. Never served from disk or by the dashboard fallback: proxied, so
+    # the browser sees one origin. The session cookie stays first-party, the
+    # dashboard needs no CORS, and the widget calls /v1 on the origin it was
+    # loaded from. Host becomes the API's own host, which Cloud Run routes on,
+    # so the API lists this site's origin in RIDEDESK_OWNER_ORIGINS.
+    location /v1/ {
+        proxy_pass ${API_UPSTREAM};
+        proxy_ssl_server_name on;
+        proxy_set_header Host $proxy_host;
+        # Passed on as received. The API's front end then appends this proxy's
+        # address, so the client is the second entry from the right
+        # (RIDEDESK_TRUSTED_PROXY_HOPS=2).
+        proxy_set_header X-Forwarded-For $http_x_forwarded_for;
+        proxy_http_version 1.1;
+        proxy_read_timeout 60s;
+        client_max_body_size 1m;
+    }
+
+    # The booking widget, loaded by businesses' websites as an ES module, which
+    # browsers fetch in CORS mode. A short cache so a new release reaches every
+    # site within minutes.
+    location = /ridedesk-widget.js {
+        include /etc/nginx/ridedesk/security-headers.conf;
+        add_header Access-Control-Allow-Origin "*" always;
+        add_header Cross-Origin-Resource-Policy "cross-origin" always;
+        add_header Cache-Control "public, max-age=300" always;
+    }
+
+    # Build files with a content hash in the name never change.
+    location ~ "-[A-Za-z0-9_-]{8}\.(?:js|css)$" {
+        include /etc/nginx/ridedesk/security-headers.conf;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+        try_files $uri =404;
+    }
+
+    # The dashboard: any other path is a client-side route, so it gets
+    # index.html, which is never cached so a release shows up on next load.
+    location / {
+        include /etc/nginx/ridedesk/security-headers.conf;
+        add_header Cache-Control "no-cache" always;
+        try_files $uri $uri/ /index.html;
+    }
+}

@@ -1,0 +1,29 @@
+# Production image for Cloud Run: the dashboard and the booking widget as static
+# files behind nginx, which also proxies /v1 to the API (see nginx/).
+# The dev image (Dockerfile) runs the Angular dev server for Docker Compose.
+
+FROM node:24-slim AS build
+
+ENV NG_CLI_ANALYTICS=false
+
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
+
+COPY . .
+RUN npm run build && npm run build:widget
+
+# Runs as uid 101 and listens on PORT. The image renders the template at start,
+# substituting only PORT and API_UPSTREAM so nginx's own $variables are kept.
+FROM nginxinc/nginx-unprivileged:1.30-alpine
+
+ENV PORT=8080 \
+    NGINX_ENVSUBST_FILTER="^(PORT|API_UPSTREAM)$"
+
+COPY nginx/default.conf.template /etc/nginx/templates/default.conf.template
+COPY nginx/security-headers.conf /etc/nginx/ridedesk/security-headers.conf
+COPY --from=build /app/dist/ridedesk-dashboard/browser /usr/share/nginx/html
+# A stable name for the widget, so a business's script tag never changes.
+COPY --from=build /app/dist/widget/browser/main.js /usr/share/nginx/html/ridedesk-widget.js
+
+EXPOSE 8080
