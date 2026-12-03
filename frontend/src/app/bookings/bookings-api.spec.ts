@@ -71,4 +71,25 @@ describe('BookingsApi', () => {
 
     expect((await result).status).toBe('confirmed');
   });
+
+  it('asks for unassigned rides only when told to', () => {
+    api.list('b-1', { unassigned: true }).subscribe();
+
+    const request = http.expectOne((r) => r.url === '/v1/businesses/b-1/bookings');
+    expect(request.request.params.get('unassigned')).toBe('true');
+    request.flush([]);
+  });
+
+  it('assigns a driver, and sends null to take him off', async () => {
+    const result = firstValueFrom(api.assignDriver('b-1', 'k-1', 'd-1'));
+    const assign = http.expectOne({ method: 'PUT', url: '/v1/businesses/b-1/bookings/k-1/driver' });
+    expect(assign.request.body).toEqual({ driver_id: 'd-1' });
+    assign.flush(aBooking({ driver_id: 'd-1' }));
+    expect((await result).driver_id).toBe('d-1');
+
+    api.assignDriver('b-1', 'k-1', null).subscribe();
+    expect(http.expectOne('/v1/businesses/b-1/bookings/k-1/driver').request.body).toEqual({
+      driver_id: null,
+    });
+  });
 });

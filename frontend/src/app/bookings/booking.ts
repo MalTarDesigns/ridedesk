@@ -37,6 +37,8 @@ export interface Booking {
   send_confirmation: boolean;
   flags: BookingFlag[];
   driver_id: string | null;
+  /** A live ride with no driver, inside the business's warning window (worked out by the API). */
+  needs_driver: boolean;
   created_at: string;
   first_response_at: string | null;
   approved_at: string | null;

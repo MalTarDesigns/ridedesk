@@ -9,6 +9,8 @@ export interface BookingRange {
   start?: Date;
   /** Pickup before this instant. */
   end?: Date;
+  /** Only rides with no driver yet. */
+  unassigned?: boolean;
 }
 
 /**
@@ -26,6 +28,7 @@ export class BookingsApi {
     let params = new HttpParams().set('limit', BOOKINGS_LIMIT);
     if (range.start) params = params.set('start', range.start.toISOString());
     if (range.end) params = params.set('end', range.end.toISOString());
+    if (range.unassigned) params = params.set('unassigned', 'true');
     return this.http.get<Booking[]>(`/v1/businesses/${businessId}/bookings`, { params });
   }
 
@@ -38,6 +41,17 @@ export class BookingsApi {
     return this.http.post<BookingCreated>(`/v1/businesses/${businessId}/bookings`, {
       source: 'phone',
       ...booking,
+    });
+  }
+
+  /** Puts a driver on the ride, changes him, or takes him off with `null`. */
+  assignDriver(
+    businessId: string,
+    bookingId: string,
+    driverId: string | null,
+  ): Observable<Booking> {
+    return this.http.put<Booking>(`/v1/businesses/${businessId}/bookings/${bookingId}/driver`, {
+      driver_id: driverId,
     });
   }
 }
