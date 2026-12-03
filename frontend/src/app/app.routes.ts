@@ -29,6 +29,12 @@ export const routes: Routes = [
         loadComponent: () => import('./bookings/bookings-calendar').then((m) => m.BookingsCalendar),
       },
       {
+        path: 'bookings/new',
+        title: 'New booking | RideDesk',
+        loadComponent: () =>
+          import('./booking-form/booking-form-page').then((m) => m.BookingFormPage),
+      },
+      {
         path: 'bookings/:id',
         title: 'Booking | RideDesk',
         loadComponent: () => import('./bookings/booking-detail').then((m) => m.BookingDetail),
