@@ -1,0 +1,137 @@
+"""Owner accounts, password hashing and login sessions.
+
+The browser holds a random session token in an HttpOnly cookie, and the
+database stores only its SHA-256. Chosen over a JWT in localStorage: scripts
+cannot read an HttpOnly cookie, so an XSS bug cannot steal the session, and
+logging out really ends it because the row is deleted. The cost is one
+database read per request, which is nothing at this load.
+"""
+
+import base64
+import binascii
+import hashlib
+import hmac
+import secrets
+from datetime import UTC, datetime, timedelta
+from typing import Annotated
+
+from fastapi import Cookie, Depends, HTTPException, status
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
+
+from ridedesk.db import get_session
+from ridedesk.models import Business, Owner, OwnerSession
+
+SESSION_COOKIE = "rd_session"
+# Long, because the owner runs the business from his phone and should not have
+# to log in every morning. Logging out ends the session at once.
+SESSION_TTL = timedelta(days=30)
+
+# scrypt cost: 2^15 rounds, 32 MiB of memory per hash. The parameters are
+# stored with each hash, so raising them later keeps old hashes verifiable.
+_SCRYPT_N, _SCRYPT_R, _SCRYPT_P = 2**15, 8, 1
+_SCRYPT_MAXMEM = 64 * 1024 * 1024
+
+
+def _scrypt(password: str, salt: bytes, n: int, r: int, p: int) -> bytes:
+    return hashlib.scrypt(
+        password.encode(), salt=salt, n=n, r=r, p=p, maxmem=_SCRYPT_MAXMEM, dklen=32
+    )
+
+
+def hash_password(password: str) -> str:
+    """Hash with scrypt from the standard library and a random salt."""
+    salt = secrets.token_bytes(16)
+    digest = _scrypt(password, salt, _SCRYPT_N, _SCRYPT_R, _SCRYPT_P)
+    encoded = [base64.b64encode(part).decode() for part in (salt, digest)]
+    return f"scrypt${_SCRYPT_N}${_SCRYPT_R}${_SCRYPT_P}${encoded[0]}${encoded[1]}"
+
+
+def verify_password(password: str, stored: str) -> bool:
+    try:
+        scheme, n, r, p, salt, digest = stored.split("$")
+        if scheme != "scrypt":
+            return False
+        expected = base64.b64decode(digest, validate=True)
+        actual = _scrypt(password, base64.b64decode(salt, validate=True), int(n), int(r), int(p))
+    except (ValueError, binascii.Error):
+        return False
+    return hmac.compare_digest(actual, expected)
+
+
+# Verified against when the email is unknown, so a wrong email takes as long as
+# a wrong password and response times do not reveal which accounts exist.
+_DUMMY_HASH = hash_password(secrets.token_urlsafe(16))
+
+
+def normalize_email(email: str) -> str:
+    return email.strip().lower()
+
+
+def hash_token(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def create_owner(session: Session, business: Business, email: str, password: str) -> Owner:
+    owner = Owner(
+        business_id=business.id,
+        email=normalize_email(email),
+        password_hash=hash_password(password),
+    )
+    session.add(owner)
+    session.flush()
+    return owner
+
+
+def authenticate(session: Session, email: str, password: str) -> Owner | None:
+    owner = session.scalars(select(Owner).where(Owner.email == normalize_email(email))).first()
+    if owner is None:
+        verify_password(password, _DUMMY_HASH)
+        return None
+    return owner if verify_password(password, owner.password_hash) else None
+
+
+def start_session(session: Session, owner: Owner, now: datetime) -> str:
+    """Store a new session and return its token, which only the cookie keeps."""
+    # Housekeeping: this owner's expired sessions go when a new one starts.
+    session.execute(
+        delete(OwnerSession).where(
+            OwnerSession.owner_id == owner.id, OwnerSession.expires_at <= now
+        )
+    )
+    token = secrets.token_urlsafe(32)
+    session.add(
+        OwnerSession(
+            business_id=owner.business_id,
+            owner_id=owner.id,
+            token_hash=hash_token(token),
+            expires_at=now + SESSION_TTL,
+        )
+    )
+    return token
+
+
+def end_session(session: Session, token: str) -> None:
+    session.execute(delete(OwnerSession).where(OwnerSession.token_hash == hash_token(token)))
+
+
+def owner_for_token(session: Session, token: str, now: datetime) -> Owner | None:
+    return session.scalars(
+        select(Owner)
+        .join(OwnerSession, OwnerSession.owner_id == Owner.id)
+        .where(OwnerSession.token_hash == hash_token(token), OwnerSession.expires_at > now)
+    ).first()
+
+
+def get_current_owner(
+    session: Annotated[Session, Depends(get_session)],
+    token: Annotated[str | None, Cookie(alias=SESSION_COOKIE)] = None,
+) -> Owner:
+    """The logged-in owner, or 401. Every dashboard route depends on this."""
+    owner = owner_for_token(session, token, datetime.now(UTC)) if token else None
+    if owner is None:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not logged in")
+    return owner
+
+
+OwnerDep = Annotated[Owner, Depends(get_current_owner)]
