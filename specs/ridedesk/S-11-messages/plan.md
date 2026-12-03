@@ -2,13 +2,13 @@
 
 ## Status
 
-**State:** backend core done; wiring waits for S-5, S-7 and S-8
+**State:** backend core done, rebased onto S-5; wiring waits for S-6, S-7 and S-8
 **Updated:** 2026-12-03
-**Now:** Branch `feat/s-11-messages` is pushed, with no PR yet. S-11 depends on S-8, so the PR opens once this is rebased onto S-8 and the wiring below is added.
-**Done:** Tasks 1 to 6. Verify green: ruff, ruff format, mypy strict, pytest 240 passed and 3 skipped (189 before S-11; the skips are the live Resend contract run, which needs a key, and the two `disabled` senders, which send nothing by design). Migration `s11_messages` downgrades to `0003` and upgrades again (`tmp/s11-migration.txt`).
-**Next:** The list under "Left for after S-5, S-7 and S-8".
-**Blockers:** S-8 (approval inbox), S-7 (drivers) and S-5 (owner auth) are not in this branch's base.
-**Notes:** The Alembic revision id is `s11_messages`, chained after S-3's `0003`. When the stacked branches are combined it is re-pointed after whichever revision is then the head.
+**Now:** Branch `feat/s-11-messages` is rebased onto `feat/s-5-dashboard` (PR #5) and pushed, with no PR yet. A `feat/real-adapters` PR will sit between S-5 and S-11, so the branch is rebased again before its PR opens.
+**Done:** Tasks 1 to 7. Verify green: ruff, ruff format, mypy strict, pytest 371 passed and 6 skipped on top of S-5 (the S-11 skips are the live Resend contract run, which needs a key, and the two `disabled` senders, which send nothing by design). Frontend lint, format, 47 unit tests and build green. Migration `s11_messages` downgrades to `0005` and upgrades again (`tmp/s11-migration.txt`).
+**Next:** The list under "Left for after S-6, S-7 and S-8".
+**Blockers:** S-8 (approval inbox), S-6 (phone booking form) and S-7 (drivers) are not in this branch's base.
+**Notes:** The Alembic revision id is `s11_messages`, chained after S-5's `0005`. When another branch lands between them it is re-pointed after whichever revision is then the head.
 
 Decided now, built later:
 - The production guard refuses mock email and SMS (S-18 covers the other mocks), but accepts `disabled`. With no real SMS adapter yet, production runs with `RIDEDESK_SMS_PROVIDER=disabled`. A send through a disabled channel raises `MessageError` before anything is stored, the same rule as a missing recipient, so the owner is told; the dashboard can hide that channel later (for example the SMS choice on the driver toggle).
@@ -18,14 +18,14 @@ Decided now, built later:
 - Sending is not de-duplicated: each call sends and stores one message. Approval sends once because it is a one-way change from `requested` to `confirmed`, and a resend button would be an explicit second call.
 - The send functions commit the session, so the record of a message that left survives whatever the caller does next. Callers save the booking change first, then send.
 
-## Left for after S-5, S-7 and S-8
+## Left for after S-6, S-7 and S-8
 
 These need code that is not in this branch's base. Each is a call into what this branch builds.
 
 - **Approval sends the confirmation (S-8, S-11.AC-1):** the approve action calls `send_booking_confirmation(session, adapters, config, booking)` after it saves the booking as `confirmed`. Test: approving a request leaves one `sent` confirmation in the mock outbox and in `messages`.
 - **Phone booking sends the confirmation when chosen (S-6):** the phone booking form gets a "send confirmation" choice, and saving with it on makes the same call.
 - **The per-booking driver toggle (S-7, S-11.AC-3):** a `notify_driver` column on `bookings` (or an owner action) and a channel choice. When it is on and a driver is assigned, the owner action builds a `DriverContact` from the `drivers` row and calls `send_driver_details(session, adapters, config, booking, driver, channel)`.
-- **The owner-only messages endpoint (S-5, S-11.AC-4):** `GET /v1/businesses/{id}/bookings/{booking_id}/messages`, behind owner auth, returning the stored rows newest first. It needs auth so customers cannot read each other's messages, so it is not built here.
+- **Done after the rebase onto S-5:** the owner-only `GET /v1/businesses/{id}/bookings/{booking_id}/messages` (task 7).
 - **The dashboard view (S-8 or S-9 frontend, S-11.AC-4):** the booking detail screen lists what went out, when, to whom, and any error.
 
 ## Approach
@@ -79,8 +79,9 @@ One composite index on `(business_id, booking_id)` serves "what went out for thi
 | `backend/ridedesk/messages.py` | Booking variables and the send service |
 | `backend/ridedesk/models/message.py`, `migrations/versions/s11_create_messages.py` | `messages` table |
 | `backend/ridedesk/config/schema.py`, `verticals/car_service.yaml` | Template placeholder rule, renamed variables |
+| `backend/ridedesk/api/v1/messages.py` | Owner-only list of a booking's messages |
 | `backend/ridedesk/adapters/messages.py`, `adapters/registry.py`, `settings.py` | `ResendEmail`, registry entry, settings and the production guard |
-| `backend/tests/test_templates.py`, `test_messages.py`, `test_settings.py`, `contracts/test_messages_contract.py` | Tests |
+| `backend/tests/test_templates.py`, `test_messages.py`, `test_settings.py`, `test_messages_api.py`, `contracts/test_messages_contract.py` | Tests |
 | `.env.example`, `README.md` | New settings, a Messages section |
 
 ## Tasks
@@ -91,9 +92,10 @@ One composite index on `(business_id, booking_id)` serves "what went out for thi
 4. Booking variables and the send service, with a test that renders every message type in `car_service.yaml` for a real booking, and tests for sent, failed (provider error) and refused (no recipient) sends. Verify: `pytest tests/test_messages.py`.
 5. Resend adapter, settings and the production guard. Verify: the email contract tests pass for `mock` and skip `resend` without a key; the Resend request shape is tested against a fake transport; `pytest tests/test_settings.py`.
 6. README and `.env.example`. Verify: ruff, ruff format, mypy strict and pytest all green.
+7. After the rebase onto S-5, the owner-only messages endpoint: 401 without a session, 404 for another business's booking (under either business id) and for an unknown booking, rows newest first. Verify: `pytest tests/test_messages_api.py tests/test_dashboard_api.py`.
 
 ## Verify
 
 - Locally: ruff, ruff format, mypy strict and pytest all green.
-- Migration `s11_messages` downgrades to `0003` and upgrades again (`tmp/s11-migration.txt`).
+- Migration `s11_messages` downgrades to `0005` and upgrades again (`tmp/s11-migration.txt`).
 - No test needs a key: Resend is exercised through an `httpx.MockTransport`, and the live contract run skips without `RIDEDESK_RESEND_API_KEY`.

@@ -76,7 +76,7 @@ Confirmations and driver notifications are built from the business's config `tem
 - An unknown variable is a config error, reported by path (`templates.confirmation.subject: unknown variable 'customer'`) when the vertical loads or an override is saved. Placeholders must be plain names: `{a.b}`, `{a[0]}` and format specs are refused.
 - `backend/ridedesk/messages.py` renders, sends through the email or SMS adapter and stores every attempt in `messages` (channel, recipient, type, subject, body, `sent` or `failed`, the provider's id, `sent_at` and the error). A provider failure is stored and logged, never raised, because the booking change that asked for the message has already happened.
 
-The owner-only endpoint that lists a booking's messages arrives with owner auth (S-5). Wiring approval, phone bookings and driver assignment to these sends is listed in `specs/ridedesk/S-11-messages/plan.md`.
+The owner reads them with `GET /v1/businesses/{id}/bookings/{booking_id}/messages` (see the API table). Wiring approval, phone bookings and driver assignment to these sends is listed in `specs/ridedesk/S-11-messages/plan.md`.
 
 ## API
 
@@ -90,6 +90,7 @@ Every endpoint lives under a version prefix, and each business's resources sit u
 | `POST /v1/auth/login`, `POST /v1/auth/logout`, `GET /v1/auth/me` | The owner's session. Login answers 204 and sets an `HttpOnly`, `SameSite=Lax` cookie, or 401 with one message whatever was wrong. |
 | `GET /v1/businesses/{id}/bookings` | The owner's bookings by pickup time, optionally within `start` and `end`. Owner only. |
 | `GET /v1/businesses/{id}/bookings/{booking_id}` | One booking with its fields, quote, flags and timestamps. Owner only. |
+| `GET /v1/businesses/{id}/bookings/{booking_id}/messages` | Every email and SMS sent about the booking, newest first: channel, recipient, type, subject, body, `sent` or `failed`, the provider's id, `sent_at` and the error. Owner only. |
 
 Owner-only routes answer 401 without a session, and 404 for another business's id, so other tenants' ids are not confirmed to exist. The session is a random token in an `HttpOnly` cookie, and only its SHA-256 is stored, and logging in again ends the session the browser held before. Trade-off: unlike a JWT in `localStorage`, a script cannot read it, so an XSS bug cannot steal the session, and logout really ends it; the cost is one database read per request.
 

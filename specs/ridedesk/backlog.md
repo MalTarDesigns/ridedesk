@@ -191,7 +191,7 @@ Subtasks:
 - [ ] Document the embed snippet
 
 ### S-11: Confirmations, notifications and templates
-Tier: Standard · Depends on: S-8 · Status: in progress (backend core on `feat/s-11-messages`, wiring waits for S-5, S-7 and S-8, see the plan) · Ticket: [Notion](https://app.notion.com/p/421cb0375bc8810988aede05fbb3b35a) · PR: none
+Tier: Standard · Depends on: S-8 · Status: in progress (backend core and the owner-only messages endpoint on `feat/s-11-messages`, wiring waits for S-6, S-7 and S-8, see the plan) · Ticket: [Notion](https://app.notion.com/p/421cb0375bc8810988aede05fbb3b35a) · PR: none
 Outcome: On approval the customer gets a confirmation built from a template, and the owner can send ride details to the assigned driver.
 
 Acceptance criteria:
