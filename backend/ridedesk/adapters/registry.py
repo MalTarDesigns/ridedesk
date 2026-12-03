@@ -40,8 +40,9 @@ def anthropic_llm(settings: Settings) -> AnthropicLlm:
     client = anthropic.Anthropic(
         api_key=settings.anthropic_api_key.get_secret_value(),
         timeout=settings.llm_timeout_seconds,
-        # One retry for a dropped connection or a 5xx. Bad output is retried by the caller.
-        max_retries=1,
+        # No SDK retries: the caller decides what to retry, and each attempt is
+        # its own ai_calls row, so one row is one HTTP request.
+        max_retries=0,
     )
     return AnthropicLlm(client, settings.llm_model)
 

@@ -98,4 +98,22 @@ def test_a_timeout_is_logged_with_no_output(session: Session, business: Business
 
     [call] = logged(session, business)
     assert (call.status, call.output, call.latency_ms) == ("timeout", None, 20000)
-    assert call.cost_usd == Decimal(0)
+    # Nothing came back, so the usage is unknown: no cost rather than a wrong $0.
+    assert (call.input_tokens, call.output_tokens, call.cost_usd) == (None, None, None)
+
+
+def test_a_failure_is_logged_as_a_warning_without_the_prompt(
+    session: Session, business: Business, caplog: pytest.LogCaptureFixture
+) -> None:
+    llm = MockLlm()
+    llm.queue(LlmError("HTTP 401 authentication_error", status="config_error", model="m"))
+
+    with pytest.raises(LlmError):
+        complete_logged(session, business.id, "intake_parse", llm, "Extract.", "Mr. Smith", Pickup)
+
+    [record] = caplog.records
+    assert record.levelname == "WARNING"
+    assert "intake_parse" in record.getMessage()
+    assert "config_error" in record.getMessage()
+    assert "HTTP 401 authentication_error" in record.getMessage()
+    assert "Mr. Smith" not in record.getMessage()

@@ -6,14 +6,27 @@ from typing import Any, Literal, Protocol
 import anthropic
 from pydantic import BaseModel, ValidationError
 
-LlmStatus = Literal["invalid_output", "timeout", "refused", "error"]
+# Why a call failed. Only "invalid_output" is worth trying again: the rest
+# fail the same way twice ("truncated", "config_error", "bad_request"), or
+# should not be hammered while the owner waits ("timeout", "rate_limited").
+LlmStatus = Literal[
+    "invalid_output",
+    "truncated",
+    "timeout",
+    "refused",
+    "config_error",
+    "bad_request",
+    "rate_limited",
+    "error",
+]
 
 
 class LlmError(RuntimeError):
     """The model call failed or returned something that does not fit the schema.
 
     A failed call can still have cost tokens, so the error carries whatever the
-    provider returned, for the call log.
+    provider returned, for the call log. Token counts are None when no reply
+    came back and the usage is unknown.
     """
 
     def __init__(
@@ -23,8 +36,8 @@ class LlmError(RuntimeError):
         status: LlmStatus = "error",
         model: str = "",
         raw: str | None = None,
-        input_tokens: int = 0,
-        output_tokens: int = 0,
+        input_tokens: int | None = None,
+        output_tokens: int | None = None,
         latency_ms: int = 0,
     ) -> None:
         super().__init__(message)
@@ -132,14 +145,23 @@ class AnthropicLlm:
                     },
                 },
             )
-        except anthropic.APIError as error:
-            timed_out = isinstance(error, anthropic.APITimeoutError)
-            raise LlmError(
-                f"the model call failed: {type(error).__name__}",
-                status="timeout" if timed_out else "error",
-                model=self.model,
-                latency_ms=_since(started),
-            ) from error
+        # Most specific first: each subclass must come before its base class.
+        except (
+            anthropic.AuthenticationError,
+            anthropic.PermissionDeniedError,
+            anthropic.NotFoundError,  # an unknown model name
+        ) as error:
+            raise self._failed(error, "config_error", started) from error
+        except anthropic.BadRequestError as error:
+            raise self._failed(error, "bad_request", started) from error
+        except anthropic.RateLimitError as error:
+            raise self._failed(error, "rate_limited", started) from error
+        except anthropic.APIStatusError as error:
+            raise self._failed(error, "error", started) from error
+        except anthropic.APITimeoutError as error:
+            raise self._failed(error, "timeout", started) from error
+        except anthropic.APIConnectionError as error:
+            raise self._failed(error, "error", started) from error
 
         raw = "".join(block.text for block in message.content if block.type == "text")
 
@@ -157,7 +179,7 @@ class AnthropicLlm:
         if message.stop_reason == "refusal":
             raise failure("the model declined the request", "refused")
         if message.stop_reason == "max_tokens":
-            raise failure("the reply was cut off at max_tokens", "invalid_output")
+            raise failure("the reply was cut off at max_tokens", "truncated")
         try:
             parsed = parse_reply(raw, schema)
         except ValueError as error:
@@ -168,6 +190,21 @@ class AnthropicLlm:
             model=message.model,
             input_tokens=message.usage.input_tokens,
             output_tokens=message.usage.output_tokens,
+            latency_ms=_since(started),
+        )
+
+    def _failed(self, error: anthropic.APIError, status: LlmStatus, started: float) -> LlmError:
+        """An API error as an LlmError, with the HTTP status and Anthropic's error type."""
+        if isinstance(error, anthropic.APIStatusError):
+            body = error.body if isinstance(error.body, dict) else {}
+            detail = body.get("error", {}).get("type") or type(error).__name__
+            reason = f"HTTP {error.status_code} {detail}"
+        else:
+            reason = type(error).__name__
+        return LlmError(
+            f"the model call failed: {reason}",
+            status=status,
+            model=self.model,
             latency_ms=_since(started),
         )
 

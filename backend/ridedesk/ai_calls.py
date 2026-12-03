@@ -1,5 +1,6 @@
 """Run a model call and save it to ai_calls, whether it works or not."""
 
+import logging
 import uuid
 from decimal import Decimal
 
@@ -8,6 +9,8 @@ from sqlalchemy.orm import Session
 
 from ridedesk.adapters.llm import LlmClient, LlmError, LlmResult
 from ridedesk.models import AiCall
+
+logger = logging.getLogger(__name__)
 
 # USD per million tokens, (input, output), from Anthropic's price list on
 # 12/03/2026. A model missing here logs a null cost rather than a wrong one.
@@ -20,9 +23,10 @@ PRICES_PER_MTOK: dict[str, tuple[Decimal, Decimal]] = {
 }
 
 
-def cost_usd(model: str, input_tokens: int, output_tokens: int) -> Decimal | None:
+def cost_usd(model: str, input_tokens: int | None, output_tokens: int | None) -> Decimal | None:
+    """The call's cost, or None when the model's price or the usage is unknown."""
     prices = PRICES_PER_MTOK.get(model)
-    if prices is None:
+    if prices is None or input_tokens is None or output_tokens is None:
         return None
     per_input, per_output = prices
     return (input_tokens * per_input + output_tokens * per_output) / 1_000_000
@@ -52,6 +56,14 @@ def complete_logged[T: BaseModel](
         call.latency_ms = error.latency_ms
         call.cost_usd = cost_usd(error.model, error.input_tokens, error.output_tokens)
         session.add(call)
+        # No prompt or reply here: they can hold the customer's details.
+        logger.warning(
+            "LLM call failed: purpose=%s model=%s status=%s error=%s",
+            purpose,
+            error.model,
+            error.status,
+            error,
+        )
         raise
     call.status = "ok"
     call.model, call.output = result.model, result.raw

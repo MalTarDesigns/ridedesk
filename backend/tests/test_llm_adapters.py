@@ -82,7 +82,7 @@ def test_anthropic_asks_for_the_schema_and_returns_the_parsed_reply_with_usage()
     [
         (message("not json at all"), "invalid_output"),
         (message('{"pickup": "JFK", "passengers": "lots"}'), "invalid_output"),
-        (message('{"pickup": "JF', stop_reason="max_tokens"), "invalid_output"),
+        (message('{"pickup": "JF', stop_reason="max_tokens"), "truncated"),
         (message("", stop_reason="refusal"), "refused"),
     ],
     ids=["bad-json", "off-schema", "cut-off", "refusal"],
@@ -109,6 +109,63 @@ def test_anthropic_reports_a_timeout() -> None:
 
     assert caught.value.status == "timeout"
     assert caught.value.raw is None
+    # Nothing came back, so the usage is unknown, not zero.
+    assert (caught.value.input_tokens, caught.value.output_tokens) == (None, None)
+
+
+def api_error(cls: type[anthropic.APIStatusError], code: int, kind: str) -> Exception:
+    request = httpx2.Request("POST", "https://api.anthropic.com/v1/messages")
+    body = {"type": "error", "error": {"type": kind, "message": "details"}}
+    return cls("details", response=httpx2.Response(code, request=request), body=body)
+
+
+@pytest.mark.parametrize(
+    ("error", "status", "detail"),
+    [
+        (
+            api_error(anthropic.AuthenticationError, 401, "authentication_error"),
+            "config_error",
+            "HTTP 401 authentication_error",
+        ),
+        (
+            api_error(anthropic.PermissionDeniedError, 403, "permission_error"),
+            "config_error",
+            "HTTP 403 permission_error",
+        ),
+        (
+            api_error(anthropic.NotFoundError, 404, "not_found_error"),
+            "config_error",
+            "HTTP 404 not_found_error",
+        ),
+        (
+            api_error(anthropic.BadRequestError, 400, "invalid_request_error"),
+            "bad_request",
+            "HTTP 400 invalid_request_error",
+        ),
+        (
+            api_error(anthropic.RateLimitError, 429, "rate_limit_error"),
+            "rate_limited",
+            "HTTP 429 rate_limit_error",
+        ),
+        (
+            api_error(anthropic.InternalServerError, 529, "overloaded_error"),
+            "error",
+            "HTTP 529 overloaded_error",
+        ),
+    ],
+    ids=["auth", "permission", "model-not-found", "bad-request", "rate-limit", "overloaded"],
+)
+def test_anthropic_reports_each_api_error_with_its_http_status_and_type(
+    error: Exception, status: str, detail: str
+) -> None:
+    llm, _ = claude(error)
+
+    with pytest.raises(LlmError) as caught:
+        llm.complete_json("Extract as JSON.", "4 of us at JFK", Pickup)
+
+    assert caught.value.status == status
+    assert detail in str(caught.value)
+    assert (caught.value.input_tokens, caught.value.output_tokens) == (None, None)
 
 
 def test_anthropic_reports_a_connection_failure_as_an_error() -> None:
@@ -131,6 +188,12 @@ def test_the_anthropic_provider_uses_the_model_from_settings() -> None:
     llm = anthropic_llm(Settings(anthropic_api_key=SecretStr("test-key"), llm_model="claude-x"))
 
     assert llm.model == "claude-x"
+
+
+def test_the_sdk_does_not_retry_so_each_logged_call_is_one_request() -> None:
+    llm = anthropic_llm(Settings(anthropic_api_key=SecretStr("test-key")))
+
+    assert llm.client.max_retries == 0
 
 
 def test_the_model_defaults_to_sonnet(monkeypatch: pytest.MonkeyPatch) -> None:
