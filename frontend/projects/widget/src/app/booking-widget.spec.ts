@@ -88,7 +88,11 @@ describe('BookingWidget', () => {
     api = {
       config: vi.fn().mockResolvedValue(CONFIG),
       quote: vi.fn().mockResolvedValue(QUOTE),
-      book: vi.fn().mockResolvedValue({ id: 'bk-1', status: 'requested' }),
+      book: vi.fn().mockResolvedValue({
+        booking_number: 'AB12CD34',
+        status: 'requested',
+        estimate: { currency: 'USD', total: '78.00' },
+      }),
     };
     TestBed.configureTestingModule({
       providers: [
@@ -210,6 +214,16 @@ describe('BookingWidget', () => {
     expect(text()).toContain('To see an estimate, add: Drop-off.');
   });
 
+  it("shows the API's own message when the distance cannot be worked out", async () => {
+    const message = 'We could not work out the distance. You can still send your request.';
+    api.quote.mockRejectedValue(new ApiError(422, { distance: message }));
+    await create();
+
+    await fillTrip();
+
+    expect(query('.rd-quote')?.textContent?.trim()).toBe(message);
+  });
+
   it('sends the request and confirms it was received', async () => {
     await create();
     fill('name', 'Ada Lovelace');
@@ -230,6 +244,7 @@ describe('BookingWidget', () => {
     });
     const heading = query<HTMLElement>('.rd-confirmation-title');
     expect(heading?.textContent).toBe('Request received');
+    expect(text()).toContain('Your booking number is AB12CD34.');
     expect(root().activeElement).toBe(heading);
     expect(query('form')).toBeNull();
   });

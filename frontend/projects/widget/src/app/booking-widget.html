@@ -8,13 +8,14 @@
       <h2 id="rd-title" class="rd-title">Book a ride with {{ business.name }}</h2>
     </header>
 
-    @if (sent()) {
+    @if (receipt(); as sent) {
       <div class="rd-confirmation">
         <h3 #confirmation class="rd-confirmation-title" tabindex="-1">Request received</h3>
         <p>
           Thank you. {{ business.name }} reviews every request and will contact you to confirm your
           ride and the final price.
         </p>
+        <p>Your booking number is {{ sent.booking_number }}.</p>
       </div>
     } @else {
       <form class="rd-form" (submit)="submit($event, business)">
@@ -99,10 +100,8 @@
             <p class="rd-hint">An estimate. {{ business.name }} confirms the final price.</p>
           } @else if (quote.isLoading()) {
             <p class="rd-hint">Working out your estimate</p>
-          } @else if (quoteNeeds(); as needs) {
-            <p class="rd-hint">To see an estimate, add: {{ needs }}.</p>
-          } @else if (quote.error()) {
-            <p class="rd-hint">No estimate right now. You can still send your request.</p>
+          } @else if (quoteNotice(); as notice) {
+            <p class="rd-hint">{{ notice }}</p>
           } @else {
             <p class="rd-hint">Fill in your trip to see an instant estimate.</p>
           }

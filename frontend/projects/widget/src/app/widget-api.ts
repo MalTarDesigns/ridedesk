@@ -33,9 +33,11 @@ export interface Quote {
   total: string;
 }
 
+/** What a customer gets back for a request: no internal details. */
 export interface BookingReceipt {
-  id: string;
+  booking_number: string;
   status: string;
+  estimate: { currency: string; total: string } | null;
 }
 
 /** Form values as the API takes them. */

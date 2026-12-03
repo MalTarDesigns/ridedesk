@@ -13,10 +13,19 @@ import {
   viewChild,
 } from '@angular/core';
 import { brandingTokens } from './branding';
-import { ApiError, FieldValues, PublicConfig, PublicFormField, WidgetApi } from './widget-api';
+import {
+  ApiError,
+  BookingReceipt,
+  FieldValues,
+  PublicConfig,
+  PublicFormField,
+  WidgetApi,
+} from './widget-api';
 
 /** Where the API lives when the page does not say: the origin the script came from. */
 export const SCRIPT_ORIGIN = new InjectionToken<string>('SCRIPT_ORIGIN');
+
+const NO_ESTIMATE = 'No estimate right now. You can still send your request.';
 
 /** How long the quote waits for typing to stop before it asks the API. */
 export const QUOTE_DELAY_MS = 400;
@@ -88,19 +97,25 @@ export class BookingWidget {
       return this.api.quote(params.apiUrl, params.businessId, params.details, abortSignal);
     },
   });
-  /** Why there is no estimate, when the API said which details it still needs. */
-  protected readonly quoteNeeds = computed(() => {
+  /**
+   * Why there is no estimate. Details the form still needs are named by their
+   * labels; anything else (the distance could not be worked out) uses the
+   * API's own wording, which is written for customers.
+   */
+  protected readonly quoteNotice = computed(() => {
     const error = this.quote.error();
-    if (!(error instanceof ApiError) || !this.config.hasValue()) return null;
-    const labels = this.config
-      .value()
-      .form_fields.filter((f) => f.key in error.problems)
-      .map((f) => f.label);
-    return labels.length ? labels.join(', ') : null;
+    if (!error) return null;
+    if (!(error instanceof ApiError) || !this.config.hasValue()) return NO_ESTIMATE;
+    const fields = this.config.value().form_fields;
+    const labels = fields.filter((f) => f.key in error.problems).map((f) => f.label);
+    if (labels.length) return `To see an estimate, add: ${labels.join(', ')}.`;
+    const messages = Object.values(error.problems);
+    return messages.length ? messages.join(' ') : NO_ESTIMATE;
   });
 
   protected readonly sending = signal(false);
-  protected readonly sent = signal(false);
+  /** The receipt for the request, once it is sent. */
+  protected readonly receipt = signal<BookingReceipt | null>(null);
   protected readonly problems = signal<Record<string, string>>({});
   protected readonly submitError = signal<string | null>(null);
 
@@ -140,8 +155,9 @@ export class BookingWidget {
     this.submitError.set(null);
     const { apiUrl, businessId } = this.target();
     try {
-      await this.api.book(apiUrl, businessId, toApiValues(config.form_fields, this.values()));
-      this.sent.set(true);
+      this.receipt.set(
+        await this.api.book(apiUrl, businessId, toApiValues(config.form_fields, this.values())),
+      );
     } catch (error) {
       this.problems.set(error instanceof ApiError ? error.problems : {});
       this.submitError.set(submitMessage(error));
