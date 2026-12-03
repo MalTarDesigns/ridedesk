@@ -6,6 +6,7 @@ import { BookingPayments } from './booking-payments';
 import { PaymentSummary } from './payment';
 
 const URL = '/v1/businesses/b-1/bookings/k-1/payments';
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 describe('BookingPayments', () => {
   let http: HttpTestingController;
@@ -64,6 +65,7 @@ describe('BookingPayments', () => {
       method: 'zelle',
       amount: '180.00',
       note: null,
+      idempotency_key: expect.stringMatching(UUID),
     });
     request.flush(
       aPaymentSummary({
@@ -77,6 +79,7 @@ describe('BookingPayments', () => {
             method: 'zelle',
             method_name: 'Zelle',
             amount: '180.00',
+            currency: 'USD',
             note: null,
             created_at: '2026-12-03T14:15:00Z',
           },
@@ -109,6 +112,7 @@ describe('BookingPayments', () => {
       method: 'cash',
       amount: '45.5',
       note: 'deposit at pickup',
+      idempotency_key: expect.stringMatching(UUID),
     });
   });
 
@@ -175,5 +179,79 @@ describe('BookingPayments', () => {
     expect(el().querySelector('[role="alert"]')!.textContent).toContain(
       'Payments could not be loaded',
     );
+  });
+  it('retries a lost save with the same key, after reloading what is recorded', async () => {
+    await render();
+
+    submit().click();
+    const first = http.expectOne({ url: URL, method: 'POST' });
+    const key = first.request.body.idempotency_key;
+    first.error(new ProgressEvent('error'), { status: 0, statusText: 'Unknown Error' });
+    // The reload shows the payment landed after all; the button waits for it.
+    const reload = http.expectOne({ url: URL, method: 'GET' });
+    await fixture.whenStable();
+    expect(submit().disabled).toBe(true);
+    reload.flush(aPaymentSummary({ status: 'paid_in_full', paid: '180.00', balance: '0.00' }));
+    await fixture.whenStable();
+
+    expect(el().querySelector('[role="alert"]')!.textContent).toContain(
+      'it will not be recorded twice',
+    );
+    expect(el().querySelector('.rd-tag')!.textContent).toContain('Paid in full');
+    // The form keeps what was sent, so tapping again is the same submission.
+    expect(input('amount').value).toBe('180.00');
+    expect(submit().disabled).toBe(false);
+    submit().click();
+    expect(http.expectOne({ url: URL, method: 'POST' }).request.body.idempotency_key).toBe(key);
+  });
+
+  it('uses a new key once the form is changed, or after a save', async () => {
+    await render();
+
+    submit().click();
+    const first = http.expectOne({ url: URL, method: 'POST' });
+    const key = first.request.body.idempotency_key;
+    first.error(new ProgressEvent('error'), { status: 0, statusText: 'Unknown Error' });
+    http.expectOne({ url: URL, method: 'GET' }).flush(aPaymentSummary());
+    await fixture.whenStable();
+    await type('amount', '100');
+    submit().click();
+    const changed = http.expectOne({ url: URL, method: 'POST' });
+    const changedKey = changed.request.body.idempotency_key;
+    changed.flush(aPaymentSummary({ status: 'deposit_paid', paid: '100.00', balance: '80.00' }));
+    await fixture.whenStable();
+    submit().click();
+    const next = http.expectOne({ url: URL, method: 'POST' }).request.body.idempotency_key;
+
+    expect(changedKey).not.toBe(key);
+    expect(next).not.toBe(changedKey);
+  });
+
+  it('warns, without blocking, when the amount is above the balance', async () => {
+    await render(aPaymentSummary({ status: 'part_paid', paid: '30.00', balance: '150.00' }));
+
+    expect(el().querySelector('.rd-tag')!.textContent).toContain('Part paid');
+    expect(text()).not.toContain('more than the');
+    await type('amount', '160');
+
+    expect(text()).toContain('More than the $150.00 balance. The extra shows as credit.');
+    expect(submit().disabled).toBe(false);
+  });
+
+  it('shows what was refunded and any credit', async () => {
+    await render(
+      aPaymentSummary({
+        status: 'paid_in_full',
+        paid: '200.00',
+        balance: '0.00',
+        refunded: '20.00',
+        credit: '20.00',
+      }),
+    );
+
+    const rows = el().querySelector('dl')!.textContent!;
+    expect(rows).toContain('Refunded$20.00');
+    expect(rows).toContain('Credit (paid above the total)$20.00');
+    expect(rows).toContain('Deposit$45.00');
   });
 });

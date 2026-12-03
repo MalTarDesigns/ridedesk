@@ -12,6 +12,7 @@
 // The payment status tag: owed money reads as a warning, settled as success.
 .rd-tag {
   &[data-payment='unpaid'],
+  &[data-payment='part_paid'],
   &[data-payment='deposit_paid'] {
     background: var(--rd-color-warning-surface);
     color: var(--rd-color-on-warning-surface);
@@ -85,6 +86,10 @@ form {
 button[type='submit'] {
   width: 100%;
   min-height: var(--rd-touch-target);
+}
+
+.warning {
+  color: var(--rd-color-on-warning-surface);
 }
 
 .error {

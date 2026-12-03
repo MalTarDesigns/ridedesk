@@ -20,6 +20,24 @@
           <dt>Paid</dt>
           <dd>{{ v.paid }}</dd>
         </div>
+        @if (v.deposit; as deposit) {
+          <div>
+            <dt>Deposit</dt>
+            <dd>{{ deposit }}</dd>
+          </div>
+        }
+        @if (v.refunded; as refunded) {
+          <div>
+            <dt>Refunded</dt>
+            <dd>{{ refunded }}</dd>
+          </div>
+        }
+        @if (v.credit; as credit) {
+          <div>
+            <dt>Credit (paid above the total)</dt>
+            <dd>{{ credit }}</dd>
+          </div>
+        }
         @if (v.balance !== null) {
           <div class="total">
             <dt>Balance</dt>
@@ -63,6 +81,9 @@
               autocomplete="off"
               required
             />
+            @if (v.overBalance; as warning) {
+              <mat-hint class="warning">{{ warning }}</mat-hint>
+            }
             @if (form.controls.amount.hasError('required')) {
               <mat-error>Enter the amount.</mat-error>
             } @else if (form.controls.amount.hasError('pattern')) {

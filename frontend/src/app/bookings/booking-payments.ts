@@ -3,7 +3,6 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
-  effect,
   inject,
   input,
   signal,
@@ -63,6 +62,10 @@ export class BookingPayments {
     toObservable(this.bookingId).pipe(
       tap(() => this.saved.set(null)),
       switchMap((id) => toViewState(this.api.get(this.owner()!.business_id, id))),
+      // A newly loaded summary fills the form with its defaults.
+      tap((state) => {
+        if (state.status === 'done') this.fillDefaults(state.value, 'payment');
+      }),
     ),
     { initialValue: { status: 'loading' } as ViewState<PaymentSummary> },
   );
@@ -78,6 +81,11 @@ export class BookingPayments {
     note: ['', Validators.maxLength(500)],
   });
   private readonly formDirective = viewChild(FormGroupDirective);
+  /** The last body sent and its key: sending the same body again reuses the key. */
+  private lastAttempt: { body: string; key: string } | null = null;
+  private readonly amount = toSignal(this.form.controls.amount.valueChanges, {
+    initialValue: this.form.controls.amount.value,
+  });
   protected readonly submitting = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly announcement = signal('');
@@ -92,12 +100,26 @@ export class BookingPayments {
     const summary = state.value;
     const money = (amount: string) => formatMoney(amount, summary.currency);
     const enabled = summary.methods.filter((method) => method.enabled);
+    const balance = summary.balance;
+    const amount = this.amount();
+    const over =
+      !this.isRefund() &&
+      balance !== null &&
+      AMOUNT.test(amount) &&
+      Number(amount) > Number(balance);
     return {
       status: summary.status,
       statusLabel: PAYMENT_STATUS_LABELS[summary.status],
       total: summary.total === null ? 'No price yet' : money(summary.total),
       paid: money(summary.paid),
-      balance: summary.balance === null ? null : money(summary.balance),
+      balance: balance === null ? null : money(balance),
+      deposit: summary.deposit === null ? null : money(summary.deposit),
+      refunded: Number(summary.refunded) > 0 ? money(summary.refunded) : null,
+      credit: summary.credit === null ? null : money(summary.credit),
+      overBalance:
+        over && balance !== null
+          ? `More than the ${money(balance)} balance. The extra shows as credit.`
+          : null,
       canRefund: Number(summary.paid) > 0,
       // A method turned off since can still be picked when none is on.
       methods: enabled.length ? enabled : summary.methods,
@@ -111,11 +133,6 @@ export class BookingPayments {
   });
 
   constructor() {
-    // Each new summary (loaded or saved) refills the form with its defaults.
-    effect(() => {
-      const state = this.state();
-      if (state.status === 'done') this.fillDefaults(state.value, 'payment');
-    });
     // Switching between payment and refund suggests the matching amount.
     this.form.controls.kind.valueChanges.pipe(takeUntilDestroyed()).subscribe((kind) => {
       const state = this.state();
@@ -133,17 +150,17 @@ export class BookingPayments {
     this.error.set(null);
     this.announcement.set('');
     const { kind, method, amount, note } = this.form.getRawValue();
+    const body = { kind, method, amount, note: note.trim() || null };
     this.api
       .record(this.owner()!.business_id, this.bookingId(), {
-        kind,
-        method,
-        amount,
-        note: note.trim() || null,
+        ...body,
+        idempotency_key: this.keyFor(JSON.stringify(body)),
       })
       .subscribe({
         next: (summary) => {
           this.submitting.set(false);
           this.saved.set(summary);
+          this.fillDefaults(summary, 'payment');
           const what = kind === 'refund' ? 'Refund' : 'Payment';
           this.announcement.set(
             `${what} of ${formatMoney(amount, summary.currency)} recorded. ` +
@@ -151,13 +168,38 @@ export class BookingPayments {
           );
         },
         error: (error: unknown) => {
-          this.submitting.set(false);
-          this.error.set(saveError(error));
+          if (!isLost(error)) {
+            this.submitting.set(false);
+            this.error.set(saveError(error));
+            return;
+          }
+          // The payment may have landed. Show what is recorded before offering a
+          // retry, which reuses the key, so the server records it at most once.
+          this.api.get(this.owner()!.business_id, this.bookingId()).subscribe({
+            next: (summary) => this.saved.set(summary),
+            error: () => undefined,
+            complete: () => this.offerRetry(),
+          });
         },
       });
   }
 
+  private offerRetry(): void {
+    this.submitting.set(false);
+    this.error.set(
+      'The connection dropped before RideDesk answered. Check what is recorded above, then ' +
+        'tap again if it is missing: it will not be recorded twice.',
+    );
+  }
+
+  /** The same key for the same body sent again, a new one for anything else. */
+  private keyFor(body: string): string {
+    if (this.lastAttempt?.body !== body) this.lastAttempt = { body, key: crypto.randomUUID() };
+    return this.lastAttempt.key;
+  }
+
   private fillDefaults(summary: PaymentSummary, kind: PaymentKind): void {
+    this.lastAttempt = null;
     const method = summary.methods.find((m) => m.enabled) ?? summary.methods[0];
     const values = { kind, method: method?.key ?? '', amount: suggested(summary, kind), note: '' };
     // Through the directive, so the last submit no longer shows errors on the fresh form.
@@ -171,6 +213,11 @@ export class BookingPayments {
 function suggested(summary: PaymentSummary, kind: PaymentKind): string {
   const amount = kind === 'refund' ? summary.paid : summary.balance;
   return amount !== null && Number(amount) > 0 ? amount : '';
+}
+
+/** No answer at all, or a server failure: the payment may or may not be saved. */
+function isLost(error: unknown): boolean {
+  return error instanceof HttpErrorResponse && (error.status === 0 || error.status >= 500);
 }
 
 function saveError(error: unknown): string {

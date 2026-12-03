@@ -91,6 +91,9 @@ export function aPaymentSummary(overrides: Partial<PaymentSummary> = {}): Paymen
     total: '180.00',
     paid: '0.00',
     balance: '180.00',
+    deposit: '45.00',
+    refunded: '0.00',
+    credit: null,
     payments: [],
     methods: [
       { key: 'zelle', display_name: 'Zelle', kind: 'manual', enabled: true, instant: true },
