@@ -23,7 +23,7 @@
         <li>
           <app-request-card
             [request]="request"
-            [formFields]="s.value.form_fields"
+            [formFields]="s.value.form"
             [businessId]="owner()!.business_id"
             [timeZone]="owner()!.timezone"
             (handled)="onHandled($event)"

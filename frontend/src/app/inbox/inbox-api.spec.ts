@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { firstValueFrom } from 'rxjs';
 import { aBooking } from '../testing/fixtures';
-import { anInbox } from '../testing/inbox-fixtures';
+import { anApproved, anInboxItem } from '../testing/inbox-fixtures';
 import { InboxApi } from './inbox-api';
 
 describe('InboxApi', () => {
@@ -23,9 +23,9 @@ describe('InboxApi', () => {
   it('loads the inbox for a business', async () => {
     const result = firstValueFrom(api.list('b-1'));
 
-    http.expectOne({ method: 'GET', url: '/v1/businesses/b-1/inbox' }).flush(anInbox());
+    http.expectOne({ method: 'GET', url: '/v1/businesses/b-1/inbox' }).flush([anInboxItem()]);
 
-    expect(await result).toEqual(anInbox());
+    expect(await result).toEqual([anInboxItem()]);
   });
 
   it('approves a request as sent', () => {
@@ -34,7 +34,7 @@ describe('InboxApi', () => {
     const request = http.expectOne('/v1/businesses/b-1/bookings/k-1/approve');
     expect(request.request.method).toBe('POST');
     expect(request.request.body).toEqual({});
-    request.flush(aBooking({ status: 'confirmed' }));
+    request.flush(anApproved());
   });
 
   it('approves a request with the owner’s edits', () => {
@@ -42,7 +42,7 @@ describe('InboxApi', () => {
 
     const request = http.expectOne('/v1/businesses/b-1/bookings/k-1/approve');
     expect(request.request.body).toEqual({ fields: { name: 'Ada', passengers: 3 } });
-    request.flush(aBooking({ status: 'confirmed' }));
+    request.flush(anApproved());
   });
 
   it('declines a request', () => {

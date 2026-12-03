@@ -1,19 +1,14 @@
 import { Clipboard } from '@angular/cdk/clipboard';
 import { HttpTestingController } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { aBooking } from '../testing/fixtures';
 import { FORM_FIELDS, anInboxItem } from '../testing/inbox-fixtures';
 import { dashboardProviders } from '../testing/providers';
 import { InboxItem } from './inbox-api';
-import { Outcome, RequestCard } from './request-card';
-
-const APPROVE = '/v1/businesses/b-1/bookings/k-1/approve';
-const DECLINE = '/v1/businesses/b-1/bookings/k-1/decline';
+import { RequestCard } from './request-card';
 
 describe('RequestCard', () => {
   let http: HttpTestingController;
   let fixture: ComponentFixture<RequestCard>;
-  let outcomes: Outcome[];
   let copied: string[];
 
   async function render(request: InboxItem = anInboxItem()) {
@@ -30,8 +25,6 @@ describe('RequestCard', () => {
     fixture.componentRef.setInput('formFields', FORM_FIELDS);
     fixture.componentRef.setInput('businessId', 'b-1');
     fixture.componentRef.setInput('timeZone', 'America/New_York');
-    outcomes = [];
-    fixture.componentInstance.handled.subscribe((outcome) => outcomes.push(outcome));
     await fixture.whenStable();
   }
 
@@ -50,10 +43,6 @@ describe('RequestCard', () => {
   async function click(label: string) {
     button(label).click();
     await fixture.whenStable();
-  }
-
-  function input(key: string): HTMLInputElement {
-    return fixture.nativeElement.querySelector(`#k-1-field-${key}`);
   }
 
   afterEach(() => http.verify());
@@ -103,104 +92,11 @@ describe('RequestCard', () => {
     expect(() => button('Copy draft')).toThrow();
   });
 
-  it('approves the request as sent', async () => {
+  it('carries the approve, edit and decline actions', async () => {
     await render();
 
-    await click('Approve');
-    const request = http.expectOne(APPROVE);
-    expect(request.request.body).toEqual({});
-    expect(button('Approve').disabled).toBe(true);
-    request.flush(aBooking({ status: 'confirmed' }));
-
-    expect(outcomes).toEqual([{ action: 'approved', booking: aBooking({ status: 'confirmed' }) }]);
-  });
-
-  it('explains a time taken since the request, and lets the owner try something else', async () => {
-    await render();
-
-    await click('Approve');
-    http
-      .expectOne(APPROVE)
-      .flush(
-        { detail: 'That time is no longer available' },
-        { status: 409, statusText: 'Conflict' },
-      );
-    await fixture.whenStable();
-
-    expect(fixture.nativeElement.querySelector('[role="alert"]').textContent).toContain(
-      'That time is no longer free',
-    );
+    expect(button('Approve')).toBeTruthy();
     expect(button('Edit').disabled).toBe(false);
-    expect(outcomes).toEqual([]);
-  });
-
-  it('edits the request, then approves it with the edited fields', async () => {
-    await render();
-
-    await click('Edit');
-    expect(input('name').value).toBe('Ada Lovelace');
-    expect(input('pickup_at').value).toBe('2026-12-05T10:00');
-    expect(input('passengers').value).toBe('8');
-    input('passengers').value = '3';
-    input('passengers').dispatchEvent(new Event('input'));
-    await click('Save and approve');
-
-    const request = http.expectOne(APPROVE);
-    expect(request.request.body).toEqual({
-      fields: {
-        name: 'Ada Lovelace',
-        pickup: '350 5th Ave',
-        pickup_at: '2026-12-05T10:00',
-        passengers: 3,
-        vehicle_class: null,
-        notes: null,
-      },
-    });
-    request.flush(aBooking({ status: 'confirmed' }));
-    expect(outcomes[0].action).toBe('approved');
-  });
-
-  it('does not send an edit with a required field left empty', async () => {
-    await render();
-    await click('Edit');
-
-    input('name').value = '';
-    input('name').dispatchEvent(new Event('input'));
-    await click('Save and approve');
-
-    expect(text()).toContain('This field is required');
-    // No request was sent: http.verify() in afterEach.
-  });
-
-  it('shows the server’s problem next to the field it names', async () => {
-    await render();
-    await click('Edit');
-
-    await click('Save and approve');
-    http
-      .expectOne(APPROVE)
-      .flush(
-        { detail: [{ loc: ['body', 'fields', 'pickup_at'], msg: 'choose a time in the future' }] },
-        { status: 422, statusText: 'Unprocessable Content' },
-      );
-    await fixture.whenStable();
-
-    expect(text()).toContain('Some fields need a fix before approving.');
-    expect(text()).toContain('Choose a time in the future');
-  });
-
-  it('asks before declining, and sends the decline only when confirmed', async () => {
-    await render();
-
-    await click('Decline');
-    expect(text()).toContain('Nothing is sent to the customer');
-    await click('Keep it');
-    expect(() => button('Yes, decline')).toThrow();
-
-    await click('Decline');
-    await click('Yes, decline');
-    http.expectOne(DECLINE).flush(aBooking({ status: 'declined' }));
-
-    expect(outcomes).toEqual([{ action: 'declined', booking: aBooking({ status: 'declined' }) }]);
+    expect(button('Decline')).toBeTruthy();
   });
 });

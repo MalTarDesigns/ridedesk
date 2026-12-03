@@ -1,4 +1,6 @@
-import { FormField, Inbox, InboxItem } from '../inbox/inbox-api';
+import { FormField } from '../booking-form/booking-form-api';
+import { Booking } from '../bookings/booking';
+import { ApprovedBooking, InboxItem } from '../inbox/inbox-api';
 import { aBooking } from './fixtures';
 
 export const FORM_FIELDS: FormField[] = [
@@ -28,6 +30,13 @@ export function anInboxItem(overrides: Partial<InboxItem> = {}): InboxItem {
   };
 }
 
-export function anInbox(requests: InboxItem[] = [anInboxItem()]): Inbox {
-  return { form_fields: FORM_FIELDS, requests };
+/** The approve response, with the confirmation sent unless told otherwise. */
+export function anApproved(
+  overrides: Partial<Booking> = {},
+  confirmation: ApprovedBooking['confirmation'] = { sent: true, problem: null },
+): ApprovedBooking {
+  return {
+    ...aBooking({ status: 'confirmed', approved_at: '2026-12-03T14:00:00Z', ...overrides }),
+    confirmation,
+  };
 }

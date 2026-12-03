@@ -10,12 +10,20 @@ import {
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
-import { switchMap } from 'rxjs';
+import { catchError, forkJoin, map, of, switchMap } from 'rxjs';
+import { BookingFormApi, FormField } from '../booking-form/booking-form-api';
 import { ViewState, customerName } from '../bookings/booking';
 import { toViewState } from '../bookings/load-state';
 import { AuthService } from '../core/auth.service';
-import { Inbox, InboxApi } from './inbox-api';
-import { Outcome, RequestCard } from './request-card';
+import { InboxApi, InboxItem } from './inbox-api';
+import { RequestCard } from './request-card';
+import { Outcome, outcomeMessage } from './request-actions';
+
+interface Inbox {
+  requests: InboxItem[];
+  /** The business's booking form for edits, or null when it could not load (Edit waits). */
+  form: FormField[] | null;
+}
 
 /** Online requests waiting for the owner, soonest pickup first. */
 @Component({
@@ -27,6 +35,7 @@ import { Outcome, RequestCard } from './request-card';
 })
 export class InboxPage {
   private readonly api = inject(InboxApi);
+  private readonly forms = inject(BookingFormApi);
   // The route guard only lets a logged-in owner in, so the owner is set here.
   protected readonly owner = inject(AuthService).owner;
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
@@ -39,7 +48,18 @@ export class InboxPage {
 
   protected readonly state = toSignal(
     toObservable(this.reload).pipe(
-      switchMap(() => toViewState(this.api.list(this.owner()!.business_id))),
+      switchMap(() => {
+        const businessId = this.owner()!.business_id;
+        return toViewState(
+          forkJoin({
+            requests: this.api.list(businessId),
+            form: this.forms.form(businessId).pipe(
+              map((form) => form.fields),
+              catchError(() => of(null)),
+            ),
+          }),
+        );
+      }),
     ),
     { initialValue: { status: 'loading' } as ViewState<Inbox> },
   );
@@ -56,9 +76,10 @@ export class InboxPage {
     this.reload.update((n) => n + 1);
   }
 
-  protected onHandled({ action, booking }: Outcome): void {
+  protected onHandled(outcome: Outcome): void {
+    const { booking } = outcome;
     this.handled.update((ids) => new Set([...ids, booking.id]));
-    this.announcement.set(`${customerName(booking)}: request ${action}.`);
+    this.announcement.set(outcomeMessage(customerName(booking), outcome));
     // The card that had focus is gone, so focus moves to the top of the list.
     this.heading().nativeElement.focus();
   }
