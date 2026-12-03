@@ -4,9 +4,9 @@
 
 **State:** in progress
 **Updated:** 2026-12-03
-**Now:** `feat/s-17-evals` sits on S-4 (`feat/s-4-intake-parser`, head `03eeded`, PR #4). The eval half (AC-1 to AC-3) is built and pushed; no PR yet.
-**Done:** Plan, tasks 1 to 5. Verify green: ruff, ruff format, mypy strict, pytest 260 passed and 2 skipped (the live Anthropic contract tests, no key), 26 of them in `test_evals.py`. A mock run prints the full report with every call falling back (`tmp/s17-mock-run.txt`).
-**Next:** The AI call log screen (AC-4) once S-5's Angular app lands, then the PR against `feat/s-4-intake-parser`. The README results table after the first workflow run with a key.
+**Now:** `feat/s-17-evals` sits on S-16 (`feat/s-16-report-pdf`, head `8047241`), which carries S-5's dashboard and owner auth. Building the AI call log viewer (AC-4).
+**Done:** Plan, tasks 1 to 5 (the evals, AC-1 to AC-3).
+**Next:** Tasks 6 to 9 (AC-4), then the PR against `feat/s-16-report-pdf` when the coordinator says. The README results table after the first workflow run with a key.
 **Blockers:** No Anthropic API key yet (see `project.md`, Needs from people), so the README holds no results table. Every test uses the mock.
 **Notes:** The samples live in `backend/evals/`, not at the repo root: the uv project, the Docker build context and the tests all sit in `backend/`, and the tests check the samples against the vertical's form, so they must be readable from there.
 
@@ -16,7 +16,8 @@ Decided while building:
 - `missing` in a sample is exactly the required fields it does not expect, and a test enforces that, so a perfect parse scores 100% on the missing list.
 
 Decided now, built later:
-- The AI call log screen (S-17.AC-4): after S-5 lands the Angular app, on this branch.
+- Retention of `ai_calls` input and output (deferred from S-4): they hold customer names, phone numbers and addresses, so a scheduled job should purge or redact `input` and `output` after a set number of days (a setting, for example `RIDEDESK_AI_CALL_RETENTION_DAYS`), keeping the tokens, latency, cost and status for cost reporting. Not built here; it needs a job runner, which no story has added yet.
+- A composite index on `(business_id, created_at)` for the newest-first list: the `business_id` index is enough at one business's volume.
 - The first results table in the README: once an Anthropic key exists, from a manual run of the eval workflow.
 - No pass threshold. The evals measure, they do not gate a merge; a threshold needs real numbers first.
 
@@ -41,6 +42,18 @@ A field is scored on a sample when either side has it, so an optional field that
 
 **4. Manual workflow.** `.github/workflows/evals.yml` runs on `workflow_dispatch` only, with the key from the `ANTHROPIC_API_KEY` repo secret and an optional model input, and writes the output to the job summary.
 
+**5. AI call log API (AC-4).** `ridedesk/api/v1/ai_calls.py`, owner-only like the other dashboard routes (401 without a session, 404 for another business):
+
+- `GET /v1/businesses/{id}/ai-calls?purpose=&status=&limit=&offset=`: newest first (`created_at`, then `id`), `limit` 1 to 100 (default 20), with the `total` that matches the filters, so the screen can page. Each item has purpose, status, model, tokens, latency and cost, but no prompt or reply: the list never carries customer details.
+- `GET /v1/businesses/{id}/ai-calls/{call_id}`: the same plus `input` (system and user prompts), `output` (the raw reply) and `error`. Another business's call is a 404. `Cache-Control: no-store`, since it holds customer details.
+- An unknown `status` filter is a 422 (the statuses are a fixed list); `purpose` is free text, since each feature names its own.
+- Input and output are never logged; nothing on these routes logs a body.
+
+**6. AI call log screen (AC-4).** An "AI log" tab in the dashboard, Angular Material, mobile first at 375px, tokens only:
+
+- The list: one card per call with purpose, status, model, tokens in and out, latency and cost. A null cost shows "unknown" (the model is not in the price table, or no reply came back). Filters for purpose and status, and Newer and Older buttons with "21 to 40 of 45".
+- The detail: the same facts, the error if any, and the system prompt, user prompt and reply in scrollable, wrapped blocks.
+
 ## Files
 
 | Path | What |
@@ -49,7 +62,10 @@ A field is scored on a sample when either side has it, so an optional field that
 | `backend/ridedesk/evals.py` | Sample loading, scoring, the runner and its report |
 | `backend/tests/test_evals.py` | Scoring rules, the samples file check, a mock run end to end |
 | `.github/workflows/evals.yml` | Manual eval run |
-| `README.md` | "Evals" section with how to run them, and an "Eval results" placeholder |
+| `README.md` | "Evals" section with how to run them, and an "Eval results" placeholder; the AI log in the Dashboard section |
+| `backend/ridedesk/api/v1/ai_calls.py`, `backend/tests/test_ai_calls_api.py` | The log endpoints and their tests |
+| `frontend/src/app/ai-calls/` | API client, list and detail screens, their unit tests |
+| `frontend/e2e/ai-calls.spec.ts` | Playwright: a logged call shows in the list and its detail |
 
 ## Tasks
 
@@ -58,6 +74,10 @@ A field is scored on a sample when either side has it, so an optional field that
 3. The runner and report. Verify: a test runs it with a scripted mock that answers every sample correctly (100%) and with the bare mock (falls back, still prints the table); a manual mock run saved to `tmp/s17-mock-run.txt`.
 4. The manual workflow. Verify: the YAML parses and triggers on `workflow_dispatch` only.
 5. README. Verify: ruff, ruff format, mypy strict and pytest all green.
+6. The log endpoints (test first). Verify: API tests for 401, 404 for another business's list and call, newest first, paging with `total`, both filters, a 422 for an unknown status, and no prompt or reply in the list.
+7. The list and detail screens with unit tests. Verify: `npm run lint`, `npm test`, `npm run build`, `npm run format:check`.
+8. Playwright at 375px: parse a request through the API (the mock logs a failed call), find it in the list, open it, see the prompt. Verify: `npm run e2e` green, 375px screenshots in `tmp/s17-*.png`.
+9. README and plan status. Verify: every check green again.
 
 ## Verify
 
