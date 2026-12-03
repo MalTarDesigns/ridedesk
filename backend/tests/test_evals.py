@@ -11,6 +11,7 @@ from ridedesk.config.schema import BusinessConfig, FormField
 from ridedesk.evals import (
     REQUIRED_TAGS,
     FieldScore,
+    SampleSet,
     check_samples,
     load_samples,
     main,
@@ -194,3 +195,42 @@ def test_the_command_explains_a_missing_key(capsys: pytest.CaptureFixture[str]) 
     assert main([str(SAMPLES)], settings) == 2
 
     assert "RIDEDESK_ANTHROPIC_API_KEY" in capsys.readouterr().err
+
+
+def one_sample(fields: dict[str, Any], missing: list[str]) -> SampleSet:
+    return SampleSet.model_validate(
+        {
+            "vertical": "car_service",
+            "timezone": TZ,
+            "now": "2026-12-03T10:00:00-05:00",
+            "samples": [
+                {
+                    "id": "s",
+                    "tags": [],
+                    "text": "x",
+                    "expected": {"fields": fields, "missing": missing},
+                }
+            ],
+        }
+    )
+
+
+def test_an_invented_field_is_a_miss_and_absent_fields_are_not_scored(
+    config: BusinessConfig,
+) -> None:
+    required = [f.key for f in config.form_fields if f.required]
+    llm = MockLlm()
+    llm.queue({"fields": [{"key": "name", "value": "Jess", "confidence": 0.9}], "unclear": []})
+
+    report = run(one_sample({}, required), config, llm)
+
+    assert report.overall.correct == 0
+    assert report.overall.scored == 1  # only the invented name; the rest is absent on both sides
+    assert report.fields["name"].scored == 1
+    assert report.fields["hours"].accuracy is None
+    # The invented name also drops it from the missing list, which is then wrong.
+    assert (report.missing.correct, report.missing.scored) == (0, 1)
+    assert [(miss.key, miss.actual) for miss in report.misses] == [
+        ("name", "Jess"),
+        ("missing", [key for key in required if key != "name"]),
+    ]
