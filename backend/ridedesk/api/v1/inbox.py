@@ -19,7 +19,6 @@ from ridedesk.api.v1.bookings import (
 )
 from ridedesk.auth import OwnedBusinessIdDep
 from ridedesk.booking_form import FormError
-from ridedesk.config.schema import FormField
 from ridedesk.inbox import (
     MessagePreview,
     NotRequestedError,
@@ -54,12 +53,6 @@ class InboxItem(BookingOut):
     ai_suggestion: AiSuggestion | None
 
 
-class Inbox(BaseModel):
-    # The business's booking form, so the owner can edit a request field by field.
-    form_fields: list[FormField]
-    requests: list[InboxItem]
-
-
 class BookingApproved(BookingOut):
     # The customer's confirmation, sent after the approval was saved. A send
     # that fails does not undo the approval; `problem` says why it did not go.
@@ -77,13 +70,16 @@ class ApproveBody(BaseModel):
     fields: dict[str, JsonScalar] | None = None
 
 
-@router.get("/businesses/{business_id}/inbox", response_model=Inbox, responses=OWNER_ONLY)
+@router.get("/businesses/{business_id}/inbox", response_model=list[InboxItem], responses=OWNER_ONLY)
 def list_inbox(
     business_id: OwnedBusinessIdDep,
     config: ConfigDep,
     session: SessionDep,
-) -> Inbox:
-    """Requests waiting for the owner, soonest pickup first, and the form to edit them."""
+) -> list[InboxItem]:
+    """Requests waiting for the owner, soonest pickup first.
+
+    The dashboard edits a request with the form from `GET .../booking-form`.
+    """
     rows = session.scalars(
         select(Booking)
         .where(Booking.business_id == business_id, Booking.status == BookingStatus.REQUESTED)
@@ -91,7 +87,7 @@ def list_inbox(
     )
     inactive = inactive_driver_ids(session, business_id)
     now = datetime.now(UTC)
-    requests = [
+    return [
         InboxItem.model_validate(
             {
                 **booking_out(row, config, now, inactive).model_dump(),
@@ -101,7 +97,6 @@ def list_inbox(
         )
         for row in rows
     ]
-    return Inbox(form_fields=config.form_fields, requests=requests)
 
 
 def _owned_booking(session: SessionDep, business_id: uuid.UUID, booking_id: uuid.UUID) -> Booking:

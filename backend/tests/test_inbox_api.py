@@ -304,7 +304,7 @@ def test_an_unknown_booking_is_404(api: Api) -> None:
 def inbox(api: Api, business: uuid.UUID) -> Any:
     response = api.client.get(f"/v1/businesses/{business}/inbox")
     assert response.status_code == 200, response.text
-    return response.json()["requests"]
+    return response.json()
 
 
 def test_the_inbox_lists_requests_soonest_pickup_first(api: Api) -> None:
@@ -323,22 +323,6 @@ def test_the_inbox_lists_requests_soonest_pickup_first(api: Api) -> None:
     assert items[0]["flags"][0]["reason"]
     assert items[0]["quote"]["total"] == "144.00"
     assert items[0]["ai_suggestion"] is None
-
-
-def test_the_inbox_carries_the_form_for_edits(api: Api) -> None:
-    business = api.business()
-    api.log_in_as_owner(business)
-
-    form = api.client.get(f"/v1/businesses/{business}/inbox").json()["form_fields"]
-
-    assert [field["key"] for field in form][:3] == ["name", "email", "pickup"]
-    assert form[0] == {
-        "key": "name",
-        "label": "Name",
-        "type": "text",
-        "required": True,
-        "options": [],
-    }
 
 
 def test_the_inbox_preview_is_the_confirmation_approval_sends(api: Api) -> None:
