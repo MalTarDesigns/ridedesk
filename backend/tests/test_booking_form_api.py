@@ -8,9 +8,11 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest
+from sqlalchemy import text
+from sqlalchemy.exc import OperationalError
 
 from ridedesk.auth import SESSION_COOKIE
-from ridedesk.availability import calendar_id
+from ridedesk.availability import calendar_id, is_available
 from tests.api_helpers import TIMEZONE, Api, local_noon
 from tests.test_bookings_api import FIELDS, book
 
@@ -270,3 +272,30 @@ def test_a_phone_booking_in_the_past_is_still_refused(api: Api) -> None:
     )
 
     assert response.status_code == 422
+
+
+def test_the_business_is_locked_from_the_calendar_check_to_the_save(
+    api: Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Another transaction trying to lock the business while the check runs must
+    # fail, so two saves for one slot cannot interleave.
+    business = api.business()
+    api.log_in_as_owner(business)
+    seen: list[bool] = []
+
+    def check_while_locked(*args: Any) -> bool:
+        with api.engine.connect() as other:
+            try:
+                other.execute(
+                    text("SELECT id FROM businesses WHERE id = :id FOR UPDATE NOWAIT"),
+                    {"id": business},
+                )
+                seen.append(False)
+            except OperationalError:
+                seen.append(True)
+        return is_available(*args)
+
+    monkeypatch.setattr("ridedesk.api.v1.bookings.is_available", check_while_locked)
+
+    assert phone_booking(api, business).status_code == 201
+    assert seen == [True]
