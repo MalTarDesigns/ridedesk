@@ -4,9 +4,9 @@
 
 **State:** done
 **Updated:** 2026-12-03
-**Now:** Pushed on `feat/real-adapters` (from S-3 at `541c77a`), waiting for the coordinator to place it in the PR order. No PR yet.
-**Done:** Tasks 1 to 6. Verify green: ruff, ruff format, mypy strict, pytest 218 passed and 4 skipped (189 before; the skips are the live Google maps contract, which needs a key). The calendar contract runs against `mock` and `database`. The database calendar booking test fails with the mock calendar (201 where 409 is expected), so it tests the real behaviour. The four maps degradation tests failed before the quoting change (`tmp/real-adapters-maps-degrade-red.txt`). Migration `real_adapters_ride_ends_at` backfills an existing booking to pickup plus one hour, requires the column, and round-trips to `0003` (`tmp/real-adapters-migration.txt`).
-**Next:** Rebase onto the final S-3 to S-10 line, re-point the migration's `down_revision` at the head there, and open the PR.
+**Now:** Rebased onto S-5 (`9b6cc70`), PR open against `feat/s-5-dashboard`.
+**Done:** Tasks 1 to 6, and the rebase onto S-5 (the migration now follows `0005`). Verify green after the rebase: ruff, ruff format, mypy strict, pytest 343 passed and 7 skipped (the live Google maps and Anthropic contracts, which need keys). Frontend lint, format, 47 unit tests and build pass, and the Playwright login and list test passes against a backend on the database calendar (`tmp/real-adapters-e2e.txt`). The calendar contract runs against `mock` and `database`. The database calendar booking test fails with the mock calendar (201 where 409 is expected), so it tests the real behaviour. The four maps degradation tests failed before the quoting change (`tmp/real-adapters-maps-degrade-red.txt`). Migration `real_adapters_ride_ends_at` backfills an existing booking to pickup plus one hour, requires the column, and round-trips to `0005` (`tmp/real-adapters-migration.txt`).
+**Next:** Merge after PR #5.
 **Blockers:** None.
 **Notes:** Found while preparing the deploy: no story built a real maps or calendar adapter, so production would have priced per mile with made-up distances (mock maps) and kept availability in memory (mock calendar, lost on restart).
 
@@ -82,4 +82,4 @@ Behaviour:
 ## Verify
 
 - ruff, ruff format, mypy strict and pytest green against the shared Postgres on localhost:54329.
-- `alembic downgrade 0003` and `upgrade head` on a scratch database.
+- `alembic downgrade 0005` and `upgrade head` on a scratch database.
