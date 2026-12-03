@@ -79,7 +79,7 @@ A refund larger than the net paid is refused, so net paid never goes below zero.
 ## Tasks
 
 1. Status rules and booking total, test first, as pure functions. Verify: `pytest tests/test_payments.py`.
-2. `Payment` model and migration `s12_payments`. Verify: `test_models_match_migrations`, `test_every_model_table_carries_business_id`, a downgrade to `s11_messages` and back (`tmp/s12-migration.txt`).
+2. `Payment` model and migration `s12_payments`. Verify: `test_models_match_migrations`, `test_every_model_table_carries_business_id`, a downgrade to `s9_config_override_version` (the revision it follows since the rebase onto S-10) and back (`tmp/s12-migration.txt`).
 3. Manual method adapters and `payment_instructions` with the booking number and deposit, each method field covered. Verify: `pytest tests/test_payments.py tests/test_messages.py`.
 4. The fake-method test: a test-only adapter registered under a new key plus a config override, with no core change, shows in the confirmation and is accepted by mark paid. Verify: `pytest tests/test_manual_method_plugin.py`.
 5. Owner endpoints: 401 without a session, 404 across tenants, 422 cases, status moving through all four values. Verify: `pytest tests/test_payments_api.py`.
@@ -90,4 +90,4 @@ A refund larger than the net paid is refused, so net paid never goes below zero.
 
 - Backend: ruff, ruff format, mypy strict and pytest all green.
 - Frontend: lint, format, unit tests, build and the Playwright run, with `tmp/s12-*.png` at 375px.
-- Migration `s12_payments` downgrades to `s11_messages` and upgrades again.
+- Migration `s12_payments` downgrades to `s9_config_override_version` and upgrades again.
