@@ -111,7 +111,7 @@ def _remind(
         run.not_sendable += 1
         return
     try:
-        message = compose(
+        composed = compose(
             session,
             adapters,
             config,
@@ -124,12 +124,18 @@ def _remind(
     except MessageError:
         run.not_sendable += 1
         return
+    message = composed.message
     # Claim the ride before sending anything: a concurrent run that reaches the
     # same booking hits the unique index here, so only one run ever sends.
     try:
         with session.begin_nested():
             session.add(message)
+            session.add_all(composed.links)
     except IntegrityError:
+        # Another run reminds this ride. A payment link this run's text made is
+        # never sent, so it is switched off rather than left payable.
+        for link in composed.links:
+            adapters.payments.deactivate_link(link.provider_reference)
         return
     session.commit()
     run.created += 1

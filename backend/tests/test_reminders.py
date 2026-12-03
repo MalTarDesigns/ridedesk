@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from ridedesk.adapters.messages import DisabledEmail, EmailMessage, MockEmail, SendResult
 from ridedesk.adapters.registry import Adapters, build_adapters
 from ridedesk.config.loader import load_vertical, save_overrides
-from ridedesk.models import Booking, BookingStatus, Business, Message
+from ridedesk.models import Booking, BookingStatus, Business, Message, OnlinePaymentLink
 from ridedesk.reminders import ReminderRun, create_due_reminders
 from tests.factories import minimal_config, suite_settings
 from tests.test_messages import CUSTOMER, CountingPayments
@@ -334,3 +334,8 @@ def test_a_reminder_makes_a_payment_link_only_when_its_template_asks_for_one(
     [linked_reminder] = reminders_for(session, with_link)
     assert "pay.example.test" not in plain_reminder.body
     assert "https://pay.example.test/mock-pay-" in linked_reminder.body
+    # The link is recorded with the reminder, so a payment can be matched to it.
+    links = session.scalars(
+        select(OnlinePaymentLink).where(OnlinePaymentLink.booking_id.in_([plain.id, with_link.id]))
+    ).all()
+    assert [link.booking_id for link in links] == [with_link.id]
