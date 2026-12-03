@@ -203,7 +203,7 @@ Acceptance criteria:
 Subtasks:
 - [x] Add the template renderer and the `messages` table
 - [ ] Add the confirmation send on approval and on phone booking (when chosen in S-6)
-- [ ] Add the driver notification with its toggle
+- [x] Add the driver notification (send buttons on the booking detail), PR #8 (one-off buttons instead of a stored toggle, for Jamal to confirm)
 - [x] Add a real email provider adapter behind an env flag, passing the contract tests
 - [ ] Add tests
 

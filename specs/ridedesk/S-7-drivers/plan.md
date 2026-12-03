@@ -4,9 +4,9 @@
 
 **State:** done
 **Updated:** 2026-12-03
-**Now:** PR #8 (https://github.com/MalTarDesigns/ridedesk/pull/8) open against `feat/s-6-booking-form`, rebased onto it (`cc3c624`).
-**Done:** Tasks 1 to 9. Backend: ruff, ruff format, mypy strict, pytest 473 passed, 10 skipped (44 of them S-7's). Frontend: lint, format check, 107 unit tests (28 of them S-7's), build, Playwright 5 passed at 375px (`tmp/s7-*.png`). Migration up, down and up again on top of `s6_phone_bookings`.
-**Next:** Merge after S-6. Rebase again if S-6 or S-11 get review fixes.
+**Now:** PR #8 (https://github.com/MalTarDesigns/ridedesk/pull/8) open against `feat/s-6-booking-form`, rebased onto its final head (`988ff41`), review changes done.
+**Done:** Tasks 1 to 10. Backend: ruff, ruff format, mypy strict, pytest 535 passed, 10 skipped (64 of them S-7's). Frontend: lint, format check, 127 unit tests (40 of them S-7's), build, Playwright 5 passed at 375px (`tmp/s7-*.png`). Migration up, down and up again on top of `s6_phone_bookings`.
+**Next:** Jamal confirms the S-11.AC-3 decision below, then merge after S-6.
 **Blockers:** None.
 **Notes:** The migration `s7_drivers` follows `s6_phone_bookings`, one head.
 
@@ -16,6 +16,21 @@ Changes while building:
 - S-11.AC-3 is wired here, after the rebase onto S-6 (which carries the S-11 core): an owner action rather than a stored toggle, see Approach 6.
 - The base's detail screen and its booking-form e2e test look for "the" status line; the driver section adds live regions, so they now pick the booked notice by its text.
 - The Material button behind `#addButton` is a component, so focus code reads its `ElementRef` explicitly. Playwright surfaced the console error; a unit test now checks where focus goes.
+
+Decision for Jamal to confirm at review (S-11.AC-3): the backlog asks for "a per-booking toggle" that sends ride details to the driver. This PR builds one-off send buttons on the booking detail ("Send by text", "Send by email") instead of a stored toggle. Sending is a moment (after assigning, or again when the ride changes), and a stored toggle would need its own rules for when it fires and whether a change re-sends. The screen shows when the details last went out and asks before sending again. If a stored toggle is still wanted, it is a `notify_driver` column plus a send on assignment, on top of the same endpoint.
+
+Review changes (PR #8, first review):
+- Rebased onto the final S-6 (`988ff41`, on S-11 `e006f6b`). Tests build settings with `suite_settings`; the send functions store messages in their own session, so the endpoint commits nothing extra; `BookingOut` carries `currency`.
+- A deactivated driver's upcoming live rides count as needing a driver (badge and Unassigned filter). Saving a driver answers `upcoming_rides`, and Settings warns with a link to the Unassigned list.
+- `/driver/details` answers 409 for no driver ("Assign a driver first"), a deactivated driver ("Reassign this ride first"), and a ride that is past, declined or cancelled ("This ride is not coming up").
+- The details answer has a fixed sentence per cause (no contact, channel turned off, could not be sent); a provider's raw error stays in `messages.error`. New test: the SMS adapter raises, the answer is `sent: false` and a failed row is stored. New test: a send from `Origin: https://evil.example` is 403.
+- The `driver_assignment` template names the drop-off, with a render test.
+- The driver phone is checked on both sides against `^\+?[0-9(][0-9 ().-]{6,24}$` (the suggested pattern, plus a leading parenthesis so "(212) 555-0101" passes). Email is kept to `MAX_EMAIL` (254) on both sides.
+- The Unassigned filter keeps to live statuses (`LIVE`, shared with the warning rule).
+- The detail screen shows "Last sent <time> by text/email" from the messages list, and asks before sending again.
+- The assign answer is dropped if the screen has moved to another booking, and the toggles show that booking's own driver.
+- The driver row is locked while assigning (`with_for_update=True`), and bookings have an index on `(driver_id, business_id)`.
+- The Unassigned toggle shows Material's check mark, so the choice is not shown by color alone. The router unit test is named for what it checks.
 
 Decided now, built later:
 - The rest of the Settings page (prices, payment handles, hours, wording): S-9, which extends the `/settings` shell added here.
@@ -75,6 +90,7 @@ There is no delete route. Assigning an inactive driver, or one from another busi
 7. One-tap assignment on the detail screen, the Unassigned filter and the badge, with unit tests. Verify: `npm test`.
 8. Playwright: add a driver, assign him from the booking detail, see the badge go. 375px screenshots in `tmp/`. Verify: Playwright green, every check green.
 9. After the rebase onto S-6: send the ride details endpoint and the detail screen action, with API and component tests, and the e2e test sending by text. Verify: pytest, `npm test`, Playwright.
+10. Review changes (listed under Status), each test-first. Verify: every check green, CI green.
 
 ## Verify
 
