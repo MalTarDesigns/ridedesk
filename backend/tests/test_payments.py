@@ -24,6 +24,7 @@ from ridedesk.payments import (
     booking_number,
     booking_payments,
     booking_total,
+    deposit_due,
     net_paid,
     payment_instructions,
     payment_status,
@@ -71,26 +72,55 @@ DUE = PaymentDue(reference="AB12CD34", currency="USD", total=Decimal("120.00"))
 # ---- status rules ----
 
 
+TOTAL, DEPOSIT = Decimal("120"), Decimal("30")
+
+
 @pytest.mark.parametrize(
-    ("rows", "total", "expected"),
+    ("rows", "total", "deposit", "expected"),
     [
-        ([], Decimal("120"), PaymentStatus.UNPAID),
-        ([paid("30")], Decimal("120"), PaymentStatus.DEPOSIT_PAID),
-        ([paid("30"), paid("90")], Decimal("120"), PaymentStatus.PAID_IN_FULL),
+        ([], TOTAL, DEPOSIT, PaymentStatus.UNPAID),
+        # Below the configured deposit is only a part payment.
+        ([paid("29.99")], TOTAL, DEPOSIT, PaymentStatus.PART_PAID),
+        ([paid("30")], TOTAL, DEPOSIT, PaymentStatus.DEPOSIT_PAID),
+        ([paid("30"), paid("90")], TOTAL, DEPOSIT, PaymentStatus.PAID_IN_FULL),
         # A tip on top still counts as paid in full.
-        ([paid("150")], Decimal("120"), PaymentStatus.PAID_IN_FULL),
-        ([paid("120"), refunded("20")], Decimal("120"), PaymentStatus.DEPOSIT_PAID),
-        ([paid("120"), refunded("120")], Decimal("120"), PaymentStatus.REFUNDED),
-        ([paid("30"), refunded("30"), paid("120")], Decimal("120"), PaymentStatus.PAID_IN_FULL),
+        ([paid("150")], TOTAL, DEPOSIT, PaymentStatus.PAID_IN_FULL),
+        ([paid("120"), refunded("20")], TOTAL, DEPOSIT, PaymentStatus.DEPOSIT_PAID),
+        ([paid("120"), refunded("100")], TOTAL, DEPOSIT, PaymentStatus.PART_PAID),
+        ([paid("120"), refunded("120")], TOTAL, DEPOSIT, PaymentStatus.REFUNDED),
+        ([paid("30"), refunded("30"), paid("120")], TOTAL, DEPOSIT, PaymentStatus.PAID_IN_FULL),
+        # With no deposit configured, anything short of the total is a part payment.
+        ([paid("100")], TOTAL, None, PaymentStatus.PART_PAID),
         # With no price yet, money in can only be a part payment.
-        ([paid("50")], None, PaymentStatus.DEPOSIT_PAID),
-        ([], None, PaymentStatus.UNPAID),
+        ([paid("50")], None, None, PaymentStatus.PART_PAID),
+        ([], None, None, PaymentStatus.UNPAID),
     ],
 )
-def test_the_status_follows_net_paid_against_the_total(
-    rows: list[Payment], total: Decimal | None, expected: PaymentStatus
+def test_the_status_follows_net_paid_against_the_total_and_deposit(
+    rows: list[Payment], total: Decimal | None, deposit: Decimal | None, expected: PaymentStatus
 ) -> None:
-    assert payment_status(rows, total) == expected
+    assert payment_status(rows, total, deposit) == expected
+
+
+@pytest.mark.parametrize(
+    ("enabled", "total", "expected"),
+    [
+        # The largest deposit among the methods offered: Zelle's 25%.
+        ({"zelle", "cash"}, Decimal("120.00"), Decimal("30.00")),
+        # Zelle is off, so nothing offered asks for a deposit.
+        ({"cash", "cash_app"}, Decimal("120.00"), None),
+        ({"zelle"}, None, None),
+    ],
+)
+def test_the_deposit_is_the_largest_one_an_offered_method_asks_for(
+    car_service: BusinessConfig, enabled: set[str], total: Decimal | None, expected: Decimal | None
+) -> None:
+    methods = [
+        m.model_copy(update={"enabled": m.key in enabled}) for m in car_service.payment_methods
+    ]
+    config = car_service.model_copy(update={"payment_methods": methods})
+
+    assert deposit_due(config, total) == expected
 
 
 def test_net_paid_subtracts_refunds() -> None:
@@ -200,7 +230,9 @@ def test_recorded_payments_move_the_booking_through_every_status(
     booking = make_booking(session, CUSTOMER, total="120.00")
 
     def status() -> PaymentStatus:
-        return payment_status(booking_payments(session, booking), booking_total(booking))
+        total = booking_total(booking)
+        rows = booking_payments(session, booking)
+        return payment_status(rows, total, deposit_due(car_service, total))
 
     assert status() == PaymentStatus.UNPAID
     record_payment(

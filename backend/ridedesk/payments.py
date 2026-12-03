@@ -20,7 +20,8 @@ from ridedesk.models import Booking, BookingStatus, Payment, PaymentKind
 
 class PaymentStatus(StrEnum):
     UNPAID = "unpaid"
-    DEPOSIT_PAID = "deposit_paid"  # some paid, not all of it (or no price yet)
+    PART_PAID = "part_paid"  # some paid, less than the deposit (or no deposit or price)
+    DEPOSIT_PAID = "deposit_paid"  # at least the deposit, less than the total
     PAID_IN_FULL = "paid_in_full"
     REFUNDED = "refunded"  # paid, then given back in full
 
@@ -58,7 +59,28 @@ def net_paid(payments: Iterable[Payment]) -> Decimal:
     return total
 
 
-def payment_status(payments: Iterable[Payment], total: Decimal | None) -> PaymentStatus:
+def refunded_total(payments: Iterable[Payment]) -> Decimal:
+    """Everything given back."""
+    return sum((p.amount for p in payments if p.kind == PaymentKind.REFUND), start=Decimal("0.00"))
+
+
+def deposit_due(config: BusinessConfig, total: Decimal | None) -> Decimal | None:
+    """The deposit that holds a ride, or None when no offered method asks for one.
+
+    Each method has its own deposit percent, and the customer may pay by any
+    method offered, so the largest percent among the enabled manual methods is
+    the one that counts.
+    """
+    percents = [
+        m.deposit_percent for m in config.payment_methods if m.enabled and m.kind == "manual"
+    ]
+    due = PaymentDue(reference="", currency=config.pricing.currency, total=total)
+    return due.deposit(max(percents, default=Decimal(0)))
+
+
+def payment_status(
+    payments: Iterable[Payment], total: Decimal | None, deposit: Decimal | None = None
+) -> PaymentStatus:
     rows = list(payments)
     paid = net_paid(rows)
     if paid <= 0:
@@ -66,7 +88,9 @@ def payment_status(payments: Iterable[Payment], total: Decimal | None) -> Paymen
         return PaymentStatus.REFUNDED if refunded else PaymentStatus.UNPAID
     if total is not None and paid >= total:
         return PaymentStatus.PAID_IN_FULL
-    return PaymentStatus.DEPOSIT_PAID
+    if deposit is not None and paid >= deposit:
+        return PaymentStatus.DEPOSIT_PAID
+    return PaymentStatus.PART_PAID
 
 
 def booking_payments(session: Session, booking: Booking) -> list[Payment]:

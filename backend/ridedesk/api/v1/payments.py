@@ -16,9 +16,11 @@ from ridedesk.payments import (
     PaymentStatus,
     booking_payments,
     booking_total,
+    deposit_due,
     net_paid,
     payment_status,
     record_payment,
+    refunded_total,
 )
 
 router = APIRouter(tags=["payments"])
@@ -71,6 +73,11 @@ class PaymentSummary(BaseModel):
     total: Decimal | None
     paid: Decimal
     balance: Decimal | None
+    # What holds the ride, or null when no offered method asks for a deposit.
+    deposit: Decimal | None
+    # Everything given back, and what was paid above the total (null if nothing).
+    refunded: Decimal
+    credit: Decimal | None
     # Newest first.
     payments: list[PaymentOut]
     # Enabled methods first, in config order.
@@ -90,13 +97,17 @@ def _summary(session: Session, config: BusinessConfig, booking: Booking) -> Paym
     total = booking_total(booking)
     paid = net_paid(rows)
     names = {method.key: method.display_name for method in config.payment_methods}
+    deposit = deposit_due(config, total)
     return PaymentSummary(
         booking_id=booking.id,
-        status=payment_status(rows, total),
+        status=payment_status(rows, total, deposit),
         currency=config.pricing.currency,
         total=total,
         paid=paid,
-        balance=None if total is None else max(total - paid, Decimal(0)),
+        balance=None if total is None else max(total - paid, Decimal("0.00")),
+        deposit=deposit,
+        refunded=refunded_total(rows),
+        credit=paid - total if total is not None and paid > total else None,
         payments=[
             PaymentOut(
                 id=row.id,

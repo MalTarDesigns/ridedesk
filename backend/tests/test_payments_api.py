@@ -71,6 +71,10 @@ def test_a_new_booking_is_unpaid_with_the_whole_total_due(api: Api) -> None:
         "total": "144.00",
         "paid": "0.00",
         "balance": "144.00",
+        # Zelle's 25%, the largest deposit an enabled method asks for.
+        "deposit": "36.00",
+        "refunded": "0.00",
+        "credit": None,
         "payments": [],
         "methods": [
             {
@@ -116,7 +120,11 @@ def test_mark_paid_moves_the_booking_through_every_status(api: Api) -> None:
     refund = mark(api, business, booking_id, kind="refund", method="zelle", amount="144.00")
     assert refund.status_code == 201
     summary = refund.json()
-    assert (summary["status"], summary["paid"]) == ("refunded", "0.00")
+    assert (summary["status"], summary["paid"], summary["refunded"]) == (
+        "refunded",
+        "0.00",
+        "144.00",
+    )
     assert [(p["kind"], p["method_name"], p["amount"], p["note"]) for p in summary["payments"]] == [
         ("refund", "Zelle", "144.00", None),
         ("payment", "Cash", "108.00", None),
@@ -179,7 +187,7 @@ def test_a_booking_without_a_price_takes_part_payments(api: Api) -> None:
     assert response.status_code == 201
     summary = response.json()
     assert (summary["status"], summary["total"], summary["balance"]) == (
-        "deposit_paid",
+        "part_paid",
         None,
         None,
     )
@@ -346,3 +354,23 @@ def test_a_cancelled_booking_refuses_a_payment_on_kind_but_takes_a_refund(api: A
     assert payment.json()["detail"][0]["loc"] == ["body", "kind"]
     assert refund.status_code == 201
     assert refund.json()["status"] == "refunded"
+
+
+def test_less_than_the_deposit_is_part_paid(api: Api) -> None:
+    business, booking_id = owner_with_booking(api)
+
+    response = mark(api, business, booking_id, method="cash", amount="35.99")
+
+    assert (response.json()["status"], response.json()["deposit"]) == ("part_paid", "36.00")
+
+
+def test_paying_more_than_the_total_shows_a_credit(api: Api) -> None:
+    business, booking_id = owner_with_booking(api)
+
+    summary = mark(api, business, booking_id, method="cash", amount="150.00").json()
+
+    assert (summary["status"], summary["balance"], summary["credit"]) == (
+        "paid_in_full",
+        "0.00",
+        "6.00",
+    )
