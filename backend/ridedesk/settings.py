@@ -28,9 +28,9 @@ class Settings(BaseSettings):
     session_cookie_secure: bool = True
 
     # Origins allowed to call the widget's public routes for every business, on
-    # top of each business's own `widget.allowed_origins`. The default is the
-    # local widget test pages; production sets it to [].
-    cors_dev_origins: list[str] = ["http://localhost:4300", "http://127.0.0.1:4300"]
+    # top of each business's own `widget.allowed_origins`. Empty unless set:
+    # development sets the local widget test pages (see .env.example).
+    cors_dev_origins: list[str] = []
 
     # Folder holding verticals/<vertical>.yaml default configs.
     verticals_dir: Path = Path(__file__).resolve().parent.parent / "verticals"
