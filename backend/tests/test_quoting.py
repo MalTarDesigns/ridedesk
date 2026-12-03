@@ -1,9 +1,13 @@
+import logging
 from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
+from ridedesk.adapters.maps import MapsError, Route
 from ridedesk.booking_form import FormError
-from ridedesk.quoting import local_time
+from ridedesk.config.schema import BusinessConfig
+from ridedesk.quoting import TripDetails, local_time, quote_trip
+from tests.factories import minimal_config
 
 NY = "America/New_York"
 
@@ -44,3 +48,39 @@ def test_a_time_the_clocks_repeat_is_the_first_one() -> None:
 
     assert moment.utcoffset() == timedelta(hours=-4)
     assert moment.astimezone(UTC) == datetime(2027, 11, 7, 5, 30, tzinfo=UTC)
+
+
+class FailingMaps:
+    def __init__(self, status: int | None) -> None:
+        self.status = status
+
+    def distance(self, origin: str, destination: str) -> Route:
+        raise MapsError("the maps service failed", status=self.status)
+
+
+@pytest.mark.parametrize(
+    ("status", "level"),
+    [
+        (401, logging.ERROR),  # a bad key: someone has to fix the configuration
+        (403, logging.ERROR),
+        (429, logging.ERROR),  # out of quota
+        (500, logging.WARNING),
+        (None, logging.WARNING),  # no route, or a timeout
+    ],
+)
+def test_a_maps_failure_is_logged_by_how_urgent_it_is(
+    status: int | None, level: int, caplog: pytest.LogCaptureFixture
+) -> None:
+    details = TripDetails(
+        pickup_at=datetime(2027, 1, 4, 12, 0), vehicle_class="sedan", pickup="A", dropoff="B"
+    )
+
+    priced = quote_trip(
+        details, BusinessConfig.model_validate(minimal_config()), FailingMaps(status), NY
+    )
+
+    assert priced.quote is None
+    assert priced.missing == ["distance"]
+    [record] = [r for r in caplog.records if r.name == "ridedesk.quoting"]
+    assert record.levelno == level
+    assert "the maps service failed" in record.getMessage()

@@ -13,7 +13,16 @@ class Route(BaseModel):
 
 
 class MapsError(RuntimeError):
-    """No route: none exists, or the maps service failed. The message says which."""
+    """No route: none exists, or the maps service failed. The message says which.
+
+    `status` is the HTTP status the service answered with, when it answered
+    with an error, so the caller can tell a refused key or a spent quota from
+    an outage.
+    """
+
+    def __init__(self, message: str, status: int | None = None) -> None:
+        super().__init__(message)
+        self.status = status
 
 
 class MapsProvider(Protocol):
@@ -45,7 +54,8 @@ class MockMaps:
 ROUTES_URL = "https://routes.googleapis.com/directions/v2:computeRoutes"
 # The field mask is required. Asking for only what we read keeps the call cheap.
 FIELD_MASK = "routes.distanceMeters,routes.duration"
-TIMEOUT_SECONDS = 10.0
+# Ten seconds for an answer, but give up on an unreachable host after three.
+TIMEOUT = httpx.Timeout(10.0, connect=3.0)
 METERS_PER_MILE = Decimal("1609.344")
 
 
@@ -69,7 +79,10 @@ class GoogleMaps:
 
     def __init__(self, api_key: str, client: httpx.Client | None = None) -> None:
         self.api_key = api_key
-        self.client = client or httpx.Client(timeout=TIMEOUT_SECONDS)
+        self.client = client or httpx.Client(timeout=TIMEOUT)
+
+    def close(self) -> None:
+        self.client.close()
 
     def distance(self, origin: str, destination: str) -> Route:
         _check_addresses(origin, destination)
@@ -89,7 +102,10 @@ class GoogleMaps:
         except httpx.HTTPError as error:
             raise MapsError("could not reach the maps service") from error
         if response.is_error:
-            raise MapsError(f"the maps service answered HTTP {response.status_code}")
+            raise MapsError(
+                f"the maps service answered HTTP {response.status_code}",
+                status=response.status_code,
+            )
         try:
             routes = _GoogleRoutes.model_validate_json(response.content).routes
             if not routes:
