@@ -282,11 +282,14 @@ def test_a_phone_booking_in_the_past_is_still_refused(api: Api) -> None:
     assert response.status_code == 422
 
 
+@pytest.mark.parametrize(("source", "locked"), [("phone", True), ("online", False)])
 def test_the_business_is_locked_from_the_calendar_check_to_the_save(
-    api: Api, monkeypatch: pytest.MonkeyPatch
+    api: Api, monkeypatch: pytest.MonkeyPatch, source: str, locked: bool
 ) -> None:
-    # Another transaction trying to lock the business while the check runs must
-    # fail, so two saves for one slot cannot interleave.
+    # A confirmed (phone) booking holds the calendar, so another transaction
+    # trying to lock the business while its check runs must fail, and two saves
+    # for one slot cannot interleave. An online request holds nothing, so it
+    # takes no lock and requests never queue behind each other.
     business = api.business()
     api.log_in_as_owner(business)
     seen: list[bool] = []
@@ -305,8 +308,8 @@ def test_the_business_is_locked_from_the_calendar_check_to_the_save(
 
     monkeypatch.setattr("ridedesk.api.v1.bookings.is_available", check_while_locked)
 
-    assert phone_booking(api, business).status_code == 201
-    assert seen == [True]
+    assert book(api, business, source=source).status_code == 201
+    assert seen == [locked]
 
 
 # The confirmation the owner asks for
