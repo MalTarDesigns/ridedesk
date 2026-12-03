@@ -215,6 +215,15 @@ class Reports(Strict):
     metrics: list[Key]
 
 
+# An Origin header as browsers send it: scheme, lower-case host, optional port.
+Origin = Annotated[str, Field(pattern=r"^https?://[a-z0-9.-]+(:[0-9]{1,5})?$", max_length=255)]
+
+
+class Widget(Strict):
+    # Websites allowed to call the public booking API from a browser (CORS).
+    allowed_origins: list[Origin] = []
+
+
 class BusinessConfig(Strict):
     placeholder: StrictBool = False
     profile: Profile
@@ -229,6 +238,7 @@ class BusinessConfig(Strict):
     reminders: Reminders
     reports: Reports
     drivers: Drivers = Drivers()
+    widget: Widget = Widget()
 
     @model_validator(mode="after")
     def _check_references(self) -> Self:
