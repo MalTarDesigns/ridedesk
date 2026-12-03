@@ -1,8 +1,9 @@
 import uuid
+from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import Numeric, String, Text
+from sqlalchemy import DateTime, Numeric, String, Text, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -19,6 +20,11 @@ class AiCall(TenantMixin, TimestampMixin, Base):
     __tablename__ = "ai_calls"
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    # The time of the call itself, not of the transaction (as now() would be),
+    # so the attempts of one request keep their order.
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
     # What the call was for, such as "intake_parse".
     purpose: Mapped[str] = mapped_column(String(64))
     model: Mapped[str] = mapped_column(String(100))
