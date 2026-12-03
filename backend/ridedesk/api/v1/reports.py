@@ -1,10 +1,11 @@
 from datetime import UTC, date, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Response, status
 
 from ridedesk.api.deps import AdaptersDep, BusinessDep, ConfigDep, SessionDep, unprocessable
 from ridedesk.auth import get_owned_business_id
+from ridedesk.report_pdf import render_weekly_pdf
 from ridedesk.report_summary import ReportSummary, write_summary
 from ridedesk.reports import WeekError, WeeklyReport, current_week, parse_week, weekly_report
 
@@ -54,6 +55,23 @@ def get_weekly_report(
     Never calls the model: the summary is its own request, so the report never waits on it.
     """
     return weekly_report(session, business, config, monday)
+
+
+@router.get(
+    f"{PATH}.pdf",
+    response_class=Response,
+    responses={status.HTTP_200_OK: {"content": {"application/pdf": {}}}},
+)
+def download_weekly_report(
+    business: BusinessDep, config: ConfigDep, session: SessionDep, monday: WeekDep
+) -> Response:
+    """The same week's report as a PDF download, without the AI summary."""
+    report = weekly_report(session, business, config, monday)
+    return Response(
+        render_weekly_pdf(report, config),
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="weekly-report-{report.week}.pdf"'},
+    )
 
 
 @router.post(f"{PATH}/summary", response_model=ReportSummary)
