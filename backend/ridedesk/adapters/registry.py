@@ -29,9 +29,11 @@ class ProviderNotConfiguredError(RuntimeError):
 
 
 def google_maps(settings: Settings) -> GoogleMaps:
-    if settings.google_maps_api_key is None:
+    key = settings.google_maps_api_key
+    # An empty value (a placeholder copied from .env.example) counts as unset.
+    if key is None or not key.get_secret_value():
         raise ProviderNotConfiguredError("set RIDEDESK_GOOGLE_MAPS_API_KEY")
-    return GoogleMaps(settings.google_maps_api_key.get_secret_value())
+    return GoogleMaps(key.get_secret_value())
 
 
 MAPS: dict[str, Callable[[Settings], MapsProvider]] = {

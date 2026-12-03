@@ -108,9 +108,12 @@ def test_a_blank_address_is_rejected_before_any_request() -> None:
     assert seen == []
 
 
-def test_the_registry_needs_a_key() -> None:
+@pytest.mark.parametrize("key", [None, SecretStr("")])
+def test_the_registry_needs_a_key(key: SecretStr | None) -> None:
     with pytest.raises(registry.ProviderNotConfiguredError, match="GOOGLE_MAPS_API_KEY"):
-        registry.MAPS["google"](Settings(google_maps_api_key=None))
+        registry.MAPS["google"](Settings(google_maps_api_key=key))
 
+
+def test_the_registry_builds_google_maps_with_a_key() -> None:
     maps = registry.MAPS["google"](Settings(google_maps_api_key=SecretStr("k")))
     assert isinstance(maps, GoogleMaps)
