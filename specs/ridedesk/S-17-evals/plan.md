@@ -4,9 +4,9 @@
 
 **State:** in review
 **Updated:** 2026-12-03
-**Now:** `feat/s-17-evals` sits on S-16 (`feat/s-16-report-pdf`, head `2f2eee3`, PR #17). PR #18 is open against it: https://github.com/MalTarDesigns/ridedesk/pull/18 No migration: one Alembic head (`s14_reminders`).
-**Done:** Plan, tasks 1 to 9. Verify green: ruff, ruff format, mypy strict, pytest 993 passed and 15 skipped (live provider contract tests without keys). Frontend: lint, Prettier, 221 dashboard and 29 widget unit tests, both builds. Playwright: all 18 specs pass with four workers on a fresh database and a freshly started backend (`tmp/s17-e2e.txt`). Screenshots `tmp/s17-list.png`, `tmp/s17-filtered.png`, `tmp/s17-detail.png`. Mock eval run: `tmp/s17-mock-run.txt`.
-**Next:** CI on the PR, one more rebase onto S-16's reviewed head, then merge in stack order. The README results table after the first workflow run with a key.
+**Now:** `feat/s-17-evals` sits on S-16 (`feat/s-16-report-pdf`, head `d1b7d7e`, PR #17). PR #18 is open against it: https://github.com/MalTarDesigns/ridedesk/pull/18. Review round 1 is fixed (see Review changes). No migration: one Alembic head (`s14_reminders`).
+**Done:** Plan, tasks 1 to 9, review round 1. Verify green: ruff, ruff format, mypy strict, pytest 1054 passed and 15 skipped (live provider contract tests without keys). Frontend: lint, Prettier, 226 dashboard and 29 widget unit tests, both builds. Playwright: all 18 specs pass with four workers on a fresh database and a freshly started backend (`tmp/s17-e2e.txt`). Screenshots `tmp/s17-list.png`, `tmp/s17-filtered.png`, `tmp/s17-detail.png`. Mock eval run: `tmp/s17-mock-run.txt`.
+**Next:** CI on the PR, then merge in stack order. The README results table after the first workflow run with a key.
 **Blockers:** No Anthropic API key yet (see `project.md`, Needs from people), so the README holds no results table. Every test uses the mock.
 **Notes:** The samples live in `backend/evals/`, not at the repo root: the uv project, the Docker build context and the tests all sit in `backend/`, and the tests check the samples against the vertical's form, so they must be readable from there.
 
