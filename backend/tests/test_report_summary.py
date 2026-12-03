@@ -1,0 +1,73 @@
+"""The facts the summary model sees, and the check that it invents no numbers."""
+
+import json
+from collections.abc import Iterator
+from decimal import Decimal
+
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+
+from ridedesk.config.loader import load_vertical
+from ridedesk.config.schema import BusinessConfig
+from ridedesk.report_summary import facts, invented_numbers, numbers_in
+from ridedesk.reports import weekly_report
+from tests.test_reports import VERTICALS, W49, seed_week
+
+
+@pytest.fixture
+def session(database_url: str) -> Iterator[Session]:
+    engine = create_engine(database_url)
+    with Session(engine) as session:
+        yield session
+    engine.dispose()
+
+
+@pytest.fixture
+def config() -> BusinessConfig:
+    return load_vertical("car_service", VERTICALS)
+
+
+def test_numbers_are_read_as_decimals() -> None:
+    assert numbers_in("1,234.50 and 560 on 2026-12-01") == {
+        Decimal("1234.5"),
+        Decimal("560"),
+        Decimal("2026"),
+        Decimal("12"),
+        Decimal("1"),
+    }
+
+
+def test_the_same_number_written_differently_is_not_invented() -> None:
+    data = '{"estimated": "560.00", "average_minutes": 20.0, "total": "1234.50"}'
+
+    assert (
+        invented_numbers("560 estimated, 1,234.50 in total, replies in 20 minutes", data) == set()
+    )
+    assert invented_numbers("561 estimated, 25% more", data) == {Decimal("561"), Decimal("25")}
+
+
+def test_the_facts_hold_only_the_configured_metrics(
+    session: Session, config: BusinessConfig
+) -> None:
+    report = weekly_report(session, seed_week(session), config, W49)
+
+    assert list(facts(report)) == ["week", "currency", *config.reports.metrics]
+    narrow = report.model_copy(update={"metrics": ["bookings", "revenue"]})
+    assert list(facts(narrow)) == ["week", "currency", "bookings", "revenue"]
+
+
+def test_the_facts_carry_response_time_in_minutes_and_no_ids(
+    session: Session, config: BusinessConfig
+) -> None:
+    report = weekly_report(session, seed_week(session), config, W49)
+
+    data = facts(report)
+
+    assert data["response_time"] == {"average_minutes": 20.0, "answered": 3, "unanswered": 1}
+    assert data["rides_per_driver"] == [
+        {"driver": "Unnamed driver", "rides": 2},
+        {"driver": "Unnamed driver", "rides": 2},
+        {"driver": "Unassigned", "rides": 1},
+    ]
+    assert "driver_id" not in json.dumps(data)
