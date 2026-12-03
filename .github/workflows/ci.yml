@@ -227,15 +227,23 @@ jobs:
         run: docker run --rm -i hadolint/hadolint:v2.15.1 < frontend/Dockerfile.prod
       - name: Build the web image (dashboard and widget behind nginx)
         run: docker build -f frontend/Dockerfile.prod -t "$WEB_IMAGE" frontend
-      - name: The web image runs as a non-root user
+      - name: The web image runs as a non-root user, with a CA bundle for the API's certificate
         run: |
           uid=$(docker run --rm --entrypoint id "$WEB_IMAGE" -u)
           echo "uid: $uid"
           test "$uid" != "0"
+          docker run --rm --entrypoint test "$WEB_IMAGE" -s /etc/ssl/certs/ca-certificates.crt
+      - name: The web image refuses to start without the proxy settings
+        run: |
+          # A clean exit or a timeout (124, nginx kept running) both mean it started.
+          status=0
+          timeout 30 docker run --rm -e PORT=8091 "$WEB_IMAGE" || status=$?
+          echo "exit status: $status"
+          test "$status" -ne 0 && test "$status" -ne 124
       - name: Serve the dashboard, the widget and the /v1 proxy
         run: |
           docker run -d --name web --network host -e PORT=8090 \
-            -e API_UPSTREAM=http://127.0.0.1:8080 "$WEB_IMAGE"
+            -e API_UPSTREAM=http://127.0.0.1:8080 -e PROXY_SECRET=ci-only-proxy-secret "$WEB_IMAGE"
           base=http://localhost:8090
           curl --fail --silent --show-error --retry 20 --retry-delay 1 --retry-all-errors \
             -o /dev/null "$base/"

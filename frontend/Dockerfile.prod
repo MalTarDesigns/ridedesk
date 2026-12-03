@@ -2,7 +2,7 @@
 # files behind nginx, which also proxies /v1 to the API (see nginx/).
 # The dev image (Dockerfile) runs the Angular dev server for Docker Compose.
 
-FROM node:24-slim AS build
+FROM node:24-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS build
 
 ENV NG_CLI_ANALYTICS=false
 
@@ -14,12 +14,16 @@ COPY . .
 RUN npm run build && npm run build:widget
 
 # Runs as uid 101 and listens on PORT. The image renders the template at start,
-# substituting only PORT and API_UPSTREAM so nginx's own $variables are kept.
-FROM nginxinc/nginx-unprivileged:1.30-alpine
+# substituting only the variables in the filter, so nginx's own $variables are
+# kept. 15-resolver.envsh runs first: it refuses to start without API_UPSTREAM
+# and PROXY_SECRET, and finds the DNS server for the resolver directive.
+# Base images are pinned by digest; Dependabot proposes updates.
+FROM nginxinc/nginx-unprivileged:1.30-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03
 
 ENV PORT=8080 \
-    NGINX_ENVSUBST_FILTER="^(PORT|API_UPSTREAM)$"
+    NGINX_ENVSUBST_FILTER="^(PORT|API_UPSTREAM|PROXY_SECRET|NGINX_RESOLVER)$"
 
+COPY --chmod=755 nginx/15-resolver.envsh /docker-entrypoint.d/15-resolver.envsh
 COPY nginx/default.conf.template /etc/nginx/templates/default.conf.template
 COPY nginx/security-headers.conf /etc/nginx/ridedesk/security-headers.conf
 COPY --from=build /app/dist/ridedesk-dashboard/browser /usr/share/nginx/html
