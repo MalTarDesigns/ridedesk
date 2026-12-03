@@ -98,6 +98,9 @@ class ResendEmail:
         self._sender = sender
         self._client = client or httpx.Client(timeout=10)
 
+    def close(self) -> None:
+        self._client.close()
+
     def send(self, message: EmailMessage) -> SendResult:
         payload: dict[str, Any] = {
             "from": self._sender,

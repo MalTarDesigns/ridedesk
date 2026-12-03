@@ -138,3 +138,12 @@ def test_an_accepted_email_with_an_unreadable_body_counts_as_sent(
     )
 
     assert result.provider_message_id is None
+
+
+def test_closing_resend_closes_its_http_client() -> None:
+    client = httpx.Client(transport=httpx.MockTransport(lambda _: httpx.Response(200)))
+    resend = ResendEmail("re_test_key", "rides@example.com", client)
+
+    resend.close()
+
+    assert client.is_closed
