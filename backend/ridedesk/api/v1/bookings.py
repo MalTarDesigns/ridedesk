@@ -216,6 +216,11 @@ def create_booking(
     session.commit()
     if body.price is not None:
         _log_owner_price(booking)
+    created = BookingCreated.of(booking, config.pricing.currency).model_copy(
+        update={"needs_driver": needs_driver(booking, config.drivers.warning_hours, now)}
+    )
+    if body.send_confirmation:
+        created.confirmation = send_confirmation_email(session, adapters, config, booking)
     if not phone and is_unusual(config, booking.fields, booking.flags):
         tasks.add_task(
             draft_suggestion,
@@ -225,11 +230,10 @@ def create_booking(
             adapters.llm,
             business.timezone,
         )
-    created = BookingCreated.of(booking, config.pricing.currency).model_copy(
-        update={"needs_driver": needs_driver(booking, config.drivers.warning_hours, now)}
-    )
-    if body.send_confirmation:
-        created.confirmation = send_confirmation_email(session, adapters, config, booking)
+        # The request's session lives until the response is sent, which is
+        # after background tasks run; close it now so its connection is not
+        # held while the model answers. Everything returned is already copied.
+        session.close()
     return created
 
 

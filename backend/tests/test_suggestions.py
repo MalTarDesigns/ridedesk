@@ -7,18 +7,27 @@ flags, never sent, and a failed call changes nothing else.
 import uuid
 from datetime import UTC, datetime
 from typing import Any
+from unittest.mock import patch
 
 import pytest
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
-from ridedesk.adapters.llm import MockLlm
+from ridedesk.adapters.llm import LlmError, MockLlm
 from ridedesk.config import validate_config
-from ridedesk.models import Booking
+from ridedesk.models import AiCall, Booking
 from ridedesk.suggestions import Draft, SuggestedFlag, is_unusual, to_suggestion, user_prompt
 from tests.api_helpers import Api
 from tests.factories import minimal_config
 from tests.test_bookings_api import book
 
 UNUSUAL = {"agent": {"unusual": {"flags": ["large_group"], "free_text": True}}}
+UNAVAILABLE: dict[str, Any] = {
+    "status": "unavailable",
+    "reply": None,
+    "reply_withheld": None,
+    "flags": [],
+}
 DRAFT = {
     "reply": "Happy to help with your group of 8. Will you need room for golf bags?",
     "flags": [{"key": "special_request", "reason": "Asks about golf bags"}],
@@ -98,18 +107,75 @@ def test_only_allowed_new_flags_are_suggested_once_each() -> None:
 
 @pytest.mark.parametrize(
     "reply",
-    ["That will be $180.", "About 150 USD all in.", "Roughly 200 dollars.", "€90 for the hour."],
+    [
+        "That will be $180.",
+        "About 150 USD all in.",
+        "Roughly 200 dollars.",
+        "€90 for the hour.",
+        "That will be 180 for the trip.",
+        "It costs 95.",
+        "100$ flat",
+        "USD 200",
+        "CAD 150 all in",
+        "150  dollars",
+        "a hundred dollars",
+        "two hundred bucks",
+        "The fare is 120.",
+        "We charge 85 per hour.",
+        "85/hr with a two hour minimum.",
+        "USD200 total",
+        "Your total comes to 210.",
+    ],
 )
-def test_a_draft_that_names_a_price_is_withheld(reply: str) -> None:
+def test_a_draft_that_names_a_price_is_withheld_and_says_why(reply: str) -> None:
     suggestion = to_suggestion(Draft(reply=reply, flags=[]), config(), [])
+
+    assert suggestion.status == "ready"
+    assert suggestion.reply is None
+    assert suggestion.reply_withheld == "price"
+
+
+def test_the_business_currency_counts_as_a_price() -> None:
+    data = minimal_config()
+    data["pricing"]["currency"] = "XOF"
+
+    suggestion = to_suggestion(
+        Draft(reply="Roughly XOF 9000 for the day.", flags=[]),
+        validate_config(data, source="test"),
+        [],
+    )
 
     assert suggestion.reply is None
 
 
-def test_a_draft_without_a_price_is_kept() -> None:
-    reply = "We can take 8 people at 9pm. Which terminal?"
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "We can take 8 people at 9pm. Which terminal?",
+        "Is that Terminal 4 at JFK?",
+        "Room for 6 golf bags is no problem; how many are there?",
+        "Will the 2 children need car seats?",
+    ],
+)
+def test_a_draft_without_a_price_is_kept(reply: str) -> None:
+    suggestion = to_suggestion(Draft(reply=reply, flags=[]), config(), [])
 
-    assert to_suggestion(Draft(reply=reply, flags=[]), config(), []).reply == reply
+    assert suggestion.reply == reply
+    assert suggestion.reply_withheld is None
+
+
+def test_a_suggested_flag_whose_reason_names_a_price_is_dropped() -> None:
+    draft = Draft(
+        reply="Thanks!",
+        flags=[
+            SuggestedFlag(key="special_request", reason="Golf bags, add $40"),
+            SuggestedFlag(key="wedding", reason="A wedding party"),
+        ],
+    )
+
+    suggestion = to_suggestion(draft, config(), [])
+
+    assert [flag.key for flag in suggestion.flags] == ["wedding"]
 
 
 # Through the booking endpoint
@@ -131,6 +197,7 @@ def test_an_unusual_request_gets_a_draft_and_flags_as_suggestions(api: Api) -> N
     assert booking.ai_suggestion == {
         "status": "ready",
         "reply": DRAFT["reply"],
+        "reply_withheld": None,
         "flags": DRAFT["flags"],
     }
     # Suggested flags are not applied: the booking keeps only its rule-based ones.
@@ -192,6 +259,84 @@ def test_when_the_model_fails_the_request_is_saved_without_a_draft(
 
     assert response.status_code == 201
     [booking] = api.bookings(business)
-    assert booking.ai_suggestion == {"status": "unavailable", "reply": None, "flags": []}
+    assert booking.ai_suggestion == UNAVAILABLE
     assert booking.status == "requested"
     assert booking.quote_total is not None
+
+
+# Retries, logging and connections
+
+
+def ai_calls(api: Api, business: uuid.UUID | None = None) -> list[AiCall]:
+    with Session(api.engine) as session:
+        query = select(AiCall).order_by(AiCall.created_at)
+        if business is not None:
+            query = query.where(AiCall.business_id == business)
+        return list(session.scalars(query))
+
+
+def test_a_reply_that_does_not_fit_is_tried_once_more_and_both_calls_are_logged(
+    api: Api,
+) -> None:
+    business, other = api.business(overrides=UNUSUAL), api.business(overrides=UNUSUAL)
+    llm(api).queue("not json at all")
+    llm(api).queue(DRAFT)
+
+    book(api, business, passengers=8)
+
+    [booking] = api.bookings(business)
+    assert booking.ai_suggestion["status"] == "ready"  # type: ignore[index]
+    calls = ai_calls(api, business)
+    assert [call.status for call in calls] == ["invalid_output", "ok"]
+    assert {call.purpose for call in calls} == {"inbox_suggestion"}
+    assert ai_calls(api, other) == []
+
+
+def test_a_timeout_is_not_retried(api: Api) -> None:
+    business = api.business(overrides=UNUSUAL)
+    llm(api).queue(LlmError("timed out", status="timeout", model="mock"))
+    llm(api).queue(DRAFT)  # would be used by a retry
+
+    book(api, business, passengers=8)
+
+    [booking] = api.bookings(business)
+    assert booking.ai_suggestion == UNAVAILABLE
+    assert [call.status for call in ai_calls(api, business)] == ["timeout"]
+
+
+def test_no_database_connection_is_held_while_the_model_answers(api: Api) -> None:
+    business = api.business(overrides=UNUSUAL)
+    checked_out: list[int] = []
+    mock = llm(api)
+    real = mock.complete_json
+
+    def watching(system: str, user: str, schema: Any) -> Any:
+        # Every connection of the app's pool: the task's own sessions and the
+        # request's, which would otherwise live until the response is sent.
+        checked_out.append(api.app.state.engine.pool.checkedout())
+        return real(system, user, schema)
+
+    mock.queue(DRAFT)
+    with patch.object(mock, "complete_json", watching):
+        book(api, business, passengers=8)
+
+    assert checked_out == [0]
+    assert api.bookings(business)[0].ai_suggestion["status"] == "ready"  # type: ignore[index]
+
+
+def test_an_unexpected_error_in_the_task_stores_unavailable_and_logs_the_type_only(
+    api: Api, caplog: pytest.LogCaptureFixture
+) -> None:
+    business = api.business(overrides=UNUSUAL)
+
+    def explode(system: str, user: str, schema: Any) -> Any:
+        raise RuntimeError("customer Ada Lovelace, 555 0142")
+
+    with patch.object(llm(api), "complete_json", explode):
+        response = book(api, business, passengers=8)
+
+    assert response.status_code == 201
+    [booking] = api.bookings(business)
+    assert booking.ai_suggestion == UNAVAILABLE
+    assert "RuntimeError" in caplog.text
+    assert "Ada Lovelace" not in caplog.text
