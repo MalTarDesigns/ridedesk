@@ -49,8 +49,8 @@ def test_the_pdf_holds_the_weeks_totals(session: Session, config: BusinessConfig
     # The seeded week, as asserted number by number in test_reports.py.
     assert "Bookings 5" in text
     assert "Estimated revenue $605.50" in text
-    assert "Collected $525.50" in text
-    assert "Card $60.00" in text  # paid online through Stripe (S-13)
+    assert "Collected $505.50" in text
+    assert "Card $40.00" in text  # 60.00 paid through Stripe (S-13), less a 20.00 refund
     assert "Venmo -$50.00" in text
     assert "Ali Khan 2" in text
     assert "Ben Ortiz 2" in text
