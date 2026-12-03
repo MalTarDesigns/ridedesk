@@ -5,6 +5,9 @@ from typing import Literal, Self
 from pydantic import SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+# A shared secret short enough to guess is no guard. `openssl rand -hex 32` gives 64.
+MIN_JOB_SECRET_LENGTH = 32
+
 
 class Settings(BaseSettings):
     """Runtime settings, read from RIDEDESK_* environment variables."""
@@ -88,8 +91,13 @@ class Settings(BaseSettings):
     def _production_needs_a_job_secret(self) -> Self:
         # Without it the scheduled jobs (reminders) never run, and nothing says so.
         secret = self.job_secret.get_secret_value() if self.job_secret else ""
-        if self.env == "production" and not secret:
-            raise ValueError("RIDEDESK_ENV=production needs RIDEDESK_JOB_SECRET")
+        if self.env == "production":
+            if not secret:
+                raise ValueError("RIDEDESK_ENV=production needs RIDEDESK_JOB_SECRET")
+            if len(secret) < MIN_JOB_SECRET_LENGTH:
+                raise ValueError(
+                    f"RIDEDESK_JOB_SECRET must be at least {MIN_JOB_SECRET_LENGTH} characters"
+                )
         return self
 
     @model_validator(mode="after")

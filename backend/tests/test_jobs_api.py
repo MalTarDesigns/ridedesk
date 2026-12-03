@@ -9,11 +9,12 @@ from pydantic import SecretStr
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from ridedesk.api.v1.jobs import job_clock
 from ridedesk.models import Business, Message
 from tests.api_helpers import Api
 from tests.test_reminders import add_booking
 
-SECRET = "a-long-random-job-secret"  # noqa: S105  (a test value, not a secret)
+SECRET = "a-long-random-job-secret-for-the-suite"  # noqa: S105  (a test value, not a secret)
 JOB = "/v1/jobs/reminders"
 
 
@@ -26,18 +27,26 @@ def with_secret(api: Api, secret: str | None = SECRET) -> None:
 
 def test_the_job_writes_reminders_and_returns_counts(api: Api) -> None:
     with_secret(api)
+    # Years ahead of every other test's rides, so the counts are this test's own.
+    now = datetime(2045, 3, 1, 12, tzinfo=UTC)
+    api.app.dependency_overrides[job_clock] = lambda: now
     business_id = api.business(vertical="car_service")
     with Session(api.engine) as session:
         business = session.get_one(Business, business_id)
-        booking_id = add_booking(session, business, datetime.now(UTC) + timedelta(hours=3)).id
+        booking_id = add_booking(session, business, now + timedelta(hours=3)).id
 
     response = api.client.post(JOB, headers={"X-RideDesk-Job-Secret": SECRET})
 
     assert response.status_code == 200
     counts = response.json()
-    assert set(counts) == {"created", "sent", "failed", "awaiting_approval", "not_sendable"}
-    # Other tests' rides may be due too, so only a lower bound is certain.
-    assert counts["created"] >= 1
+    # Retiring can include other tests' finished rides; everything else is exact.
+    assert {key: value for key, value in counts.items() if key != "retired"} == {
+        "created": 1,
+        "sent": 0,
+        "failed": 0,
+        "awaiting_approval": 1,
+        "not_sendable": 0,
+    }
     with Session(api.engine) as session:
         [reminder] = session.scalars(select(Message).where(Message.booking_id == booking_id))
         assert (reminder.type, reminder.status) == ("reminder", "pending")
@@ -45,10 +54,7 @@ def test_the_job_writes_reminders_and_returns_counts(api: Api) -> None:
     again = api.client.post(JOB, headers={"X-RideDesk-Job-Secret": SECRET})
 
     assert again.status_code == 200
-    with Session(api.engine) as session:
-        assert (
-            len(session.scalars(select(Message).where(Message.booking_id == booking_id)).all()) == 1
-        )
+    assert again.json()["created"] == 0
 
 
 def test_no_header_is_401(api: Api) -> None:
@@ -74,8 +80,10 @@ def test_a_wrong_secret_is_403(api: Api, given: str) -> None:
 def test_without_a_configured_secret_the_job_never_runs(api: Api, configured: str | None) -> None:
     with_secret(api, configured)
 
+    # A caller without the header learns nothing about the setup: still 401.
+    assert api.client.post(JOB).status_code == 401
     # Not even an empty header matches an empty secret.
-    for headers in ({}, {"X-RideDesk-Job-Secret": ""}, {"X-RideDesk-Job-Secret": "x"}):
+    for headers in ({"X-RideDesk-Job-Secret": ""}, {"X-RideDesk-Job-Secret": "x"}):
         response = api.client.post(JOB, headers=headers)
         assert response.status_code == 503
 

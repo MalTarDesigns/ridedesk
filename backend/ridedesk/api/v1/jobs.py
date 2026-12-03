@@ -21,16 +21,17 @@ def require_job_secret(
     settings: SettingsDep,
     given: Annotated[str | None, Header(alias=JOB_SECRET_HEADER)] = None,
 ) -> None:
-    """401 without the header, 403 with a wrong one, 503 when no secret is set.
+    """401 without the header, 503 when no secret is set, 403 with a wrong one.
 
-    Compared in constant time, so the response time does not leak how much of
-    a guess was right. The secret is never logged or echoed.
+    The header is checked first, so a caller without it learns nothing about
+    the setup. Compared in constant time, so the response time does not leak
+    how much of a guess was right. The secret is never logged or echoed.
     """
+    if given is None:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Missing job secret")
     expected = settings.job_secret.get_secret_value() if settings.job_secret else ""
     if not expected:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Scheduled jobs are not set up")
-    if given is None:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Missing job secret")
     if not hmac.compare_digest(given.encode(), expected.encode()):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Wrong job secret")
 
@@ -44,22 +45,31 @@ _GUARD_RESPONSES: dict[int | str, dict[str, str]] = {
 }
 
 
+def job_clock() -> datetime:
+    """The time a job runs at. A dependency, so a test can run the job at a fixed time."""
+    return datetime.now(UTC)
+
+
+ClockDep = Annotated[datetime, Depends(job_clock)]
+
+
 class ReminderRunOut(BaseModel):
     created: int
     sent: int
     failed: int
     awaiting_approval: int
     not_sendable: int
+    retired: int
 
 
 @router.post("/reminders", response_model=ReminderRunOut, responses=_GUARD_RESPONSES)
 def run_reminder_job(
-    session: SessionDep, adapters: AdaptersDep, settings: SettingsDep
+    session: SessionDep, adapters: AdaptersDep, settings: SettingsDep, now: ClockDep
 ) -> ReminderRunOut:
     """Write reminders for rides inside each business's reminder window.
 
     Safe to call as often as the scheduler likes: a ride gets one reminder at most.
     """
-    run = create_due_reminders(session, adapters, settings.verticals_dir, datetime.now(UTC))
+    run = create_due_reminders(session, adapters, settings.verticals_dir, now)
     logger.info("reminder job: %s", run)
     return ReminderRunOut(**asdict(run))

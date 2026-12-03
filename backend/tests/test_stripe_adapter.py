@@ -113,7 +113,7 @@ def test_a_live_key_is_refused_outside_production(key: str) -> None:
         sms_provider="disabled",
         stripe_secret_key=SecretStr(key),
         # Production also needs the scheduled jobs' secret (S-14).
-        job_secret=SecretStr("a-long-random-job-secret"),
+        job_secret=SecretStr("a-long-random-job-secret-for-the-suite"),
     )
     assert production.stripe_secret_key is not None
 

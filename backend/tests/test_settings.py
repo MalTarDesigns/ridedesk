@@ -20,7 +20,7 @@ def clean_environment(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv(name, raising=False)
 
 
-JOB_SECRET = "a-long-random-job-secret"  # noqa: S105  (a test value, not a secret)
+JOB_SECRET = "a-long-random-job-secret-for-the-suite"  # noqa: S105  (a test value, not a secret)
 
 
 def test_mocks_are_fine_outside_production() -> None:
@@ -143,3 +143,18 @@ def test_the_production_guards_compose(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("RIDEDESK_JOB_SECRET")
     with pytest.raises(ValidationError, match="needs RIDEDESK_JOB_SECRET"):
         Settings(_env_file=None)
+
+
+def test_production_needs_a_job_secret_of_at_least_32_characters(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("RIDEDESK_ENV", "production")
+    monkeypatch.setenv("RIDEDESK_EMAIL_PROVIDER", "disabled")
+    monkeypatch.setenv("RIDEDESK_SMS_PROVIDER", "disabled")
+
+    monkeypatch.setenv("RIDEDESK_JOB_SECRET", "x" * 31)
+    with pytest.raises(ValidationError, match="at least 32 characters"):
+        Settings(_env_file=None)
+
+    monkeypatch.setenv("RIDEDESK_JOB_SECRET", "x" * 32)
+    assert Settings(_env_file=None).job_secret is not None
