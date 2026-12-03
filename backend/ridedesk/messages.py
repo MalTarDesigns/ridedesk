@@ -12,6 +12,7 @@ committed, because the message row refers to it.
 """
 
 import logging
+import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -203,6 +204,8 @@ def _send(
         raise MessageError(f"{channel} is turned off for this deployment")
     business = session.get_one(Business, booking.business_id)
     message = Message(
+        # Set now, not on insert, so the email can carry it as its idempotency key.
+        id=uuid.uuid4(),
         business_id=booking.business_id,
         booking_id=booking.id,
         channel=channel,
@@ -222,6 +225,7 @@ def _send(
                     subject=subject,
                     body=body,
                     reply_to=config.profile.contact.email,
+                    idempotency_key=str(message.id),
                 )
             )
         else:

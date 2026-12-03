@@ -12,6 +12,8 @@ class EmailMessage(BaseModel):
     subject: str
     body: str
     reply_to: str | None = None
+    # Lets a provider drop a repeat of the same send, for example after a retry.
+    idempotency_key: str | None = None
 
 
 class SmsMessage(BaseModel):
@@ -20,7 +22,8 @@ class SmsMessage(BaseModel):
 
 
 class SendResult(BaseModel):
-    provider_message_id: str
+    # None when the provider accepted the message but its reply had no readable id.
+    provider_message_id: str | None
 
 
 class EmailSender(Protocol):
@@ -104,12 +107,20 @@ class ResendEmail:
         }
         if message.reply_to:
             payload["reply_to"] = message.reply_to
+        headers = {"Authorization": f"Bearer {self._api_key}"}
+        if message.idempotency_key:
+            headers["Idempotency-Key"] = message.idempotency_key
         try:
-            response = self._client.post(
-                self.URL, headers={"Authorization": f"Bearer {self._api_key}"}, json=payload
-            )
+            response = self._client.post(self.URL, headers=headers, json=payload)
         except httpx.HTTPError as error:
             raise EmailSendError(f"Resend could not be reached: {type(error).__name__}") from error
         if response.is_error:
             raise EmailSendError(f"Resend answered {response.status_code}: {response.text[:500]}")
-        return SendResult(provider_message_id=response.json()["id"])
+        # A 2xx means Resend took the email. An unreadable reply loses only its id.
+        try:
+            sent_id = response.json().get("id")
+        except (ValueError, AttributeError):
+            sent_id = None
+        return SendResult(
+            provider_message_id=sent_id if isinstance(sent_id, str) and sent_id else None
+        )

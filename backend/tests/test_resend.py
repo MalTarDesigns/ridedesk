@@ -103,3 +103,38 @@ def test_resend_is_built_when_configured(monkeypatch: pytest.MonkeyPatch) -> Non
     adapters = registry.build_adapters(Settings(_env_file=None))
 
     assert isinstance(adapters.email, ResendEmail)
+
+
+def test_the_idempotency_key_is_sent_when_given() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json={"id": "abc"})
+
+    resend = resend_with(httpx.MockTransport(handler))
+    resend.send(EmailMessage(to="a@example.com", subject="s", body="b", idempotency_key="m-1"))
+    resend.send(EmailMessage(to="a@example.com", subject="s", body="b"))
+
+    assert seen[0].headers["Idempotency-Key"] == "m-1"
+    assert "Idempotency-Key" not in seen[1].headers
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        httpx.Response(200, text="not json"),
+        httpx.Response(200, json={}),
+        httpx.Response(200, json=["unexpected"]),
+        httpx.Response(202, json={"id": ""}),
+    ],
+)
+def test_an_accepted_email_with_an_unreadable_body_counts_as_sent(
+    response: httpx.Response,
+) -> None:
+    # Resend took the email (2xx); losing its id must not mark the send failed.
+    result = resend_with(httpx.MockTransport(lambda _: response)).send(
+        EmailMessage(to="a@example.com", subject="s", body="b")
+    )
+
+    assert result.provider_message_id is None

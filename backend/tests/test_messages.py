@@ -377,3 +377,31 @@ def test_the_record_of_a_send_survives_the_callers_rollback(
     with Session(session.get_bind()) as elsewhere:
         stored = elsewhere.get_one(Message, message.id)
         assert (stored.status, stored.booking_id) == ("sent", booking_id)
+
+
+def test_an_email_carries_its_message_id_as_the_idempotency_key(
+    session: Session, adapters: Adapters, car_service: BusinessConfig
+) -> None:
+    booking = make_booking(session, CUSTOMER)
+
+    message = send_booking_confirmation(session, adapters, car_service, booking)
+
+    [email] = outbox(adapters)
+    assert email.idempotency_key == str(message.id)
+
+
+class NoIdEmail:
+    def send(self, message: EmailMessage) -> SendResult:
+        return SendResult(provider_message_id=None)
+
+
+def test_a_send_the_provider_accepted_without_an_id_is_stored_as_sent(
+    session: Session, adapters: Adapters, car_service: BusinessConfig
+) -> None:
+    booking = make_booking(session, CUSTOMER)
+    no_id = dataclasses.replace(adapters, email=NoIdEmail())
+
+    message = send_booking_confirmation(session, no_id, car_service, booking)
+
+    assert (message.status, message.provider_message_id) == ("sent", None)
+    assert message.sent_at is not None
