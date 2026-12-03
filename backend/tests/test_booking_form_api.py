@@ -20,8 +20,8 @@ from ridedesk.auth import SESSION_COOKIE, create_owner
 from ridedesk.availability import calendar_id, is_available
 from ridedesk.main import create_app
 from ridedesk.models import Business
-from ridedesk.settings import Settings
 from tests.api_helpers import OWNER_PASSWORD, TIMEZONE, Api, api_config, local_noon
+from tests.factories import suite_settings
 from tests.test_bookings_api import FIELDS, book
 
 TRIP = {
@@ -414,7 +414,7 @@ def test_an_unexpected_send_error_is_logged_without_customer_data_and_the_bookin
 def test_a_phone_booking_holds_the_database_calendar(api: Api) -> None:
     # The real calendar: a confirmed phone booking makes an overlapping one a 409,
     # and the preview says the time is taken.
-    settings = Settings(
+    settings = suite_settings(
         database_url=api.engine.url.render_as_string(hide_password=False),
         verticals_dir=api.verticals_dir,
         calendar_provider="database",
