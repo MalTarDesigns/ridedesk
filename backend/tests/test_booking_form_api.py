@@ -15,6 +15,7 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from ridedesk.adapters.messages import EmailMessage, SendResult
+from ridedesk.api.v1.bookings import EMAIL_FAILED, SEND_FAILED
 from ridedesk.auth import SESSION_COOKIE, create_owner
 from ridedesk.availability import calendar_id, is_available
 from ridedesk.main import create_app
@@ -375,10 +376,36 @@ def test_a_provider_failure_is_reported_and_the_booking_kept(api: Api) -> None:
     response = phone_booking(api, business, send_confirmation=True)
 
     assert response.status_code == 201
-    assert response.json()["confirmation"] == {"sent": False, "problem": "provider unavailable"}
+    # The dashboard gets a fixed line; the provider's own words stay in the message row.
+    assert response.json()["confirmation"] == {"sent": False, "problem": EMAIL_FAILED}
     assert len(api.bookings(business)) == 1
     [message] = api.messages(business)
     assert message.status == "failed"
+    assert message.error == "provider unavailable"
+
+
+def test_an_unexpected_send_error_is_logged_without_customer_data_and_the_booking_kept(
+    api: Api, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    business = api.business()
+    api.log_in_as_owner(business)
+
+    def explode(*_: Any) -> None:
+        raise RuntimeError(f"template blew up for {FIELDS['email']}")
+
+    monkeypatch.setattr("ridedesk.api.v1.bookings.send_booking_confirmation", explode)
+
+    with caplog.at_level(logging.ERROR, logger="ridedesk.api.v1.bookings"):
+        response = phone_booking(api, business, send_confirmation=True)
+
+    assert response.status_code == 201
+    assert response.json()["confirmation"] == {"sent": False, "problem": SEND_FAILED}
+    assert len(api.bookings(business)) == 1
+    [record] = caplog.records
+    assert record.__dict__["booking_id"] == response.json()["id"]
+    logged = record.getMessage() + str(record.__dict__) + (caplog.text or "")
+    assert FIELDS["email"] not in logged
+    assert FIELDS["name"] not in logged
 
 
 def test_a_phone_booking_holds_the_database_calendar(api: Api) -> None:
