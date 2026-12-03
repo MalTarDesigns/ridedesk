@@ -72,6 +72,7 @@ def test_a_time_with_an_offset_is_moved_into_the_business_timezone(
         ("passengers", "-2"),
         ("vehicle_class", "limousine"),
         ("pickup_at", "Friday night"),
+        ("pickup_at", "2026-12-04"),  # a day with no time is not a pickup time
         ("email", "smith at gmail"),
     ],
 )

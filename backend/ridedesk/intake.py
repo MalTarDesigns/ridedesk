@@ -112,6 +112,8 @@ def _converted(field: FormField, value: str, timezone: str) -> str | int | float
         number = float(value)
         return int(number) if number.is_integer() else number
     if field.type == "datetime":
+        if "T" not in value:
+            raise ValueError(value)  # a bare date would read as midnight
         return local_time(datetime.fromisoformat(value), timezone).isoformat()
     if field.type == "select":
         # Forgive case only; anything else is not one of the options.
