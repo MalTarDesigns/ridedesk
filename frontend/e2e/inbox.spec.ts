@@ -90,7 +90,7 @@ test('the owner approves, edits then approves, and declines online requests', as
   // Approve as sent.
   await card('Ada').getByRole('button', { name: 'Approve' }).click();
   await expect(card('Ada')).toHaveCount(0);
-  await expect(page.getByText(`Ada ${tag}: request approved.`)).toBeAttached();
+  await expect(page.getByText(`Ada ${tag}: request approved. Confirmation sent.`)).toBeAttached();
 
   // Edit, then approve.
   await card('Grace').getByRole('button', { name: 'Edit' }).click();
@@ -103,6 +103,16 @@ test('the owner approves, edits then approves, and declines online requests', as
   await card('Alan').getByRole('button', { name: 'Decline' }).click();
   await card('Alan').getByRole('button', { name: 'Yes, decline' }).click();
   await expect(card('Alan')).toHaveCount(0);
+
+  // The detail screen lists the confirmation approval sent.
+  await page.goto(`/bookings/${ada}`);
+  await expect(page.getByRole('heading', { level: 1, name: `Ada ${tag}` })).toBeVisible();
+  const sent = page.getByRole('list', { name: 'Messages sent' });
+  await expect(sent).toContainText('Confirmation');
+  await expect(sent).toContainText('Sent');
+  await expect(sent).toContainText('Email to rider@example.com');
+  await page.getByRole('heading', { name: 'Messages' }).scrollIntoViewIfNeeded();
+  await snap(page, 'detail-messages');
 
   // The API agrees.
   const booking = async (id: string) =>
@@ -128,36 +138,37 @@ test('an AI draft is shown as a suggestion and never sent', async ({ page, reque
   });
   await page.route(`**/v1/businesses/${businessId}/inbox`, (route) =>
     route.fulfill({
-      json: {
-        form_fields: [],
-        requests: [
-          {
-            id: 'demo-1',
-            business_id: businessId,
-            source: 'online',
-            status: 'requested',
-            pickup_at: '2027-03-05T02:00:00Z',
-            fields: { name: 'Mr. Smith', pickup: 'JFK Terminal 4', passengers: 8 },
-            quote: { currency: 'USD', lines: [], total: '180.00' },
-            flags: [{ key: 'large_group', reason: '8 passengers (flagged at 7 or more)' }],
-            driver_id: null,
-            created_at: '2027-03-01T15:00:00Z',
-            first_response_at: null,
-            approved_at: null,
-            confirmation: {
-              subject: 'Your ride on Thu, Mar 4 at 9:00 PM is confirmed',
-              body: 'Hi Mr. Smith, your Luxury SUV is booked for Thu, Mar 4 at 9:00 PM.',
-            },
-            ai_suggestion: {
-              status: 'ready',
-              reply:
-                'Thanks, Mr. Smith. We can take all 8 of you from JFK on Thursday evening. ' +
-                'How many golf bags should we plan room for?',
-              flags: [{ key: 'special_request', reason: 'Golf bags need luggage space' }],
-            },
+      json: [
+        {
+          id: 'demo-1',
+          business_id: businessId,
+          source: 'online',
+          status: 'requested',
+          pickup_at: '2027-03-05T02:00:00Z',
+          fields: { name: 'Mr. Smith', pickup: 'JFK Terminal 4', passengers: 8 },
+          quote: { currency: 'USD', lines: [], total: '180.00' },
+          currency: 'USD',
+          owner_price: null,
+          send_confirmation: false,
+          needs_driver: false,
+          flags: [{ key: 'large_group', reason: '8 passengers (flagged at 7 or more)' }],
+          driver_id: null,
+          created_at: '2027-03-01T15:00:00Z',
+          first_response_at: null,
+          approved_at: null,
+          confirmation: {
+            subject: 'Your ride on Thu, Mar 4 at 9:00 PM is confirmed',
+            body: 'Hi Mr. Smith, your Luxury SUV is booked for Thu, Mar 4 at 9:00 PM.',
           },
-        ],
-      },
+          ai_suggestion: {
+            status: 'ready',
+            reply:
+              'Thanks, Mr. Smith. We can take all 8 of you from JFK on Thursday evening. ' +
+              'How many golf bags should we plan room for?',
+            flags: [{ key: 'special_request', reason: 'Golf bags need luggage space' }],
+          },
+        },
+      ],
     }),
   );
 
