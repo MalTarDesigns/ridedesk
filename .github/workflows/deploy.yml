@@ -39,6 +39,8 @@ jobs:
       IMAGE: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.GCP_ARTIFACT_REPO }}/backend:${{ github.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093  # v3.0.0
         with:
@@ -65,13 +67,21 @@ jobs:
             --command sh --args="-c,$RELEASE_COMMAND" --quiet
           gcloud run jobs execute "$MIGRATE_JOB" --region "$REGION" --wait
 
-      - name: Deploy the API
-        run: gcloud run deploy "$SERVICE" --image "$IMAGE" --region "$REGION" --quiet
-
-      - name: Check the live health endpoint
+      # The new revision gets no traffic until its health check passes on the
+      # tagged URL; then all traffic moves to it. A failure leaves the old one serving.
+      - name: Deploy the API without traffic
         run: |
-          url=$(gcloud run services describe "$SERVICE" --region "$REGION" --format 'value(status.url)')
+          gcloud run deploy "$SERVICE" --image "$IMAGE" --region "$REGION" \
+            --no-traffic --tag candidate --quiet
+
+      - name: Check the new revision's health endpoint
+        run: |
+          url=$(gcloud run services describe "$SERVICE" --region "$REGION" --format json \
+            | jq -r '.status.traffic[] | select(.tag == "candidate") | .url')
           curl --fail --silent --show-error --retry 5 --retry-delay 3 --retry-all-errors "$url/v1/health"
+
+      - name: Send all traffic to the new revision
+        run: gcloud run services update-traffic "$SERVICE" --region "$REGION" --to-latest --quiet
 
   # The dashboard and the widget. After the API, so the /v1 it proxies to
   # already has this commit's routes.
@@ -86,9 +96,12 @@ jobs:
     env:
       REGION: ${{ vars.GCP_REGION }}
       SERVICE: ${{ vars.CLOUD_RUN_WEB_SERVICE }}
+      WEB_SA: ${{ vars.CLOUD_RUN_WEB_SA }}
       IMAGE: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.GCP_ARTIFACT_REPO }}/web:${{ github.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093  # v3.0.0
         with:
@@ -104,11 +117,18 @@ jobs:
           docker build -f frontend/Dockerfile.prod -t "$IMAGE" frontend
           docker push "$IMAGE"
 
-      - name: Deploy the dashboard and widget
-        run: gcloud run deploy "$SERVICE" --image "$IMAGE" --region "$REGION" --quiet
-
-      - name: Check the dashboard and the /v1 proxy
+      # Runs as its own service account, which has no roles: nginx needs none.
+      - name: Deploy the dashboard and widget without traffic
         run: |
-          url=$(gcloud run services describe "$SERVICE" --region "$REGION" --format 'value(status.url)')
+          gcloud run deploy "$SERVICE" --image "$IMAGE" --region "$REGION" \
+            --service-account "$WEB_SA" --no-traffic --tag candidate --quiet
+
+      - name: Check the new revision's dashboard and /v1 proxy
+        run: |
+          url=$(gcloud run services describe "$SERVICE" --region "$REGION" --format json \
+            | jq -r '.status.traffic[] | select(.tag == "candidate") | .url')
           curl --fail --silent --show-error --retry 5 --retry-delay 3 --retry-all-errors -o /dev/null "$url/"
           curl --fail --silent --show-error "$url/v1/health"
+
+      - name: Send all traffic to the new revision
+        run: gcloud run services update-traffic "$SERVICE" --region "$REGION" --to-latest --quiet
