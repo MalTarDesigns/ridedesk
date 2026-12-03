@@ -5,6 +5,14 @@ const EMAIL = process.env['E2E_OWNER_EMAIL'] ?? 'owner@example.com';
 const PASSWORD = process.env['E2E_OWNER_PASSWORD'] ?? 'demo-password-123';
 const SCREENSHOTS = process.env['E2E_SCREENSHOT_DIR'];
 
+/**
+ * A day far enough ahead, and different each run, for a confirmed booking:
+ * confirmed bookings hold the calendar, so reruns on one database must not clash.
+ */
+function freeDay(): number {
+  return 30 + Math.floor(Math.random() * 600);
+}
+
 /** A local pickup time `days` ahead, as a datetime-local input takes it. */
 function pickupAt(days: number, hour = 10): string {
   const date = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
@@ -29,13 +37,13 @@ async function choose(page: Page, label: string, option: string) {
 }
 
 /** The rest of a car service booking, by hand. */
-async function fillTrip(page: Page, name: string) {
+async function fillTrip(page: Page, name: string, days = freeDay()) {
   await page.getByLabel('Your name').fill(name);
   await page.getByLabel('Phone').fill('+1 555 0142');
   await page.getByLabel('Email').fill('rider@example.com');
   await choose(page, 'Trip type', 'Airport');
   await page.getByLabel('Pickup address').fill('350 5th Ave, New York');
-  await page.getByLabel('Date and time').fill(pickupAt(4));
+  await page.getByLabel('Date and time').fill(pickupAt(days));
   await page.getByLabel('Passengers').fill('3');
   await choose(page, 'Vehicle', 'Suv');
   await choose(page, 'Airport', 'JFK');
@@ -83,6 +91,7 @@ test('manual entry: the plain form books a confirmed phone booking with AI off',
 
   // Saved as confirmed, with no approval step, and his price shown.
   await expect(page.getByRole('heading', { name })).toBeVisible();
+  await expect(page.getByRole('status')).toHaveText('Booked.');
   await expect(page.getByText('Confirmed', { exact: true })).toBeVisible();
   await expect(page.locator('.tags')).toContainText('Phone');
   await expect(page.locator('.owner-price')).toContainText('$200.00');
@@ -91,14 +100,17 @@ test('manual entry: the plain form books a confirmed phone booking with AI off',
 });
 
 test('AI failure: the form opens with the note kept and books by hand', async ({ page }) => {
-  // No stub: the backend's mock LLM has nothing queued, so the parser falls back.
-  // (Before the stack is rebased onto S-4 the endpoint is missing, a 404, which
-  // the form treats the same way.)
+  // No stub: the backend's mock LLM has nothing queued, so S-4's parser falls
+  // back and answers 200 with `fallback: true`.
   const note = 'Ms. Jones, LGA Saturday morning, 2 bags';
   const name = `Fallback ${Date.now().toString(36)}`;
 
   await page.getByRole('textbox', { name: 'Quick add' }).fill(note);
+  const parsed = page.waitForResponse('**/intake/parse');
   await page.getByRole('button', { name: 'Fill in the form' }).click();
+  const parse = await parsed;
+  expect(parse.status()).toBe(200);
+  expect(await parse.json()).toMatchObject({ fields: {}, fallback: true });
 
   await expect(page.getByRole('heading', { name: 'New phone booking' })).toBeVisible();
   await expect(page.getByRole('status')).toContainText('Could not read the note automatically');
@@ -110,7 +122,9 @@ test('AI failure: the form opens with the note kept and books by hand', async ({
   await fillTrip(page, name);
   await page.getByRole('button', { name: 'Book' }).click();
 
+  // The confirmation is on by default, and the mock email provider sends it.
   await expect(page.getByRole('heading', { name })).toBeVisible();
+  await expect(page.getByRole('status')).toHaveText('Booked. Confirmation sent.');
   await expect(page.getByText('Confirmed', { exact: true })).toBeVisible();
   await expect(page.getByText(note)).toBeVisible();
 });
@@ -119,6 +133,7 @@ test('quick-add: the note pre-fills the form and marks what to check', async ({ 
   // The backend's mock LLM cannot be scripted from a browser, so the parse
   // answer is stubbed here, in the S-4 response shape.
   const name = `Quick ${Date.now().toString(36)}`;
+  const quickDay = freeDay();
   await page.route('**/intake/parse', (route) =>
     route.fulfill({
       json: {
@@ -127,7 +142,7 @@ test('quick-add: the note pre-fills the form and marks what to check', async ({ 
           phone: { value: '+1 555 0199', confidence: 0.9 },
           trip_type: { value: 'airport', confidence: 0.9 },
           pickup: { value: '350 5th Ave, New York', confidence: 0.9 },
-          pickup_at: { value: `${pickupAt(5, 21)}:00-05:00`, confidence: 0.8 },
+          pickup_at: { value: `${pickupAt(quickDay, 21)}:00-05:00`, confidence: 0.8 },
           passengers: { value: 4, confidence: 0.9 },
           vehicle_class: { value: 'suv', confidence: 0.45 },
           airport: { value: 'JFK', confidence: 0.95 },
@@ -148,7 +163,7 @@ test('quick-add: the note pre-fills the form and marks what to check', async ({ 
   await expect(page.getByRole('status')).toContainText('Filled in 8 fields from your note');
   await expect(page.getByLabel('Your name')).toHaveValue(name);
   await expect(page.getByLabel('Passengers')).toHaveValue('4');
-  await expect(page.getByLabel('Date and time')).toHaveValue(pickupAt(5, 21));
+  await expect(page.getByLabel('Date and time')).toHaveValue(pickupAt(quickDay, 21));
   await expect(page.locator('[data-field="vehicle_class"]')).toContainText('Check this');
   await expect(page.locator('[data-field="email"]')).toContainText('Not in your note');
   await expect(page.getByText('Free at that time.')).toBeVisible();
