@@ -1,7 +1,8 @@
 """The owner's log of AI calls: what each cost, and what went in and came out.
 
 Prompts and replies hold customer details, so they appear only on the detail
-route, never in the list, and nothing here logs them.
+route, never in the list, and nothing here logs them. Like every owner route,
+both answers carry `Cache-Control: private, no-store` (see ridedesk.auth).
 """
 
 import uuid
@@ -9,7 +10,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 
@@ -69,7 +70,7 @@ def list_ai_calls(
     purpose: Annotated[str | None, Query(max_length=64)] = None,
     status: CallStatus | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
 ) -> AiCallPage:
     """The business's AI calls, newest first."""
     where = [AiCall.business_id == business_id]
@@ -95,13 +96,11 @@ def list_ai_calls(
 
 @router.get(f"{PATH}/{{call_id}}", response_model=AiCallDetail)
 def get_ai_call(
-    business_id: OwnedBusinessIdDep, call_id: uuid.UUID, session: SessionDep, response: Response
+    business_id: OwnedBusinessIdDep, call_id: uuid.UUID, session: SessionDep
 ) -> AiCallDetail:
     """One call with its prompts, reply and error."""
     call = session.get(AiCall, call_id)
     # Scoped by business too, so another tenant's call id is simply not found.
     if call is None or call.business_id != business_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No such AI call")
-    # It holds customer details: no browser or proxy should keep a copy.
-    response.headers["Cache-Control"] = "no-store"
     return AiCallDetail.model_validate(call)

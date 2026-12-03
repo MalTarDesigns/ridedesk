@@ -146,6 +146,7 @@ def test_bad_paging_or_status_is_unprocessable(api: Api) -> None:
         {"limit": 0},
         {"limit": 101},
         {"offset": -1},
+        {"offset": 1_000_001},
     ]
     for params in bad:
         response = api.client.get(calls_url(business_id), params=params)
@@ -161,7 +162,8 @@ def test_the_detail_has_the_prompts_reply_and_error(api: Api) -> None:
     response = api.client.get(f"{calls_url(business_id)}/{call_id}")
 
     assert response.status_code == 200
-    assert response.headers["cache-control"] == "no-store"
+    # From the owner-route middleware: it holds customer details.
+    assert response.headers["cache-control"] == "private, no-store"
     body = response.json()
     assert body["input"] == {
         "system": "Read the request.",
