@@ -5,7 +5,7 @@
 **State:** done
 **Updated:** 2026-12-03
 **Now:** PR #3 is open, stacked on PR #2, and waiting for merge: https://github.com/MalTarDesigns/ridedesk/pull/3
-**Done:** Tasks 1 to 8. Verify green: ruff, ruff format, mypy strict, pytest 166 passed (58 before S-3). Migration `0003` round-trips to `0002` and back (`tmp/s3-migration.txt`). Live smoke run: quotes, bookings, 422, 404 and the stored rows (`tmp/s3-smoke.txt`). With the calendar check and flag storage removed, four booking API tests fail, so they test the real behaviour.
+**Done:** Tasks 1 to 8, and the changes from review below. Verify green: ruff, ruff format, mypy strict, pytest 189 passed (58 before S-3, 166 before review). Migration `0003` round-trips to `0002` and back (`tmp/s3-migration.txt`). Live smoke run: quotes, bookings, 422, 404 and the stored rows (`tmp/s3-smoke.txt`). With the calendar check and flag storage removed, four booking API tests fail, so they test the real behaviour.
 **Next:** Merge PR #2, then PR #3. Then S-4.
 **Blockers:** None.
 **Notes:** Prices in `car_service.yaml` are still placeholders, so the pricing tests use their own small config and only one smoke test touches the vertical file. In that placeholder config a Sprinter has no JFK flat rate, so a Sprinter airport request without a drop-off is saved with `missing_info`.
@@ -13,7 +13,7 @@
 Decided now, built later:
 - `bookings.driver_id` is a nullable UUID column with no foreign key. S-7 creates `drivers` and adds the foreign key in its migration.
 - A `requested` booking does not block the calendar. The slot is held when the booking is confirmed: phone bookings in S-6, approval in S-8.
-- The booking endpoint accepts `source: phone` but has no auth yet. S-5 adds owner auth and S-6 restricts phone bookings to the owner.
+- The booking endpoint refuses `source: phone` with a 403 for now. S-5 adds owner auth and lets the logged-in owner through.
 - `first_response_at` and `approved_at` stay empty here. S-8 sets them on approve, edit or decline.
 - The calendar id for a business is its business id until a real calendar adapter needs a stored id.
 - The owner's price override (S-6) gets its own column then. S-3 stores the calculated quote only.
@@ -79,6 +79,18 @@ Unknown business ids return 404. Both appear in `/v1/docs` with request and resp
 | `backend/ridedesk/config/schema.py`, `verticals/car_service.yaml` | `pickup_at` rule, `hours` and `airport` fields |
 | `backend/tests/test_pricing.py`, `test_flags.py`, `test_booking_form.py`, `test_availability.py`, `test_quotes_api.py`, `test_bookings_api.py` | Tests |
 | `README.md` | API section with the versioning approach |
+
+## Changes from review
+
+- Phone bookings return 403 until owner auth exists (S-5), instead of being accepted from anyone. Test: `test_a_phone_booking_needs_the_owner`.
+- The ride window is worked out in UTC, so it holds real hours on the nights the clocks change. Tests: `test_ride_window_holds_real_hours_across_dst` (fall back and spring forward, America/New_York).
+- `local_time`: a naive pickup time the clocks skip (spring-forward gap) is a 422 on `pickup_at` from both endpoints. A time the clocks repeat (fall back) is read as the first one, `fold=0`, still on summer time; the owner confirms the exact time with the customer anyway. Tests: `tests/test_quoting.py`, plus `test_a_pickup_time_the_clocks_skip_is_rejected` in both API test files.
+- Offset pickup times: booking tests send `...T04:30:00Z` and a UTC time two hours out, and check the stored `pickup_at`, the after-hours flag and the last-minute flag. Unit tests cover `local_time` with naive and offset inputs.
+- With a drop-off but no pickup, pricing names `pickup` as missing (it used to name `dropoff`). `Trip` carries the two addresses for this.
+- `vehicle_class` and `airport` use the same bounded, trimmed `Text` type as the addresses.
+- An hourly ride holds its billed hours on the calendar, `max(hours, minimum_hours)`, through a shared `billed_hours` helper. Test: `test_an_hourly_ride_holds_the_billed_hours`.
+- `bookings` has one composite index on `(business_id, pickup_at)` instead of two single-column ones. Migration `0003` was edited in place because it is unmerged; it still round-trips to `0002` and back (`tmp/s3-migration.txt`).
+- The required `pickup_at` form-field rule would reject a stored override that replaces `form_fields` without it. Nothing is deployed, so no data migration is needed.
 
 ## Tasks
 
