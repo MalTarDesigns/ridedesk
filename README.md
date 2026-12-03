@@ -55,6 +55,17 @@ Nothing about a particular business lives in code. Each business points at a **v
 
 Every external service (maps, calendar, email, SMS, payments, the LLM) sits behind an interface in `backend/ridedesk/adapters/`, with a mock that needs no keys. `RIDEDESK_<SERVICE>_PROVIDER` picks the implementation, and every implementation must pass the same contract tests in `backend/tests/contracts/`.
 
+### Adapters
+
+| Service | Providers | Production |
+|---|---|---|
+| Maps (`RIDEDESK_MAPS_PROVIDER`) | `mock`: made-up but stable distances. `google`: driving distance and time from the Google Routes API (`computeRoutes`, without live traffic), keyed by `RIDEDESK_GOOGLE_MAPS_API_KEY`. | `google` |
+| Calendar (`RIDEDESK_CALENDAR_PROVIDER`) | `database` (the default): availability comes from the bookings table, so nothing is lost on restart and no external calendar is needed. `mock`: in memory, for tests. | `database` |
+
+- **Calendar.** A business is busy when one of its bookings in a holding status overlaps the ride window (pickup to `ride_ends_at`). Only `confirmed` holds time today: a request waiting for the owner does not, and declining or cancelling frees it. The set is `HOLDS_CALENDAR` in `backend/ridedesk/models/booking.py`.
+- **Maps failures.** When there is no route, or the maps service errors or times out (10 seconds), the request is not lost. An hourly or airport flat-rate trip is priced as usual. A distance trip has no per-mile price: the quote endpoint answers 422 naming `distance`, and a booking is saved without a quote and with a `missing_info` flag (`cannot quote without: distance`) for the owner to follow up.
+- **Keys.** A real provider whose key is missing stops the app at startup, and its live contract test is skipped. No test needs a key: the Google adapter's unit tests use a fake HTTP transport.
+
 ## API
 
 Every endpoint lives under a version prefix, and each business's resources sit under its id:
