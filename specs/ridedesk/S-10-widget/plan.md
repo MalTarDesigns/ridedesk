@@ -1,0 +1,93 @@
+# S-10 plan: Embeddable booking widget
+
+## Status
+
+**State:** in progress
+**Updated:** 2026-12-03
+**Now:** Plan written. Building on S-5's `77f82ce` in the parallel wave (S-6 to S-10).
+**Done:** Nothing yet.
+**Next:** Tasks 1 to 8.
+**Blockers:** None.
+**Notes:** Runs in parallel with S-6 to S-9 and rebases once onto the branch the coordinator names before its PR. No migration: the allowed origins live in the business config, which already has per-business overrides.
+
+Decided now, built later:
+- Who hosts the bundle in production (the API, a CDN or the website itself): S-18 and S-19. The widget calls the API on the origin it was loaded from unless `api-url` says otherwise, so either works.
+- Production sets `RIDEDESK_CORS_DEV_ORIGINS` to `[]`: S-18, with the other production settings.
+- Setting a business's allowed origins from the Settings page: not planned for v1. They are set once at onboarding as a config override.
+
+## Approach
+
+**1. Public config endpoint.** `GET /v1/businesses/{business_id}/public-config` returns only what the widget renders:
+
+| Key | Holds |
+|---|---|
+| `name` | The business name |
+| `branding` | Logo URL, primary and accent colors, font family |
+| `form_fields` | Key, label, type, required, and select options as `{value, label}` |
+| `quote_fields` | The form keys that feed the quote, so the widget can ask for an estimate without knowing the pricing inputs |
+
+- The response is built from explicit Pydantic models, never by dumping the config, so a new config section cannot leak by accident.
+- No prices, payment methods or handles, contact email, templates, agent instructions, flags or allowed origins. The widget takes no payment, so it needs no payment details at all. A test lists the exact keys and checks that none of the real config's private values appear anywhere in the body.
+- Option labels: a `vehicle_class` select shows the vehicle class labels, a `trip_type` select the trip type labels. Any other option is its own label.
+
+**2. CORS per business.** The business config gains a `widget` section with `allowed_origins` (scheme, host and optional port, no path). A small middleware handles the three public routes only: `GET public-config`, `POST quotes`, `POST bookings`.
+- An allowed `Origin` gets `Access-Control-Allow-Origin` set to that origin and `Vary: Origin`. Preflights for an allowed origin and the route's method get 204 with the method and `Content-Type`. A preflight from any other origin gets 403 and no CORS headers.
+- No `Access-Control-Allow-Credentials`, ever: the widget sends no cookies, and the owner's session cookie stays out of cross-origin requests.
+- Dev default: `RIDEDESK_CORS_DEV_ORIGINS` (default `http://localhost:4300` and `http://127.0.0.1:4300`, the local test pages) is allowed for every business.
+- Owner routes (`GET bookings`, the dashboard) get no CORS headers from any origin.
+
+**3. Widget project.** A second project, `widget`, in the existing Angular workspace (`frontend/projects/widget`), built with the application builder and no index page into one ES module, `dist/widget/browser/main.js`. `main.ts` creates the application and registers the `ridedesk-booking-widget` custom element with `@angular/elements`.
+- Inputs: `business-id` (required) and `api-url` (optional, defaults to the origin the script was loaded from).
+- Plain semantic HTML controls instead of Angular Material. Material's select and datepicker open in an overlay on `document.body`, outside the Shadow DOM, where the host page's CSS reaches them, and the form fields would roughly double the bundle. Native `select` and `datetime-local` work inside the shadow root and on every phone.
+- `fetch` instead of `HttpClient`: three calls, no interceptors, and a smaller bundle.
+- Embed snippet: `<script type="module" src=".../main.js"></script>` and `<ridedesk-booking-widget business-id="..."></ridedesk-booking-widget>`.
+
+**4. Form, quote and confirmation.**
+- The config loads with `resource()`, so the screen is one of loading, error or ready.
+- Each configured field renders by type with a visible label, `required`, the right input type and `autocomplete` hint. Server 422 problems show under their field with `aria-invalid` and `aria-describedby`.
+- The quote is a second `resource()` keyed on the `quote_fields` values. Its loader waits 400 ms (aborted when the inputs change again), so typing does not send a request per key. The estimate sits in a polite live region and says that the owner confirms the final price. A 422 shows which details are still needed.
+- Submit posts the booking. 201 shows "Request received" and moves focus to it. 409 says the time is taken. Anything else shows a retry message.
+
+**5. Branding on the design tokens.** The widget's stylesheet includes the same `_tokens.scss` as the dashboard, applied on the widget's root element inside the shadow root instead of `:root`. The business's `primary_color`, `accent_color` and `font_family` are written onto `--rd-color-primary`, `--rd-color-accent` and `--rd-font-family` on that element. `--rd-color-on-primary` is black or white, whichever has the higher WCAG contrast with the primary color. `_tokens.scss` becomes a mixin so both apps include it; the dashboard still applies it on `:root`.
+
+**6. Style isolation.** `ViewEncapsulation.ShadowDom` keeps the widget's styles in, and keeps the page's selectors out. Inherited properties (font, color, line height, letter spacing) still cross a shadow boundary, so `:host { all: initial !important }` resets them. Important declarations from inside a shadow tree beat the page's, even the page's `!important` rules on `*`.
+
+**7. Test pages and Playwright.** `projects/widget/test-pages/plain.html` embeds the widget with one script tag. `hostile.html` does the same under aggressive global CSS (`*` rules with `!important`, restyled inputs, buttons and headings, odd fonts, a page-wide `--rd-color-primary`). A static server on port 4300 serves them, so the widget calls the API on port 8000 cross-origin and CORS is exercised for real.
+- `e2e/widget.spec.ts` books end to end through the plain page: the form renders from the API, the estimate appears, submit shows "Request received", and the owner's API lists the booking.
+- The hostile page test checks that the page's styles do not reach the widget (computed styles inside the shadow root match the plain page) and that the widget's styles do not reach the page (a page element next to it keeps its own styles). Screenshots at 375px and 1280px go to `tmp/`.
+
+**8. Bundle size.** An `initial` budget on the widget build (warning 250 kB, error 400 kB) and a CI check that the build emits exactly one script. The raw and gzip sizes go in the README and the PR.
+
+## Files
+
+| Path | What |
+|---|---|
+| `backend/ridedesk/config/schema.py`, `verticals/car_service.yaml` | `widget.allowed_origins` |
+| `backend/ridedesk/api/v1/public_config.py` | Public config endpoint |
+| `backend/ridedesk/api/cors.py`, `ridedesk/main.py` | Per-business CORS middleware |
+| `backend/ridedesk/settings.py`, `.env.example` | `RIDEDESK_CORS_DEV_ORIGINS` |
+| `backend/tests/test_public_config_api.py`, `test_widget_cors.py`, `test_config_schema.py` | Tests |
+| `frontend/angular.json`, `package.json` | The `widget` project, scripts, `@angular/elements` |
+| `frontend/projects/widget/` | The element, its API client, branding mapping, unit tests, test pages |
+| `frontend/src/styles/_tokens.scss`, `src/styles.scss` | Tokens as a mixin, applied on `:root` by the dashboard |
+| `frontend/e2e/widget.spec.ts`, `playwright.config.ts` | End-to-end and isolation tests, the static server |
+| `.github/workflows/ci.yml` | Widget lint, tests, build, single-file check |
+| `README.md` | Embed snippet, CORS setting, bundle size |
+
+## Tasks
+
+1. `widget.allowed_origins` in the schema, test first. Verify: `pytest tests/test_config_schema.py`.
+2. Public config endpoint with the no-leak test, test first. Verify: `pytest tests/test_public_config_api.py`.
+3. CORS middleware with tests for allowed, disallowed, dev default, preflight, owner routes and no credentials. Verify: `pytest tests/test_widget_cors.py`.
+4. Tokens as a mixin; the dashboard looks the same. Verify: dashboard `npm test`, `npm run build`, Playwright login test.
+5. Widget project, API client and branding mapping with unit tests. Verify: `ng test widget`.
+6. The widget component: form, quote, submit, confirmation, errors, with unit tests. Verify: `ng test widget`, `ng build widget` emits one file.
+7. Test pages, Playwright booking and hostile page tests, screenshots. Verify: `npm run e2e`, `tmp/s10-*.png`.
+8. CI, README embed snippet and bundle size, backlog status. Verify: all checks green locally.
+
+## Verify
+
+- Backend: ruff, ruff format, mypy strict and pytest green.
+- Frontend: lint, format check, unit tests (dashboard and widget), both builds, Playwright green.
+- Screenshots of the plain and hostile pages at 375px and desktop (`tmp/s10-*.png`).
+- Bundle size reported (raw and gzip).
