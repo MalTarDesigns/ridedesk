@@ -14,7 +14,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from ridedesk import payments as payments_module
-from ridedesk.adapters.payments import PaymentDue, StandardManualMethod
+from ridedesk.adapters.manual import PaymentDue, StandardManualMethod
 from ridedesk.config.loader import load_vertical
 from ridedesk.config.schema import BusinessConfig, PaymentMethod
 from ridedesk.models import Booking, BookingStatus, Payment, PaymentKind

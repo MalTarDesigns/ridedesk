@@ -1,36 +1,50 @@
 """A new manual method needs only an adapter and config (S-12.AC-4).
 
-Everything the method needs is in this file: an adapter registered under its
-key and a config entry saved as an override. No core module names it, and the
-last test checks that.
+The adapter is a real module file, written to a temporary folder that is
+added to the `ridedesk.adapters.manual` package path, the same as dropping a
+file into the package. Nothing registers it by hand: the package finds and
+imports it. The config entry is an override. If the package stopped loading
+its modules, the confirmation would fall back to the standard wording and
+these tests would fail.
 """
 
+import sys
 import uuid
+from collections.abc import Iterator
 from pathlib import Path
+from textwrap import dedent
 
 import pytest
 from sqlalchemy.orm import Session
 
 import ridedesk
-from ridedesk.adapters.payments import MANUAL_METHODS, PaymentDue
+from ridedesk.adapters import manual
+from ridedesk.adapters.manual import StandardManualMethod, manual_method
 from ridedesk.adapters.registry import Adapters
 from ridedesk.config.loader import resolve_config
-from ridedesk.config.schema import PaymentMethod
 from ridedesk.messages import send_booking_confirmation
 from ridedesk.models import Booking, Business
 from tests.api_helpers import Api
 from tests.test_bookings_api import book
 
 KEY = "fake_wallet"
+MODULE = "fake_wallet_adapter"
+ADAPTER = dedent(
+    """
+    from ridedesk.adapters.manual import PaymentDue
+    from ridedesk.config.schema import PaymentMethod
 
 
-class FakeWallet:
-    """A made-up wallet app whose customers pay to a code, not a handle."""
+    class FakeWallet:
+        \"\"\"A made-up wallet app whose customers pay to a code, not a handle.\"\"\"
 
-    def instructions(self, method: PaymentMethod, due: PaymentDue) -> str:
-        return f"{method.display_name}: open the app and pay code W-{due.reference}."
+        def instructions(self, method: PaymentMethod, due: PaymentDue) -> str:
+            return f"{method.display_name}: open the app and pay code W-{due.reference}."
 
 
+    METHODS = {"fake_wallet": FakeWallet()}
+    """
+)
 FAKE_METHOD = {
     "key": KEY,
     "kind": "manual",
@@ -45,8 +59,28 @@ CONFIRMATION = {
 
 
 @pytest.fixture
-def registered(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setitem(MANUAL_METHODS, KEY, FakeWallet())
+def plugin_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
+    """The adapter module, in a folder on the package's path."""
+    (tmp_path / f"{MODULE}.py").write_text(ADAPTER)
+    monkeypatch.setattr(manual, "__path__", [*manual.__path__, str(tmp_path)])
+    manual.registered.cache_clear()
+    yield tmp_path
+    manual.registered.cache_clear()
+    sys.modules.pop(f"{manual.__name__}.{MODULE}", None)
+
+
+@pytest.mark.usefixtures("plugin_dir")
+def test_the_package_loads_the_dropped_in_module() -> None:
+    adapter = manual_method(KEY)
+
+    assert type(adapter).__name__ == "FakeWallet"
+    assert isinstance(manual_method("zelle"), StandardManualMethod)
+
+
+def test_without_the_module_the_method_falls_back_to_the_standard_wording() -> None:
+    manual.registered.cache_clear()
+
+    assert isinstance(manual_method(KEY), StandardManualMethod)
 
 
 def business_with_fake_method(api: Api) -> uuid.UUID:
@@ -55,7 +89,7 @@ def business_with_fake_method(api: Api) -> uuid.UUID:
     )
 
 
-@pytest.mark.usefixtures("registered")
+@pytest.mark.usefixtures("plugin_dir")
 def test_the_confirmation_words_the_new_method_through_its_adapter(api: Api) -> None:
     business_id = business_with_fake_method(api)
     booking_id = uuid.UUID(api.requested_id(business_id, book(api, business_id)))
@@ -78,7 +112,7 @@ def test_the_confirmation_words_the_new_method_through_its_adapter(api: Api) -> 
     ]
 
 
-@pytest.mark.usefixtures("registered")
+@pytest.mark.usefixtures("plugin_dir")
 def test_the_owner_marks_the_new_method_paid(api: Api) -> None:
     business_id = business_with_fake_method(api)
     booking_id = api.requested_id(business_id, book(api, business_id))
@@ -96,6 +130,11 @@ def test_the_owner_marks_the_new_method_paid(api: Api) -> None:
     assert [m["key"] for m in summary["methods"]] == [KEY]
 
 
-def test_no_core_module_names_the_new_method() -> None:
+def test_the_new_method_touches_no_core_module(plugin_dir: Path) -> None:
     core = Path(ridedesk.__file__).parent
-    assert not [path for path in core.rglob("*.py") if KEY in path.read_text()]
+    modules = [core / "payments.py", core / "messages.py", *(core / "api").rglob("*.py")]
+
+    assert all(path.is_file() for path in modules[:2])
+    assert [path for path in modules if KEY in path.read_text()] == []
+    # The adapter lives outside the installed package, in the test's own folder.
+    assert not (plugin_dir / f"{MODULE}.py").resolve().is_relative_to(core)

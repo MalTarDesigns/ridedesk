@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from ridedesk.adapters.payments import PaymentDue, manual_method
+from ridedesk.adapters.manual import PaymentDue, manual_method
 from ridedesk.config.schema import BusinessConfig
 from ridedesk.models import Booking, BookingStatus, Payment, PaymentKind
 
