@@ -285,7 +285,7 @@ Subtasks:
 - [x] Add the test
 
 ### S-17: Evals and the AI call log viewer
-Tier: Standard · Depends on: S-4, S-8 · Status: in review (README results wait for an Anthropic key) · Ticket: [Notion](https://app.notion.com/p/421cb0375bc881c9a7ebd8871603ee90) · PR: none
+Tier: Standard · Depends on: S-4, S-8 · Status: in review (README results wait for an Anthropic key) · Ticket: [Notion](https://app.notion.com/p/421cb0375bc881c9a7ebd8871603ee90) · PR: https://github.com/MalTarDesigns/ridedesk/pull/18
 Outcome: The parser's accuracy is measured per field on 30 realistic samples, and the owner can see every AI call in the dashboard.
 
 Acceptance criteria:
