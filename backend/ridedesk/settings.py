@@ -2,7 +2,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal, Self
 
-from pydantic import SecretStr, model_validator
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # A shared secret short enough to guess is no guard. `openssl rand -hex 32` gives 64.
@@ -29,6 +29,16 @@ class Settings(BaseSettings):
     # RIDEDESK_SESSION_COOKIE_SECURE=false for local Safari, or to test from
     # another device over plain HTTP on a LAN. Never turn it off in production.
     session_cookie_secure: bool = True
+
+    # Proxies in front of the app that each append to X-Forwarded-For. 0 uses
+    # the socket peer (local development). Cloud Run's front end is one; nginx
+    # on the web service forwarding the header adds a second. See docs/deploy.md.
+    trusted_proxy_hops: int = Field(default=0, ge=0)
+
+    # Origins the dashboard is served from when that is not the API's own host,
+    # because a reverse proxy sits between them (nginx on the web service in
+    # production). Owner writes from these origins pass the same-origin check.
+    owner_origins: list[str] = []
 
     # Origins allowed to call the widget's public routes for every business, on
     # top of each business's own `widget.allowed_origins`. Empty unless set:

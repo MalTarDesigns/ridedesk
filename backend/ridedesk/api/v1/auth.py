@@ -16,6 +16,7 @@ from ridedesk.auth import (
     normalize_email,
     start_session,
 )
+from ridedesk.client_ip import client_address
 from ridedesk.db import get_session
 from ridedesk.login_throttle import LoginThrottle
 from ridedesk.models import Business
@@ -66,8 +67,7 @@ def login(
     """
     throttle: LoginThrottle = request.app.state.login_throttle
     now = datetime.now(UTC)
-    address = request.client.host if request.client else "unknown"
-    keys = (f"email:{normalize_email(body.email)}", f"ip:{address}")
+    keys = (f"email:{normalize_email(body.email)}", f"ip:{client_address(request)}")
     wait = throttle.retry_after(keys, now)
     if wait is not None:
         raise HTTPException(

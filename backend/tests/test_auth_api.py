@@ -9,7 +9,9 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 from ridedesk.auth import SESSION_COOKIE, create_owner, hash_token
+from ridedesk.main import create_app
 from ridedesk.models import Business, Owner, OwnerSession
+from tests.factories import suite_settings
 
 PASSWORD = "a long test password"  # noqa: S105  (a test fixture, not a secret)
 
@@ -231,3 +233,57 @@ def test_logout_from_another_site_is_refused(client: TestClient, owner: Owner) -
 
     assert response.status_code == 403
     assert client.get("/v1/auth/me").status_code == 200
+
+
+def proxied_client(database_url: str, **overrides: object) -> TestClient:
+    """The app as Cloud Run runs it: one trusted proxy hop in front, unless overridden."""
+    settings = suite_settings(database_url=database_url, **{"trusted_proxy_hops": 1, **overrides})
+    return TestClient(create_app(settings), base_url="https://testserver")
+
+
+def test_behind_a_proxy_failures_are_counted_per_real_client(
+    database_url: str, owner: Owner
+) -> None:
+    with proxied_client(database_url) as client:
+        # Every request arrives from the same proxy peer, with a different spoofed
+        # first entry, but the proxy-appended address is the same attacker.
+        for i in range(10):
+            response = client.post(
+                "/v1/auth/login",
+                json={"email": f"nobody-{i}@example.com", "password": "not the password"},
+                headers={"X-Forwarded-For": f"10.9.9.{i}, 203.0.113.7"},
+            )
+            assert response.status_code == 401
+
+        blocked = client.post(
+            "/v1/auth/login",
+            json={"email": owner.email, "password": PASSWORD},
+            headers={"X-Forwarded-For": "203.0.113.7"},
+        )
+        other_client = client.post(
+            "/v1/auth/login",
+            json={"email": owner.email, "password": PASSWORD},
+            headers={"X-Forwarded-For": "203.0.113.8"},
+        )
+
+    assert blocked.status_code == 429
+    # The proxy's own address is not what is counted, so another client is not locked out.
+    assert other_client.status_code == 204
+
+
+def test_login_from_a_listed_owner_origin_is_accepted(database_url: str, owner: Owner) -> None:
+    # The dashboard on its own domain reaches the API through a reverse proxy, so
+    # the API sees another Host. Its origin is listed, so login works.
+    with proxied_client(database_url, owner_origins=["https://app.example.com"]) as client:
+        response = client.post(
+            "/v1/auth/login",
+            json={"email": owner.email, "password": PASSWORD},
+            headers={"Origin": "https://app.example.com"},
+        )
+        refused = client.post(
+            "/v1/auth/logout",
+            headers={"Origin": "https://evil.example"},
+        )
+
+    assert response.status_code == 204
+    assert refused.status_code == 403
