@@ -1,4 +1,4 @@
-"""The caller's IP address, for limits counted per address."""
+"""The caller's IP address, for limits counted per address (login, public routes)."""
 
 from fastapi import Request
 

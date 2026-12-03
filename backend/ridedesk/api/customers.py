@@ -5,8 +5,8 @@ from datetime import datetime
 
 from fastapi import HTTPException, Request, status
 
-from ridedesk.api.public_routes import client_address
 from ridedesk.auth import is_same_origin
+from ridedesk.client_ip import client_address
 from ridedesk.models import Owner
 from ridedesk.rate_limit import PublicLimits, SlidingWindow
 
