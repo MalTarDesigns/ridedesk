@@ -1,0 +1,41 @@
+# Production image for Cloud Run. The dev image (Dockerfile) is for Docker Compose.
+# Migrations are not run here: the deploy runs `alembic upgrade head` from this
+# image as a separate Cloud Run job before the new revision takes traffic.
+
+FROM python:3.12-slim AS build
+
+COPY --from=ghcr.io/astral-sh/uv:0.10 /uv /usr/local/bin/uv
+
+ENV UV_LINK_MODE=copy \
+    UV_COMPILE_BYTECODE=1 \
+    UV_PYTHON_DOWNLOADS=never \
+    UV_PROJECT_ENVIRONMENT=/opt/venv
+
+WORKDIR /app
+COPY pyproject.toml uv.lock ./
+RUN uv sync --frozen --no-dev --no-install-project
+
+FROM python:3.12-slim
+
+# Cloud Run sets PORT; 8080 is its default. Cloud Run's front end is the only
+# thing that can reach the container, so its forwarded headers are trusted.
+ENV PATH="/opt/venv/bin:$PATH" \
+    PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PORT=8080 \
+    FORWARDED_ALLOW_IPS="*"
+
+RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin ridedesk
+
+WORKDIR /app
+COPY --from=build /opt/venv /opt/venv
+# Only what runs in production. Files stay owned by root, so the app cannot
+# rewrite its own code.
+COPY alembic.ini ./
+COPY migrations ./migrations
+COPY ridedesk ./ridedesk
+COPY verticals ./verticals
+
+USER 10001
+EXPOSE 8080
+CMD ["sh", "-c", "exec uvicorn --factory ridedesk.main:create_app --host 0.0.0.0 --port \"$PORT\""]

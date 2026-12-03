@@ -1,4 +1,4 @@
-# Development image. A production image comes with the deploy story (S-18).
+# Development image for Docker Compose. Production uses Dockerfile.prod (S-18).
 FROM python:3.12-slim
 
 COPY --from=ghcr.io/astral-sh/uv:0.10 /uv /usr/local/bin/uv
