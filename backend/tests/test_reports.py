@@ -265,7 +265,7 @@ def test_a_week_is_read_as_an_iso_week() -> None:
         "",
         "0001-W01",  # outside the years a report can cover
         "9999-W52",
-        "２０２６-W49",  # full-width digits, which a Unicode \d accepts
+        "\uff12\uff10\uff12\uff16-W49",  # full-width digits, which a Unicode \d accepts
         "2026-W49\n",
     ],
 )
