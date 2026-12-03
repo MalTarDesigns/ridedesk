@@ -60,7 +60,7 @@ test.beforeEach(async ({ page }) => {
   await logIn(page);
 });
 
-test('manual entry: the plain form books a confirmed phone booking with AI off', async ({
+test('manual entry: the plain form books a confirmed phone booking without calling the parser', async ({
   page,
 }) => {
   // No AI call is made on this path at all.
