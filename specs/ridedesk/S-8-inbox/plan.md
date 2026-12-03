@@ -4,7 +4,7 @@
 
 **State:** done
 **Updated:** 2026-12-03
-**Now:** Rebased onto `feat/s-7-drivers` (`bfed280`, PR #8). PR open against it, see the backlog.
+**Now:** Rebased onto `feat/s-7-drivers` (`bfed280`, PR #8). PR #9 open against it: https://github.com/MalTarDesigns/ridedesk/pull/9
 **Done:** Tasks 1 to 9, then the rebase work below. Verify green: ruff, ruff format, mypy strict, pytest 588 passed and 10 skipped (`tmp/s8-backend-checks.txt`). Frontend lint, format, 155 unit tests, build, and Playwright 7 passed at 375px (`tmp/s8-e2e.txt`; screenshots `tmp/s8-inbox.png`, `tmp/s8-edit.png`, `tmp/s8-suggestion.png`, `tmp/s8-detail-messages.png`). Migration `s8_review` round-trips to `s7_drivers` and back. The gate test fails when decline also sends (`tmp/s8-gate-mutation.txt`); the concurrency test fails without the business lock; three hold tests fail without `hold_window` in `approve`.
 **Next:** Merge after PR #8.
 **Blockers:** None.

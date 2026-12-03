@@ -141,7 +141,7 @@ Subtasks:
 - [x] Add tests
 
 ### S-8: Online request inbox and approval gate
-Tier: Standard · Depends on: S-4, S-5 · Status: in progress (PR open) · Ticket: [Notion](https://app.notion.com/p/421cb0375bc8817abcddf83922ae08ec) · PR: none
+Tier: Standard · Depends on: S-4, S-5 · Status: in progress (PR open) · Ticket: [Notion](https://app.notion.com/p/421cb0375bc8817abcddf83922ae08ec) · PR: https://github.com/MalTarDesigns/ridedesk/pull/9
 Outcome: The owner sees new online requests with their flags and quote, and approves, edits or declines each one. Nothing reaches a customer without his approval.
 
 Acceptance criteria:
