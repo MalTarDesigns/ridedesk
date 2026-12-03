@@ -6,15 +6,16 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, BeforeValidator, ConfigDict, StringConstraints
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ridedesk.api.deps import AdaptersDep, ConfigDep, SessionDep, unprocessable
 from ridedesk.api.v1.bookings import BookingOut, booking_out, owned_booking
 from ridedesk.auth import OwnedBusinessIdDep
 from ridedesk.booking_form import MAX_EMAIL
+from ridedesk.drivers import LIVE
 from ridedesk.messages import DriverContact, MessageError, send_driver_details
-from ridedesk.models import Channel, Driver, MessageStatus
+from ridedesk.models import Booking, Channel, Driver, MessageStatus
 
 router = APIRouter(tags=["drivers"])
 
@@ -60,6 +61,11 @@ class DriverOut(BaseModel):
     phone: str
     email: str | None
     active: bool
+
+
+class DriverSaved(DriverOut):
+    # Upcoming live rides he is still on, so deactivating him can say they need someone else.
+    upcoming_rides: int
 
 
 class Assignment(BaseModel):
@@ -108,13 +114,29 @@ def add_driver(body: DriverIn, business_id: OwnedBusinessIdDep, session: Session
 @router.put("/businesses/{business_id}/drivers/{driver_id}", responses=_OWNER_ONLY)
 def update_driver(
     body: DriverIn, business_id: OwnedBusinessIdDep, driver_id: uuid.UUID, session: SessionDep
-) -> DriverOut:
-    """Edit a driver, or deactivate or reactivate one with `active`."""
+) -> DriverSaved:
+    """Edit a driver, or deactivate or reactivate one with `active`.
+
+    `upcoming_rides` counts the live rides still ahead that he is on. After a
+    deactivation they show as needing a driver until the owner reassigns them.
+    """
     driver = _owned_driver(session, business_id, driver_id)
     for key, value in body.model_dump().items():
         setattr(driver, key, value)
     session.commit()
-    return DriverOut.model_validate(driver)
+    upcoming = session.scalar(
+        select(func.count())
+        .select_from(Booking)
+        .where(
+            Booking.business_id == business_id,
+            Booking.driver_id == driver.id,
+            Booking.status.in_(LIVE),
+            Booking.pickup_at > datetime.now(UTC),
+        )
+    )
+    return DriverSaved.model_validate(
+        {**DriverOut.model_validate(driver).model_dump(), "upcoming_rides": upcoming or 0}
+    )
 
 
 @router.put(

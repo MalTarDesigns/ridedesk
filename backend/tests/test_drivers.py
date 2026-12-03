@@ -69,3 +69,10 @@ def test_a_ride_with_a_driver_needs_no_warning() -> None:
 )
 def test_only_live_bookings_are_warned_about(status: BookingStatus, warned: bool) -> None:
     assert needs_driver(booking(NOW + timedelta(hours=2), status), WINDOW, NOW) is warned
+
+
+def test_a_ride_whose_driver_was_deactivated_needs_a_new_one() -> None:
+    ride = booking(NOW + timedelta(hours=2), driver_id=uuid.uuid4())
+
+    assert needs_driver(ride, WINDOW, NOW, driver_active=False)
+    assert not needs_driver(ride, WINDOW, NOW, driver_active=True)

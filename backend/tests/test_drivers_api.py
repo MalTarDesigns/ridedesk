@@ -252,21 +252,68 @@ def test_assigning_on_another_businesss_booking_is_404(api: Api) -> None:
     assert api.bookings(theirs)[0].driver_id is None
 
 
-def test_the_list_can_show_only_unassigned_rides(api: Api) -> None:
+def deactivate(api: Api, business_id: uuid.UUID, driver: Any) -> Any:
+    body = {"name": driver["name"], "phone": driver["phone"], "email": None, "active": False}
+    response = api.client.put(f"{drivers_url(business_id)}/{driver['id']}", json=body)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_the_list_can_show_only_rides_that_still_need_a_driver(api: Api) -> None:
     business = api.business()
     api.log_in_as_owner(business)
-    sam = add_driver(api, business)
+    sam, lee = add_driver(api, business), add_driver(api, business, name="Lee Old")
     soon = datetime.now(LOCAL) + timedelta(days=2)
     open_ride = stored_booking(api, business, soon)
     stored_booking(api, business, soon + timedelta(hours=1), driver_id=sam["id"])
+    # A cancelled ride will not run, so it needs no driver.
+    stored_booking(api, business, soon + timedelta(hours=2), status=BookingStatus.CANCELLED)
+    # A ride left with a driver who has since been deactivated needs a new one.
+    lees_ride = stored_booking(api, business, soon + timedelta(hours=3), driver_id=lee["id"])
+    deactivate(api, business, lee)
 
     everything = api.client.get(f"/v1/businesses/{business}/bookings")
     unassigned = api.client.get(
         f"/v1/businesses/{business}/bookings", params={"unassigned": "true"}
     )
 
-    assert len(everything.json()) == 2
-    assert [b["id"] for b in unassigned.json()] == [open_ride]
+    assert len(everything.json()) == 4
+    assert [b["id"] for b in unassigned.json()] == [open_ride, lees_ride]
+
+
+def test_a_deactivated_drivers_upcoming_rides_are_warned_about(api: Api) -> None:
+    business = api.business()
+    api.log_in_as_owner(business)
+    lee = add_driver(api, business, name="Lee Old")
+    ride = stored_booking(
+        api, business, datetime.now(LOCAL) + timedelta(hours=5), driver_id=lee["id"]
+    )
+    before = api.client.get(f"/v1/businesses/{business}/bookings/{ride}").json()
+
+    deactivate(api, business, lee)
+    after = api.client.get(f"/v1/businesses/{business}/bookings/{ride}").json()
+
+    assert (before["needs_driver"], after["needs_driver"]) == (False, True)
+
+
+def test_deactivating_says_how_many_upcoming_rides_he_is_still_on(api: Api) -> None:
+    business = api.business()
+    api.log_in_as_owner(business)
+    lee = add_driver(api, business, name="Lee Old")
+    now = datetime.now(LOCAL)
+    for hours in (5, 50):
+        stored_booking(api, business, now + timedelta(hours=hours), driver_id=lee["id"])
+    # Neither a past ride nor a cancelled one counts.
+    stored_booking(api, business, now - timedelta(hours=5), driver_id=lee["id"])
+    stored_booking(
+        api,
+        business,
+        now + timedelta(hours=8),
+        status=BookingStatus.CANCELLED,
+        driver_id=lee["id"],
+    )
+
+    assert deactivate(api, business, lee)["upcoming_rides"] == 2
 
 
 def test_rides_inside_the_window_without_a_driver_are_warned_about(api: Api) -> None:
