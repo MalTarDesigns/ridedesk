@@ -5,6 +5,7 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
@@ -298,3 +299,12 @@ def test_a_payment_that_cannot_be_recorded_names_its_field(
 
     assert error.value.field == field
     assert len(booking_payments(session, booking)) == 1
+
+
+def test_a_qr_image_must_be_served_over_https() -> None:
+    with pytest.raises(ValidationError, match="URL scheme should be 'https'"):
+        method(qr_image_url="http://example.com/zelle-qr.png")
+
+    assert str(method(qr_image_url="https://example.com/qr.png").qr_image_url) == (
+        "https://example.com/qr.png"
+    )
