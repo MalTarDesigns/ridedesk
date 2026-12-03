@@ -1,7 +1,9 @@
+from typing import Any
+
 import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
-from sqlalchemy import create_engine, inspect, text
+from sqlalchemy import Connection, create_engine, inspect, text
 from sqlalchemy.exc import IntegrityError
 
 from ridedesk.db import Base
@@ -95,17 +97,21 @@ def test_bookings_only_store_known_sources_and_statuses(
         engine.dispose()
 
 
-def test_messages_have_one_index_for_a_booking(database_url: str) -> None:
+def test_messages_have_a_booking_index_and_one_reminder_per_booking(database_url: str) -> None:
     # booking_id leads, so deleting a booking finds its messages by index for the
-    # cascade, and every read is still scoped to the business.
+    # cascade, and every read is still scoped to the business. The partial unique
+    # index allows one reminder per booking (S-14).
     engine = create_engine(database_url)
     try:
         indexes = inspect(engine).get_indexes("messages")
     finally:
         engine.dispose()
 
-    assert [(index["name"], index["column_names"]) for index in indexes] == [
-        ("ix_messages_booking_id_business_id", ["booking_id", "business_id"])
+    assert sorted(
+        (index["name"], index["column_names"], bool(index["unique"])) for index in indexes
+    ) == [
+        ("ix_messages_booking_id_business_id", ["booking_id", "business_id"], False),
+        ("uq_messages_one_reminder_per_booking", ["booking_id"], True),
     ]
 
 
@@ -176,5 +182,47 @@ def test_a_booking_cannot_point_at_another_businesss_driver(database_url: str) -
                     ),
                     {"business": ours, "driver": their_driver},
                 )
+    finally:
+        engine.dispose()
+
+
+def _insert_message(conn: Connection, business: Any, booking: Any, kind: str) -> None:
+    conn.execute(
+        text(
+            "INSERT INTO messages (id, business_id, booking_id, channel, recipient,"
+            " recipient_kind, type, body, status) VALUES (gen_random_uuid(), :business,"
+            " :booking, 'email', 'a@b.c', 'customer', :kind, 'x', 'pending')"
+        ),
+        {"business": business, "booking": booking, "kind": kind},
+    )
+
+
+def test_the_database_refuses_a_second_reminder_for_a_booking(database_url: str) -> None:
+    engine = create_engine(database_url)
+    try:
+        with engine.connect() as conn:
+            business = conn.execute(
+                text(
+                    "INSERT INTO businesses (id, slug, name, timezone, vertical) VALUES "
+                    "(gen_random_uuid(), 'uq-' || gen_random_uuid(), 'X', 'UTC', 'x') "
+                    "RETURNING id"
+                )
+            ).scalar_one()
+            booking = conn.execute(
+                text(
+                    "INSERT INTO bookings"
+                    " (id, business_id, source, status, pickup_at, ride_ends_at, fields, flags)"
+                    " VALUES (gen_random_uuid(), :business, 'online', 'confirmed', now(),"
+                    " now() + interval '1 hour', '{}', '[]')"
+                    " RETURNING id"
+                ),
+                {"business": business},
+            ).scalar_one()
+            # Other message types may repeat; only the reminder is unique.
+            _insert_message(conn, business, booking, "confirmation")
+            _insert_message(conn, business, booking, "confirmation")
+            _insert_message(conn, business, booking, "reminder")
+            with pytest.raises(IntegrityError, match="uq_messages_one_reminder_per_booking"):
+                _insert_message(conn, business, booking, "reminder")
     finally:
         engine.dispose()
