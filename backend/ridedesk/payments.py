@@ -138,32 +138,69 @@ def record_payment(
     amount: Decimal,
     note: str | None = None,
     idempotency_key: str | None = None,
-    online: bool = False,
 ) -> Payment:
-    """Store one payment or refund against the booking, then commit.
+    """Store one payment or refund the owner recorded, then commit.
 
-    The method must be a manual one the business has configured (on or off: a
-    method turned off since may still have been used). `online=True` is for a
-    payment a provider reported (`record_provider_payment`), which must use an
-    online (`automatic`) method instead. A declined or cancelled
-    booking takes refunds only. A refund may not exceed what
-    is currently paid, so net paid never goes below zero.
+    See `record_payment_once` for the rules. A repeat under the same
+    idempotency key returns the payment first recorded under it, unchanged.
+    """
+    payment, _ = record_payment_once(
+        session,
+        config,
+        booking,
+        kind=kind,
+        method=method,
+        amount=amount,
+        note=note,
+        idempotency_key=idempotency_key,
+    )
+    return payment
 
-    With an idempotency key, a repeat returns the payment first recorded under
-    it, unchanged, so a retried request is recorded once.
+
+def record_payment_once(
+    session: Session,
+    config: BusinessConfig,
+    booking: Booking,
+    *,
+    kind: PaymentKind,
+    method: str,
+    amount: Decimal,
+    note: str | None = None,
+    idempotency_key: str | None = None,
+    online: bool = False,
+) -> tuple[Payment, bool]:
+    """Store one payment or refund against the booking and commit, reporting whether it did.
+
+    Returns the payment and True when this call inserted it, or the payment
+    first recorded under the idempotency key and False, including when another
+    request with the same key committed first.
+
+    The method must be one the business has configured (on or off: a method
+    turned off since may still have been used). The owner records payments by
+    manual methods, and refunds by any method, a card payment included.
+    `online=True` is only for what a provider's webhook reports
+    (`record_provider_payment`), which must use an online (`automatic`) method.
+    A declined or cancelled booking takes refunds only. A refund may not exceed
+    what is currently paid, so net paid never goes below zero.
     """
     if idempotency_key is not None:
         existing = payment_with_key(session, booking, idempotency_key)
         if existing is not None:
-            return _replay(existing, booking)
+            return _replay(existing, booking), False
     if kind == PaymentKind.PAYMENT and booking.status in CLOSED:
         raise PaymentError("kind", f"the booking is {booking.status}: record a refund instead")
     methods = {m.key: m for m in config.payment_methods}
     if method not in methods:
         raise PaymentError("method", f"{method!r} is not one of this business's payment methods")
-    wanted = "automatic" if online else "manual"
-    if methods[method].kind != wanted:
+    if online:
+        allowed = {"automatic"}
+    elif kind == PaymentKind.PAYMENT:
         # Online payments are recorded by their provider's webhook, not by hand.
+        allowed = {"manual"}
+    else:
+        allowed = {"manual", "automatic"}
+    if methods[method].kind not in allowed:
+        wanted = " or ".join(sorted(allowed))
         raise PaymentError("method", f"{method!r} is not a {wanted} payment method")
     if amount <= 0:
         raise PaymentError("amount", "the amount must be more than zero")
@@ -194,8 +231,8 @@ def record_payment(
         existing = payment_with_key(session, booking, idempotency_key)
         if existing is None:
             raise
-        return _replay(existing, booking)
-    return payment
+        return _replay(existing, booking), False
+    return payment, True
 
 
 def record_provider_payment(
@@ -207,29 +244,27 @@ def record_provider_payment(
     amount: Decimal,
     idempotency_key: str,
     note: str,
+    kind: PaymentKind = PaymentKind.PAYMENT,
 ) -> bool:
-    """Store a payment a provider's webhook reported, once per provider event.
+    """Store a payment or refund a provider's webhook reported, once per key.
 
-    The key names the event (`stripe:<event id>`). False when it was already
-    recorded, so a replayed event changes nothing. Two deliveries racing each
-    other both get past that check, and `record_payment` then meets the unique
-    key and returns the first row, so the payment is still stored once. Raises
-    PaymentError like `record_payment`.
+    The key names what the provider reported (`stripe:checkout:<session id>`,
+    `stripe:refund:<refund id>`). False when it was already recorded, by an
+    earlier delivery or by one racing this one, so a replay changes nothing.
+    Raises PaymentError like `record_payment`.
     """
-    if payment_with_key(session, booking, idempotency_key) is not None:
-        return False
-    record_payment(
+    _, inserted = record_payment_once(
         session,
         config,
         booking,
-        kind=PaymentKind.PAYMENT,
+        kind=kind,
         method=method,
         amount=amount,
         note=note,
         idempotency_key=idempotency_key,
         online=True,
     )
-    return True
+    return inserted
 
 
 def _online_line(

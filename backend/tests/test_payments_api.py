@@ -1,12 +1,13 @@
 """The owner's payment summary and one-tap mark paid (S-12.AC-3)."""
 
 import uuid
+from decimal import Decimal
 from typing import Any
 
 import pytest
 from sqlalchemy.orm import Session
 
-from ridedesk.models import Booking, BookingStatus
+from ridedesk.models import Booking, BookingStatus, Payment, PaymentKind
 from tests.api_helpers import Api
 from tests.test_bookings_api import FIELDS, book
 
@@ -374,3 +375,36 @@ def test_paying_more_than_the_total_shows_a_credit(api: Api) -> None:
         "0.00",
         "6.00",
     )
+
+
+def test_a_card_payment_can_be_refunded_by_the_owner_but_not_marked_paid(api: Api) -> None:
+    card = {
+        "key": "card",
+        "kind": "automatic",
+        "display_name": "Card",
+        "instructions": "Pay online.",
+        "enabled": True,
+    }
+    business = api.business(overrides={"payment_methods": [card, *METHODS]})
+    booking_id = api.requested_id(business, book(api, business))
+    api.log_in_as_owner(business)
+    with Session(api.engine) as session:
+        session.add(
+            Payment(
+                business_id=business,
+                booking_id=uuid.UUID(booking_id),
+                kind=PaymentKind.PAYMENT,
+                method="card",
+                amount=Decimal("50.00"),
+                currency="USD",
+                idempotency_key="stripe:checkout:cs_test_owner_refund",
+            )
+        )
+        session.commit()
+
+    refund = mark(api, business, booking_id, method="card", amount="20", kind="refund")
+    payment = mark(api, business, booking_id, method="card", amount="20")
+
+    assert refund.status_code == 201
+    assert refund.json()["paid"] == "30.00"
+    assert payment.status_code == 422

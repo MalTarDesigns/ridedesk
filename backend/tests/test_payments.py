@@ -730,21 +730,35 @@ def test_a_racing_duplicate_meets_the_unique_key_and_is_stored_once(
 ) -> None:
     booking = make_booking(session, CUSTOMER, total="120.00")
     assert record_card(session, car_service, booking, "evt_test_race") is True
-    # The other delivery looked before this one committed, so both of its
-    # checks (its own and record_payment's) saw nothing.
+    # The other delivery looked before this one committed, so its check saw nothing.
     real = payments_module.payment_with_key
     looks: list[str] = []
 
     def payment_with_key(session: Session, booking: Booking, key: str) -> Payment | None:
         looks.append(key)
-        return None if len(looks) <= 2 else real(session, booking, key)
+        return None if len(looks) == 1 else real(session, booking, key)
 
     monkeypatch.setattr(payments_module, "payment_with_key", payment_with_key)
 
-    record_card(session, car_service, booking, "evt_test_race")
+    lost = record_card(session, car_service, booking, "evt_test_race")
 
-    assert len(looks) == 3  # looked twice, met the unique key, looked again
+    assert lost is False  # the losing delivery answers "already recorded"
+    assert len(looks) == 2  # looked, met the unique key, looked again
     assert len(booking_payments(session, booking)) == 1
+
+
+def test_the_owner_can_record_a_refund_against_a_card_payment(
+    session: Session, car_service: BusinessConfig
+) -> None:
+    booking = make_booking(session, CUSTOMER, total="120.00")
+    card = with_card(car_service)
+    assert record_card(session, car_service, booking, "evt_test_refund") is True
+
+    record_payment(
+        session, card, booking, kind=PaymentKind.REFUND, method="card", amount=Decimal(20)
+    )
+
+    assert net_paid(booking_payments(session, booking)) == Decimal("100.00")
 
 
 def test_an_online_payment_needs_an_online_method_and_mark_paid_still_refuses_one(
