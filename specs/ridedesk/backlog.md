@@ -285,7 +285,7 @@ Subtasks:
 - [x] Add the test
 
 ### S-17: Evals and the AI call log viewer
-Tier: Standard · Depends on: S-4, S-8 · Status: todo · Ticket: [Notion](https://app.notion.com/p/421cb0375bc881c9a7ebd8871603ee90) · PR: none
+Tier: Standard · Depends on: S-4, S-8 · Status: in progress (AC-1 to AC-3 built on `feat/s-17-evals`; AC-4 waits for S-5) · Ticket: [Notion](https://app.notion.com/p/421cb0375bc881c9a7ebd8871603ee90) · PR: none
 Outcome: The parser's accuracy is measured per field on 30 realistic samples, and the owner can see every AI call in the dashboard.
 
 Acceptance criteria:
@@ -295,9 +295,9 @@ Acceptance criteria:
 - S-17.AC-4: The dashboard lists AI calls with input, output, tokens, latency and cost.
 
 Subtasks:
-- [ ] Write the 30 samples and their expected output
-- [ ] Add the eval runner and the per-field scoring
-- [ ] Add the manual-trigger workflow
+- [x] Write the 30 samples and their expected output
+- [x] Add the eval runner and the per-field scoring
+- [x] Add the manual-trigger workflow
 - [ ] Build the AI call log screen
 - [ ] Put the first results table in the README
 

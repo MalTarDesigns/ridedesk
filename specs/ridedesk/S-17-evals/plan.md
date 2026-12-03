@@ -4,11 +4,16 @@
 
 **State:** in progress
 **Updated:** 2026-12-03
-**Now:** `feat/s-17-evals` sits on S-4 (`feat/s-4-intake-parser`, head `17fc40b`). Building the eval half (AC-1 to AC-3).
-**Done:** Plan.
-**Next:** Samples, scoring, runner, workflow, README placeholder. The AI call log screen (AC-4) waits for the Angular app from S-5 and is added to this branch later.
+**Now:** `feat/s-17-evals` sits on S-4 (`feat/s-4-intake-parser`, head `17fc40b`). The eval half (AC-1 to AC-3) is built and pushed; no PR yet.
+**Done:** Plan, tasks 1 to 5. Verify green: ruff, ruff format, mypy strict, pytest 237 passed and 2 skipped (the live Anthropic contract tests, no key), 26 of them in `test_evals.py`. A mock run prints the full report with every call falling back (`tmp/s17-mock-run.txt`).
+**Next:** The AI call log screen (AC-4) once S-5's Angular app lands, then the PR against `feat/s-4-intake-parser`. The README results table after the first workflow run with a key.
 **Blockers:** No Anthropic API key yet (see `project.md`, Needs from people), so the README holds no results table. Every test uses the mock.
 **Notes:** The samples live in `backend/evals/`, not at the repo root: the uv project, the Docker build context and the tests all sit in `backend/`, and the tests check the samples against the vertical's form, so they must be readable from there.
+
+Decided while building:
+- Free-text notes are not scored: they have no single right wording.
+- A sample can list several accepted answers for text that is fairly written more than one way ("JFK T4", "JFK Terminal 4"). Text and addresses match when every expected word is present, so a parse that adds the city still counts.
+- `missing` in a sample is exactly the required fields it does not expect, and a test enforces that, so a perfect parse scores 100% on the missing list.
 
 Decided now, built later:
 - The AI call log screen (S-17.AC-4): after S-5 lands the Angular app, on this branch.
