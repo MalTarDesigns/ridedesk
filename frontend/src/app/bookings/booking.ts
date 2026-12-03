@@ -125,7 +125,8 @@ export interface BookingMessage {
   recipient_kind: 'customer' | 'driver';
   /** The template key, for example `confirmation` or `driver_assignment`. */
   type: string;
-  status: 'sent' | 'failed';
+  /** `pending` and `skipped` are reminders: waiting for the owner, or not sent on purpose. */
+  status: 'pending' | 'sent' | 'failed' | 'skipped';
   sent_at: string | null;
   created_at: string;
 }

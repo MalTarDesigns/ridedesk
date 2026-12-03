@@ -34,7 +34,7 @@ describe('BookingMessages', () => {
   }
 
   function items(): string[] {
-    const list = fixture.nativeElement.querySelector('[aria-label="Messages sent"]');
+    const list = fixture.nativeElement.querySelector('[aria-label="Messages"]');
     // Each line of a message is its own element; read them as one sentence.
     return [...list.querySelectorAll('li')].map((li: HTMLElement) => {
       const parts = li.querySelectorAll('strong, .rd-tag, .detail');
@@ -65,6 +65,38 @@ describe('BookingMessages', () => {
     expect(items()).toEqual([
       'Driver assignment Not sent Text to +1 555 0177 Thu, Dec 3, 10:30 AM',
       'Confirmation Sent Email to ada@example.com Thu, Dec 3, 9:00 AM',
+    ]);
+  });
+
+  it('shows a reminder waiting for approval and one the owner skipped', async () => {
+    await render();
+    http.expectOne(URL).flush([
+      aMessage({
+        id: 'm-3',
+        type: 'reminder',
+        status: 'pending',
+        sent_at: null,
+        created_at: '2026-12-04T14:00:00Z',
+      }),
+      aMessage({
+        id: 'm-4',
+        type: 'reminder',
+        status: 'skipped',
+        sent_at: null,
+        created_at: '2026-12-03T16:00:00Z',
+      }),
+    ]);
+    await fixture.whenStable();
+
+    expect(items()).toEqual([
+      'Reminder Waiting for approval Email to ada@example.com Fri, Dec 4, 9:00 AM',
+      'Reminder Skipped Email to ada@example.com Thu, Dec 3, 11:00 AM',
+    ]);
+    // Neither is a failure, so neither wears the warning color.
+    const tags = fixture.nativeElement.querySelectorAll('.rd-tag');
+    expect([...tags].map((tag: HTMLElement) => tag.getAttribute('data-tone'))).toEqual([
+      null,
+      null,
     ]);
   });
 

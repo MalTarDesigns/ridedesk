@@ -107,7 +107,7 @@ test('the owner approves, edits then approves, and declines online requests', as
   // The detail screen lists the confirmation approval sent.
   await page.goto(`/bookings/${ada}`);
   await expect(page.getByRole('heading', { level: 1, name: `Ada ${tag}` })).toBeVisible();
-  const sent = page.getByRole('list', { name: 'Messages sent' });
+  const sent = page.getByRole('list', { name: 'Messages' });
   await expect(sent).toContainText('Confirmation');
   await expect(sent).toContainText('Sent');
   await expect(sent).toContainText('Email to rider@example.com');

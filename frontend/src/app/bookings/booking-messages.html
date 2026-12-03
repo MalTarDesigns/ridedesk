@@ -7,12 +7,12 @@
     <p class="muted" role="alert">The messages could not be loaded.</p>
   }
   @case ('done') {
-    <ul class="messages" aria-label="Messages sent">
+    <ul class="messages" aria-label="Messages">
       @for (row of rows(); track row.id) {
         <li>
           <span class="top">
             <strong>{{ row.what }}</strong>
-            <span class="rd-tag" [attr.data-tone]="row.status === 'sent' ? 'success' : 'warning'">
+            <span class="rd-tag" [attr.data-tone]="row.tone">
               {{ row.statusLabel }}
             </span>
           </span>
