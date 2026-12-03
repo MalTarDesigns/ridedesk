@@ -12,6 +12,7 @@ from ridedesk.api.v1 import (
     public_config,
     quotes,
     settings,
+    webhooks,
 )
 
 router = APIRouter(prefix="/v1")
@@ -26,3 +27,4 @@ router.include_router(inbox.router)
 router.include_router(settings.router)
 router.include_router(public_config.router)
 router.include_router(payments.router)
+router.include_router(webhooks.router)
