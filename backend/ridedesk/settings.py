@@ -15,9 +15,11 @@ class Settings(BaseSettings):
     # environment sets RIDEDESK_DATABASE_URL.
     database_url: str = "postgresql+psycopg://ridedesk:ridedesk@localhost:5432/ridedesk"
 
-    # Send the owner's session cookie over HTTPS only. Browsers treat
-    # http://localhost as secure, so local development works with this on. Turn
-    # it off only to test from another device over plain HTTP on a LAN.
+    # Send the owner's session cookie over HTTPS only. Chrome and Firefox treat
+    # http://localhost as secure and keep the cookie, so local development works
+    # with this on. Safari may drop it on plain http, so set
+    # RIDEDESK_SESSION_COOKIE_SECURE=false for local Safari, or to test from
+    # another device over plain HTTP on a LAN. Never turn it off in production.
     session_cookie_secure: bool = True
 
     # Folder holding verticals/<vertical>.yaml default configs.
