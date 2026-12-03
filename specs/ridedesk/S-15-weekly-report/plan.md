@@ -2,16 +2,16 @@
 
 ## Status
 
-**State:** done, waiting for the rebase
+**State:** done, rebased onto S-14, waiting for the PR
 **Updated:** 2026-12-03
-**Now:** Branch `feat/s-15-weekly-report` is pushed, with no PR yet. It sits on `feat/s-12-manual-payments` (f8a4eab) and is rebased once the stories in front of it land.
-**Done:** Tasks 1 to 7. Verify green: ruff, ruff format, mypy strict, pytest 476 passed and 10 skipped (the skips are live provider runs that need keys), `tmp/s15-backend-checks.txt`. Frontend lint, format, 64 unit tests and build green (`tmp/s15-frontend-checks.txt`). Playwright 3 passed at 375px against a seeded backend, with screenshots `tmp/s15-report.png`, `s15-summary-unavailable.png` and `s15-this-week.png`.
-**Next:** At the rebase onto S-7: join `drivers` in `rides_per_driver` for the name, with a test. At the rebase onto S-6: nothing here, `booking_total()` carries the owner price.
+**Now:** Branch `feat/s-15-weekly-report` is rebased onto `feat/s-14-reminders` (4d53084) and pushed, with no PR yet. S-12 to S-14 get one more rebase first.
+**Done:** Tasks 1 to 7, and the rebase work: rides per driver joins `drivers` for the name, card payments from the Stripe webhook (S-13) show under collected by method, estimated revenue carries S-6's owner price through `booking_total()`, and response time is tested with S-8 approvals and S-6 phone bookings, seeded and through the real endpoints. The Report tab joins the current nav (List, Calendar, Inbox, Report, Settings); the tabs are compact below the md breakpoint so all five fit at 375px. Verify green: ruff, ruff format, mypy strict, pytest 815 passed and 14 skipped (live provider runs that need keys), `tmp/s15-backend-checks.txt`. Frontend lint, format, 194 dashboard and 22 widget unit tests, both builds (`tmp/s15-frontend-checks.txt`). Playwright 16 passed against a seeded backend (`tmp/s15-e2e.txt`), screenshots `tmp/s15-report.png`, `s15-summary-unavailable.png` and `s15-this-week.png`. One Alembic head, `s14_reminders`: S-15 adds no migration.
+**Next:** Open the PR once S-12 to S-14 are rebased for the last time.
 **Blockers:** None.
-**Notes:** The base has S-3 to S-5, S-11 and S-12, not S-6 to S-10. No migration: the report reads tables that already exist. Estimated revenue is the one number summed in Python, over the rows of one plain query, because `booking_total()` decides what a booking is worth. The number check reads digits only, so the prompt asks for digits; a number written as a word would pass the check.
+**Notes:** No migration: the report reads tables that already exist. Estimated revenue is the one number summed in Python, over the rows of one plain query, because `booking_total()` decides what a booking is worth. The number check reads digits only, so the prompt asks for digits; a number written as a word would pass the check. Driver names reach the summary prompt; they are the business's own staff, not customer text.
 
 Decided now, built later:
-- Rides per driver groups on `bookings.driver_id`, which is on the table already. The `drivers` table arrives with S-7, so until the rebase each row carries the id and a null name. At the rebase onto S-7, `rides_per_driver` joins `drivers` for the name, with a test.
+- Rides per driver groups on `bookings.driver_id` and joins `drivers` for the name (done at the rebase onto S-7).
 - Estimated revenue sums `booking_total()` over the week's bookings, so S-6's owner price flows into the report through that one function with no change here.
 - S-16 (PDF export) calls `weekly_report()` in `ridedesk/reports.py` and renders the `WeeklyReport` it returns, so the PDF and the screen show the same numbers by construction.
 - The summary is generated on request and not stored. Each tap on "Write a summary" is one model call, logged to `ai_calls`. Caching it is a later decision if the cost shows up in S-17's call log.

@@ -257,7 +257,7 @@ Subtasks:
 - [x] Add tests
 
 ### S-15: Weekly report
-Tier: Standard · Depends on: S-12 · Status: in review (built on `feat/s-15-weekly-report`, waiting for the rebase, see the plan) · Ticket: [Notion](https://app.notion.com/p/421cb0375bc88189bc84db360c4213df) · PR: none
+Tier: Standard · Depends on: S-12 · Status: in review (rebased onto `feat/s-14-reminders`, PR after S-12 to S-14 are rebased, see the plan) · Ticket: [Notion](https://app.notion.com/p/421cb0375bc88189bc84db360c4213df) · PR: none
 Outcome: The owner sees each week's bookings, revenue and response time in the dashboard, which also gives the case study its numbers.
 
 Acceptance criteria:
