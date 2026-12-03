@@ -178,7 +178,7 @@ form_fields:
   - { key: phone, label: Phone, type: phone, required: true }
   - { key: email, label: Email, type: email, required: true }
   - { key: trip_type, label: Service, type: select, required: true, options: [service, transfer] }
-  - { key: pickup, label: Start (home, church or funeral home), type: address, required: true }
+  - { key: pickup, label: "Start (home, church or funeral home)", type: address, required: true }
   - { key: dropoff, label: Cemetery or destination, type: address, required: false }
   - { key: pickup_at, label: Date and time, type: datetime, required: true }
   - { key: passengers, label: Family members riding, type: number, required: false }
