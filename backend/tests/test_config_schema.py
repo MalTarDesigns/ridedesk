@@ -268,3 +268,13 @@ def test_unusual_rules_name_rule_based_flags_only() -> None:
         validate_config(data, source="test")
 
     assert "agent.unusual.flags.1" in str(caught.value)
+
+
+def test_the_contact_email_must_be_an_email_address() -> None:
+    data = minimal_config()
+    data["profile"]["contact"]["email"] = "bookings at example dot com"
+
+    with pytest.raises(ConfigError) as caught:
+        validate_config(data, source="test")
+
+    assert [p for p in caught.value.problems if p.startswith("profile.contact.email:")]

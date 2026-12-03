@@ -14,6 +14,7 @@ from pydantic import (
     BaseModel,
     BeforeValidator,
     ConfigDict,
+    EmailStr,
     Field,
     HttpUrl,
     StrictBool,
@@ -66,7 +67,7 @@ class Strict(BaseModel):
 
 class Contact(Strict):
     phone: str
-    email: str
+    email: EmailStr
 
 
 class OpeningHours(Strict):
