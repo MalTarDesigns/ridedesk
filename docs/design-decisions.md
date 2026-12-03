@@ -16,7 +16,7 @@ The decisions behind RideDesk, one section each, written to be said out loud in 
 
 ## 2. AI never sets a price, and everything works when the AI fails
 
-**Decision.** The price comes only from `pricing.py`. The model's output can fill in form fields, never a price. Every AI call has a fallback.
+**Decision.** The quote comes only from `pricing.py`. Only the owner can replace it, with their own price on a phone booking. The model never sets a price: its output can fill in form fields, and price is not one of them. Every AI call has a fallback.
 
 **Considered.** Letting the model quote "around $150" in a drafted reply.
 
@@ -61,9 +61,9 @@ The decisions behind RideDesk, one section each, written to be said out loud in 
 
 **Considered.** Calling the vendor SDKs directly, and mocking them in each test.
 
-**Why.** The whole app runs and every test passes with no API key, so a reviewer can clone it and run it. The contract tests prove a real provider behaves like the mock the other tests rely on.
+**Why.** The whole app runs and every test passes with no API key, so a reviewer can clone it and run it. The contract tests are written to check that a real provider behaves like the mock the other tests rely on.
 
-**Trade-off.** An extra layer, and a mock can drift from the real service. The live contract tests close that gap, but only run when a key is set.
+**Trade-off.** An extra layer, and a mock can drift from the real service. The live contract runs close that gap, but they run only when a key is set, and no provider keys exist for this project yet.
 
 **Where.** `backend/ridedesk/adapters/` (interfaces, mocks, real providers), `backend/ridedesk/adapters/registry.py` (provider name to class), `backend/tests/contracts/` (one suite per interface).
 
@@ -150,7 +150,7 @@ The decisions behind RideDesk, one section each, written to be said out loud in 
 
 **Why.** One script tag works on almost any website. The shadow root keeps the page's CSS out of the widget and the widget's CSS out of the page. Material's select and datepicker open in an overlay outside the shadow root and would roughly double the bundle, so the widget uses native controls.
 
-**Trade-off.** The site must allow a custom script tag, which some hosted site builders limit. The bundle is about 55 kB gzipped.
+**Trade-off.** The site must allow a custom script tag, which some hosted site builders limit. The bundle is 55,005 bytes gzipped (measured on 3 December 2026).
 
 **Where.** `frontend/projects/widget/src/app/booking-widget.ts` (`ViewEncapsulation.ShadowDom`), `frontend/projects/widget/src/main.ts`. `frontend/e2e/widget.spec.ts` loads it on a page with hostile global CSS and checks neither side changes the other.
 

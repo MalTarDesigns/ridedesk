@@ -8,8 +8,8 @@ RideDesk is a full-stack system built as a series of small, reviewed pull reques
 
 - **Frontend:** Angular 22 with standalone components, signals, zoneless change detection and `OnPush` throughout, Angular Material (M3) on design tokens, mobile first at 375px. The booking widget is an Angular Element in Shadow DOM, one script of about 55 kB gzipped.
 - **Backend:** Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2 and Alembic on Postgres, typed with mypy strict. Multi-tenant from the first table.
-- **Applied AI:** Claude reads messy requests into booking fields, drafts replies and suggests flags. Code checks every answer, AI never sets a price, every call has a fallback, and every call is logged with its tokens, latency and cost. A 30-sample eval set measures the parser per field.
-- **Engineering:** every external service sits behind an adapter with a mock and shared contract tests, so no test needs an API key. CI runs lint, types, unit and database tests, Playwright end to end, a Docker Compose smoke test and the production images on every PR.
+- **Applied AI:** Claude reads messy requests into booking fields, drafts replies and suggests flags. Code checks every answer, AI never sets a price, every call has a fallback, and every call is logged with its tokens, latency and cost. A 30-sample eval set and a per-field scoring command are ready, and run once an Anthropic key exists.
+- **Engineering:** every external service sits behind an adapter with a mock, so no test needs an API key. Shared contract tests are written for each adapter; their live runs wait on provider keys. CI runs lint, types, unit and database tests, Playwright end to end, a Docker Compose smoke test and the production images on every PR.
 
 The reasons behind each choice, with trade-offs and file paths: [`docs/design-decisions.md`](docs/design-decisions.md).
 
@@ -56,7 +56,7 @@ flowchart TB
   api --> sms
   api --> payments
   api --> llm
-  payments -. "signed webhook" .-> api
+  payments -. "signed webhook" .-> web
 ```
 
 In production the web service and the API run on Google Cloud Run (see [Deploy](#deploy)). Locally every adapter defaults to its mock, except the calendar, which uses the database.
@@ -70,7 +70,7 @@ Screenshots at 375px, the width the owner uses on their phone. The data is made 
 | ![Login screen](img/readme/login.png) | ![Upcoming bookings with a "Needs a driver" badge and the quick-add box](img/readme/bookings.png) |
 | **Login.** One owner per business, a session cookie the page's scripts cannot read. | **Bookings.** Upcoming rides, an Unassigned filter, and the quick-add box. |
 | ![Quick-add form pre-filled from a typed note](img/readme/quick-add.png) | ![Booking detail with the assigned driver and the messages sent](img/readme/booking-detail.png) |
-| **Quick-add.** A typed note becomes a pre-filled form; code prices it and checks the calendar. | **Booking detail.** Assign a driver in one tap, send them the ride details, see every message sent. Payments are marked on the same screen. |
+| **Quick-add.** A typed note becomes a pre-filled form; code prices it and checks the calendar. In this shot the parse answer is stubbed, since there is no live model key yet. | **Booking detail.** Assign a driver in one tap, send them the ride details, see every message sent. Payments are marked on the same screen. |
 | ![Inbox with an online request waiting for approval](img/readme/inbox.png) | ![Settings, prices](img/readme/settings-prices.png) |
 | **Inbox.** Online requests wait for approval, with the exact confirmation that will be sent. | **Settings.** Prices, payment methods, hours and message wording, validated before saving. |
 | ![Weekly report](img/readme/weekly-report.png) | ![The booking widget on a plain web page, showing an instant estimate](img/readme/widget.png) |
@@ -103,7 +103,7 @@ cd frontend && npm ci && npm start                       # in a second terminal,
 - To create the owner of a real business, run `python -m ridedesk.cli create-owner --business <slug> --email <email>`. Each business has one owner, and an email owns one business. The password is read from a prompt, so it never lands in shell history or a file. Scripts and CI can set `RIDEDESK_OWNER_PASSWORD` instead; with Docker, pass `-e RIDEDESK_OWNER_PASSWORD` with no value so it is copied from your environment.
 - The dashboard's dev server proxies `/v1` to `RIDEDESK_API_URL` (default `http://localhost:8000`), so the browser sees one origin and no CORS setup is needed.
 
-The steps without Docker were run as written from a fresh clone on 12/03/2026: the API answered its health check, and the owner logged in through the dashboard. The Docker path is proven by CI's `compose-smoke` job, which starts the stack on every PR and checks the API and the dashboard answer.
+The steps without Docker were run as written from a fresh clone on 3 December 2026: the API answered its health check, and the owner logged in through the dashboard. For the Docker path, CI's `compose-smoke` job starts the stack on every PR and checks that the API and the dashboard answer; seeding and logging in are not part of that job.
 
 ## Testing and CI
 
@@ -122,7 +122,7 @@ npm run e2e                    # Playwright, against a running backend (see Dash
 ```
 
 - **Backend tests run against real Postgres.** The suite creates its own throwaway database on the server named by `RIDEDESK_TEST_DATABASE_URL`, migrates it and drops it at the end. A test checks the models match the migrations.
-- **Contract tests** (`backend/tests/contracts/`) run every implementation of an adapter against the same suite. Live providers run only when their key is set; no test needs one.
+- **Contract tests** (`backend/tests/contracts/`) run every implementation of an adapter against the same suite. The mocks run on every test run; a live provider runs only when its key is set, and no keys exist for this project yet, so the live runs are still to come. No test needs a key.
 - **Rule checks as tests:** every table has `business_id` (`test_tenancy.py`), no core module names a vertical (`test_core_is_vertical_free.py`), and nothing reaches a customer before approval (`test_approval_gate.py`).
 - **Playwright** (`frontend/e2e/`) drives the dashboard at 375px against a real backend, and the widget at 375px and 1280px on its own origin, so CORS is exercised for real.
 - **CI** (`.github/workflows/ci.yml`) runs on every PR: `backend` (ruff, mypy, pytest), `frontend` (lint, format, unit tests, both builds, the widget as one file), `e2e` (Playwright), `compose-smoke` (`docker compose up`, health, dashboard and its proxy) and `prod-image` (hadolint, non-root, migrations and health from the production image, nginx headers and proxy, and that the web image refuses to start without its proxy settings).
@@ -201,7 +201,7 @@ agent:
   suggestable_flags: [special_request, multi_stop]
 ```
 
-Then create a business with `vertical: funeral_home`, or try it with `python -m ridedesk.cli seed-demo --vertical funeral_home`.
+Then create a business with `vertical: funeral_home`, or try it with `python -m ridedesk.cli seed-demo --vertical funeral_home` on a fresh database: an existing demo business keeps the vertical it was seeded with.
 
 **What needs no code change:** the booking form, the widget and the dashboard form (both drawn from `form_fields`), validation, quotes from base fare, per mile and hourly rates, flags, the calendar, messages and their templates, payment methods, reminders, reports, the AI intake prompt (built from the form and `agent`), and Settings. The schema checks the file on load and names any bad field by its path.
 
@@ -332,7 +332,7 @@ Setup from an empty project, with every paid step marked: [`docs/deploy.md`](doc
 
 Built as 20 stories, tracked in [`specs/ridedesk/backlog.md`](specs/ridedesk/backlog.md), each with a plan in `specs/ridedesk/`.
 
-**Done:** S-1 to S-18 are built and tested. S-1 is merged; the rest are stacked pull requests, waiting to be merged in order. That covers the booking API and pricing, AI intake, the dashboard, quick-add, drivers, the inbox and approval gate, Settings, the widget, messages, manual and Stripe payments, reminders, the weekly report and its PDF, evals and the AI log, and the production images and deploy workflow.
+**Done:** S-1 to S-18 and S-20 are built, tested and merged. That covers the booking API and pricing, AI intake, the dashboard, quick-add, drivers, the inbox and approval gate, Settings, the widget, messages, manual and Stripe payments, reminders, the weekly report and its PDF, evals and the AI log, the production images and deploy workflow, and this README with the design decisions and the demo script. S-19 (the live embed on the business's website) waits on the items below.
 
 **Waiting on:**
 
@@ -478,7 +478,7 @@ Every endpoint lives under a version prefix, and each business's resources sit u
 | `GET /v1/businesses/{id}/bookings` | The owner's bookings by pickup time, optionally within `start` and `end`, or only live rides with no driver or a deactivated one (`unassigned=true`). Owner only. |
 | `GET /v1/businesses/{id}/bookings/{booking_id}` | One booking with its fields, quote, flags and timestamps. Owner only. |
 | `GET /v1/businesses/{id}/bookings/{booking_id}/messages` | Every email and SMS sent about the booking, newest first: channel, recipient, type, subject, body, `sent` or `failed`, the provider's id, `sent_at` and the error. Owner only. |
-| `GET /v1/businesses/{id}/booking-form` | The business's form fields (key, label, type, required, options) and currency, so the dashboard draws its booking form from config. Owner only. |
+| `GET /v1/businesses/{id}/booking-form` | The business's form fields (key, label, type, required, options), the labels of options that are config keys (a vehicle class or trip type), and the currency, so the dashboard draws its booking form from config and shows answers by their labels. Owner only. |
 | `POST /v1/businesses/{id}/bookings/preview` | Takes the same trip details as `/quotes` and answers with the quote (or what pricing still needs) and whether the calendar is free. Saves nothing. Owner only. |
 | `GET`, `POST /v1/businesses/{id}/drivers`, `PUT .../drivers/{driver_id}` | The owner's drivers (name, phone, optional email, active). `PUT` saves the whole driver, which is also how one is deactivated or reactivated, and answers how many upcoming rides the driver is still on. There is no delete, so past rides keep their driver. Owner only. |
 | `PUT /v1/businesses/{id}/bookings/{booking_id}/driver` | `{"driver_id": ...}` assigns or changes the ride's driver, `null` takes the driver off. Another business's driver, or an inactive one, is a 422 on `driver_id`. Owner only. |
@@ -592,7 +592,7 @@ The script is `frontend/dist/widget/browser/main.js` from `npm run build:widget`
 - **CORS per business.** Each business lists its websites in its config, `widget.allowed_origins` (for example `["https://www.example.com"]`), set as an override at onboarding. Only the three widget routes answer cross-origin requests, only from those origins, and never with credentials, so the owner's session cookie is never usable from another site. Online requests are exempt from the owner routes' Origin check by design; the owner's own writes from another site are still refused. `RIDEDESK_CORS_DEV_ORIGINS` adds origins for every business. It is empty unless set; `.env.example`, Docker Compose and the CI end-to-end job set the local test pages (`http://localhost:4300`, `http://127.0.0.1:4300`). Allowed origins are cached for 60 seconds, so a change takes up to a minute. Every response on these routes carries `Vary: Origin`.
 - **Abuse controls.** Per address: 30 quotes a minute, 5 booking requests in 10 minutes and 60 preflights a minute, each answered 429 with `Retry-After`. Per business: at most `widget.daily_booking_limit` online requests a day (default 200, counted in the database) and 20 AI drafts an hour, after which an unusual request reaches the owner without a draft. Public request bodies are capped at 32 KB. A hidden honeypot field in the form gets bots a made-up receipt, and nothing is stored. The business's owner, logged in on their own site, is never limited. The per-address and AI limits are kept in the process's memory, so they are per instance: right for v1's single instance, and a backstop once more run. Go-live items: a Cloudflare rate-limit rule in front of the public routes, Turnstile on the form, and a Google Maps key restricted to the API with a daily quota and a budget alert (see the go-live checklist in `docs/deploy.md`).
 - **Customers get a receipt.** A booking request answers with the booking number, the status and the estimated total. The full booking goes back only to the business's owner, logged in and on their own site (the same rule as the owner routes' Origin check).
-- **Bundle size:** one file, about 167 kB raw and 55 kB gzipped (Angular core and Elements, no zone.js). The build warns at 250 kB and fails at 400 kB, and CI checks it is a single file.
+- **Bundle size:** one file of 167,072 bytes, 55,005 bytes gzipped (`gzip -c`, measured on 3 December 2026), holding Angular core and Elements without zone.js. The build warns at 250 kB and fails at 400 kB, and CI checks it is a single file.
 
 Test pages live in `frontend/projects/widget/test-pages/`: `plain.html`, and `hostile.html` with deliberately aggressive global CSS. Replace `BUSINESS_ID` to try them by hand, serving `frontend/` with `python3 -m http.server 4300 --bind 127.0.0.1`. Start the backend with `RIDEDESK_CORS_DEV_ORIGINS` set as in `.env.example`, or the pages' calls are refused. The Playwright tests (`frontend/e2e/widget.spec.ts`, at 375px and 1280px) serve them on their own origin so CORS is exercised for real, book end to end through the embedded widget, and check that the hostile page changes no computed style inside the widget and that the widget changes none outside it.
 
