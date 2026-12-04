@@ -8,6 +8,7 @@ from ridedesk.api.v1 import (
     inbox,
     intake,
     messages,
+    public_config,
     quotes,
     settings,
 )
@@ -22,3 +23,4 @@ router.include_router(messages.router)
 router.include_router(drivers.router)
 router.include_router(inbox.router)
 router.include_router(settings.router)
+router.include_router(public_config.router)

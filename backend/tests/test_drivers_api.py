@@ -189,12 +189,12 @@ def test_an_owner_cannot_see_or_change_another_businesss_drivers(api: Api) -> No
 
 def test_the_owner_assigns_changes_and_clears_a_rides_driver(api: Api) -> None:
     business = api.business()
-    booking = book(api, business).json()
+    booking_id = api.requested_id(business, book(api, business))
     api.log_in_as_owner(business)
     sam, alex = add_driver(api, business), add_driver(api, business, name="Alex Kim")
 
-    assigned = api.client.put(assign_url(business, booking["id"]), json={"driver_id": sam["id"]})
-    changed = api.client.put(assign_url(business, booking["id"]), json={"driver_id": alex["id"]})
+    assigned = api.client.put(assign_url(business, booking_id), json={"driver_id": sam["id"]})
+    changed = api.client.put(assign_url(business, booking_id), json={"driver_id": alex["id"]})
 
     assert assigned.status_code == 200
     assert assigned.json()["driver_id"] == sam["id"]
@@ -202,7 +202,7 @@ def test_the_owner_assigns_changes_and_clears_a_rides_driver(api: Api) -> None:
     [saved] = api.bookings(business)
     assert str(saved.driver_id) == alex["id"]
 
-    cleared = api.client.put(assign_url(business, booking["id"]), json={"driver_id": None})
+    cleared = api.client.put(assign_url(business, booking_id), json={"driver_id": None})
 
     assert cleared.json()["driver_id"] is None
     assert api.bookings(business)[0].driver_id is None
@@ -210,7 +210,7 @@ def test_the_owner_assigns_changes_and_clears_a_rides_driver(api: Api) -> None:
 
 def test_an_inactive_driver_cannot_be_assigned(api: Api) -> None:
     business = api.business()
-    booking = book(api, business).json()
+    booking_id = api.requested_id(business, book(api, business))
     api.log_in_as_owner(business)
     sam = add_driver(api, business)
     api.client.put(
@@ -218,7 +218,7 @@ def test_an_inactive_driver_cannot_be_assigned(api: Api) -> None:
         json={"name": sam["name"], "phone": sam["phone"], "email": None, "active": False},
     )
 
-    response = api.client.put(assign_url(business, booking["id"]), json={"driver_id": sam["id"]})
+    response = api.client.put(assign_url(business, booking_id), json={"driver_id": sam["id"]})
 
     assert response.status_code == 422
     assert response.json()["detail"][0]["loc"] == ["body", "driver_id"]
@@ -229,12 +229,10 @@ def test_another_businesss_driver_cannot_be_assigned(api: Api) -> None:
     mine, theirs = api.business(), api.business()
     api.log_in_as_owner(theirs)
     their_driver = add_driver(api, theirs)
-    booking = book(api, mine).json()
+    booking_id = api.requested_id(mine, book(api, mine))
     api.log_in_as_owner(mine)
 
-    response = api.client.put(
-        assign_url(mine, booking["id"]), json={"driver_id": their_driver["id"]}
-    )
+    response = api.client.put(assign_url(mine, booking_id), json={"driver_id": their_driver["id"]})
 
     assert response.status_code == 422
     assert response.json()["detail"][0]["loc"] == ["body", "driver_id"]
@@ -242,12 +240,12 @@ def test_another_businesss_driver_cannot_be_assigned(api: Api) -> None:
 
 def test_assigning_on_another_businesss_booking_is_404(api: Api) -> None:
     mine, theirs = api.business(), api.business()
-    their_booking = book(api, theirs).json()
+    their_booking_id = api.requested_id(theirs, book(api, theirs))
     api.log_in_as_owner(mine)
     my_driver = add_driver(api, mine)
 
     response = api.client.put(
-        assign_url(mine, their_booking["id"]), json={"driver_id": my_driver["id"]}
+        assign_url(mine, their_booking_id), json={"driver_id": my_driver["id"]}
     )
 
     assert response.status_code == 404

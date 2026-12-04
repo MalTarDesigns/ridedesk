@@ -1,4 +1,5 @@
 import uuid
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -39,12 +40,16 @@ def test_a_valid_request_is_saved_as_requested(api: Api) -> None:
 
     assert response.status_code == 201
     body = response.json()
-    assert body["status"] == "requested"
-    assert body["quote"]["total"] == "144.00"
-    assert body["flags"] == []
+    # The customer gets a receipt; the rest is the owner's (see test_widget_cors).
+    assert body == {
+        "booking_number": body["booking_number"],
+        "status": "requested",
+        "estimate": {"currency": "USD", "total": "144.00"},
+    }
 
     [saved] = api.bookings(business)  # check the row itself, not only the response
-    assert str(saved.id) == body["id"]
+    assert saved.id.hex[:8].upper() == body["booking_number"]
+    assert saved.flags == []
     assert saved.status == "requested"
     assert saved.source == "online"
     assert saved.quote_total == Decimal("144.00")
@@ -69,8 +74,7 @@ def test_source_and_response_timestamps_are_recorded(api: Api) -> None:
     # Set when the owner first acts and when he approves (S-8).
     assert saved.first_response_at is None
     assert saved.approved_at is None
-    body = response.json()
-    assert {"created_at", "first_response_at", "approved_at"} <= body.keys()
+    assert response.status_code == 201
 
 
 def test_the_logged_in_owner_can_enter_a_phone_booking(api: Api) -> None:
@@ -304,5 +308,28 @@ def test_the_openapi_document_lists_both_endpoints_with_schemas(api: Api) -> Non
     assert bookings["requestBody"]["content"]["application/json"]["schema"]["$ref"].endswith(
         "/BookingCreate"
     )
-    assert schema_ref(bookings, "201").endswith("/BookingCreated")
+    # The owner gets the whole booking, a customer only a receipt.
+    created = bookings["responses"]["201"]["content"]["application/json"]["schema"]
+    assert sorted(ref["$ref"].rsplit("/", 1)[1] for ref in created["anyOf"]) == [
+        "BookingCreated",
+        "BookingReceipt",
+    ]
     assert {"404", "409", "422"} <= bookings["responses"].keys()
+
+
+def test_a_booking_whose_total_is_too_large_to_store_is_saved_unpriced(api: Api) -> None:
+    from tests.test_quotes_api import FarMaps
+
+    business = api.business(overrides={"pricing": {"per_mile": "99999.99"}})
+    api.app.state.adapters = replace(api.app.state.adapters, maps=FarMaps())
+
+    fields = {**FIELDS, "dropoff": "Somewhere far"}
+    del fields["airport"]  # a distance trip, not the airport flat rate
+    response = api.client.post(f"/v1/businesses/{business}/bookings", json={"fields": fields})
+
+    assert response.status_code == 201, response.text
+    assert response.json()["estimate"] is None
+    [saved] = api.bookings(business)
+    assert saved.quote is None
+    assert saved.quote_total is None
+    assert "missing_info" in [flag["key"] for flag in saved.flags]

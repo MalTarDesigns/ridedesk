@@ -73,6 +73,12 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
+      - name: Build the widget into one script
+        run: |
+          npm run build:widget
+          ls dist/widget/browser
+          test "$(ls dist/widget/browser | wc -l)" -eq 1
+          echo "main.js: $(wc -c < dist/widget/browser/main.js) bytes, $(gzip -9c dist/widget/browser/main.js | wc -c) gzipped"
 
   e2e:
     runs-on: ubuntu-latest
@@ -93,6 +99,8 @@ jobs:
           --health-retries 15
     env:
       RIDEDESK_DATABASE_URL: postgresql+psycopg://ridedesk:ridedesk@localhost:5432/ridedesk
+      # The widget test pages Playwright serves call the API from this origin.
+      RIDEDESK_CORS_DEV_ORIGINS: '["http://127.0.0.1:4300"]'
       # Test-only password for the seeded demo owner, not a secret.
       E2E_OWNER_PASSWORD: e2e-demo-password
     steps:

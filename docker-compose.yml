@@ -24,6 +24,8 @@ services:
     restart: on-failure
     environment:
       RIDEDESK_DATABASE_URL: postgresql+psycopg://ridedesk:ridedesk@db:5432/ridedesk
+      # The local widget test pages may call the widget routes (see README).
+      RIDEDESK_CORS_DEV_ORIGINS: '["http://localhost:4300","http://127.0.0.1:4300"]'
     ports:
       - "8000:8000"
     volumes:

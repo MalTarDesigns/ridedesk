@@ -160,3 +160,8 @@ reports:
 drivers:
   # Warn on the dashboard about a ride with no driver this many hours before pickup.
   warning_hours: 24
+
+# Websites allowed to call the public booking API from a browser, for the
+# embedded widget. Each business sets its own site as an override.
+widget:
+  allowed_origins: []

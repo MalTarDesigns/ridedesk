@@ -27,6 +27,11 @@ class Settings(BaseSettings):
     # another device over plain HTTP on a LAN. Never turn it off in production.
     session_cookie_secure: bool = True
 
+    # Origins allowed to call the widget's public routes for every business, on
+    # top of each business's own `widget.allowed_origins`. Empty unless set:
+    # development sets the local widget test pages (see .env.example).
+    cors_dev_origins: list[str] = []
+
     # Folder holding verticals/<vertical>.yaml default configs.
     verticals_dir: Path = Path(__file__).resolve().parent.parent / "verticals"
 

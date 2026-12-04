@@ -1,0 +1,241 @@
+@use 'sass:math';
+@use 'tokens';
+
+// em, not rem: a page's `html { font-size }` must not rescale the widget. The
+// host resets to the browser's default size, so the visitor's own font size
+// setting still applies.
+$breakpoint-md: math.div(tokens.$breakpoint-md, 1rem) * 1em;
+
+// The page's rules cannot select anything inside the shadow root, but
+// inherited properties (font, color, line height, letter spacing) still flow
+// in through the host element, and a page rule on `*` still styles the host
+// box itself. Reset both. An !important rule from inside a shadow tree beats
+// the page's, even the page's own !important rules.
+:host {
+  all: initial !important;
+  display: block !important;
+  // A right-to-left page must not flip the widget's layout or reorder its text.
+  direction: ltr !important;
+  unicode-bidi: isolate !important;
+}
+
+// Two tones, so the ring shows whatever the brand color and the page behind:
+// a surface-colored halo against the control, then a text-colored outline.
+@mixin focus-ring {
+  outline: calc(2 * var(--rd-border-width)) solid var(--rd-color-text);
+  outline-offset: calc(2 * var(--rd-border-width));
+  box-shadow: 0 0 0 calc(2 * var(--rd-border-width)) var(--rd-color-surface);
+}
+
+.rd-widget {
+  // The same tokens as the dashboard, set here rather than on :root, so the
+  // page's own custom properties cannot reach them. The business's branding
+  // is bound onto this element on top of them.
+  @include tokens.properties($unit: 1em);
+
+  container-type: inline-size;
+  display: grid;
+  gap: var(--rd-space-4);
+  padding: var(--rd-space-4);
+  border: var(--rd-border-width) solid var(--rd-color-border);
+  border-top: var(--rd-space-1) solid var(--rd-color-accent);
+  border-radius: var(--rd-radius-md);
+  background: var(--rd-color-surface);
+  box-shadow: var(--rd-shadow-1);
+  color: var(--rd-color-text);
+  font-family: var(--rd-font-family);
+  font-size: var(--rd-font-size-md);
+  line-height: var(--rd-line-height);
+  text-align: start;
+
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  p {
+    margin: 0;
+  }
+}
+
+.rd-header {
+  display: flex;
+  align-items: center;
+  gap: var(--rd-space-3);
+}
+
+.rd-logo {
+  width: auto;
+  height: var(--rd-touch-target);
+}
+
+.rd-title,
+.rd-confirmation-title {
+  margin: 0;
+  font-size: var(--rd-font-size-lg);
+  font-weight: var(--rd-font-weight-bold);
+  line-height: 1.25;
+}
+
+// Mobile first: one column, then two once the widget itself is wide enough.
+// A container query rather than a media query, because the widget sits in
+// whatever column the website gives it, not across the whole viewport.
+.rd-form {
+  display: grid;
+  gap: var(--rd-space-4);
+}
+
+@container (min-width: #{$breakpoint-md}) {
+  .rd-form {
+    grid-template-columns: 1fr 1fr;
+    column-gap: var(--rd-space-5);
+  }
+
+  .rd-field-wide,
+  .rd-quote,
+  .rd-alert,
+  .rd-submit {
+    grid-column: 1 / -1;
+  }
+
+  .rd-submit {
+    justify-self: start;
+  }
+}
+
+.rd-field {
+  display: grid;
+  gap: var(--rd-space-1);
+}
+
+.rd-label {
+  font-size: var(--rd-font-size-sm);
+  font-weight: var(--rd-font-weight-medium);
+}
+
+.rd-required {
+  color: var(--rd-color-error);
+}
+
+.rd-control {
+  width: 100%;
+  min-height: var(--rd-touch-target);
+  margin: 0;
+  padding: var(--rd-space-2) var(--rd-space-3);
+  border: var(--rd-border-width) solid var(--rd-color-text-muted);
+  border-radius: var(--rd-radius-sm);
+  background: var(--rd-color-surface);
+  color: var(--rd-color-text);
+  font: inherit;
+
+  &:focus-visible {
+    @include focus-ring;
+  }
+
+  &[aria-invalid='true'] {
+    border-color: var(--rd-color-error);
+  }
+}
+
+textarea.rd-control {
+  resize: vertical;
+}
+
+.rd-problem,
+.rd-alert {
+  color: var(--rd-color-error);
+  font-size: var(--rd-font-size-sm);
+}
+
+.rd-alert {
+  padding: var(--rd-space-3);
+  border-radius: var(--rd-radius-sm);
+  background: var(--rd-color-surface-muted);
+}
+
+.rd-hint {
+  color: var(--rd-color-text-muted);
+  font-size: var(--rd-font-size-sm);
+}
+
+.rd-quote {
+  display: grid;
+  gap: var(--rd-space-2);
+  padding: var(--rd-space-3) var(--rd-space-4);
+  border-radius: var(--rd-radius-sm);
+  background: var(--rd-color-surface-muted);
+}
+
+.rd-quote-total {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--rd-space-3);
+
+  strong {
+    font-size: var(--rd-font-size-xl);
+    font-weight: var(--rd-font-weight-bold);
+  }
+}
+
+.rd-quote-lines {
+  display: grid;
+  gap: var(--rd-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--rd-color-text-muted);
+  font-size: var(--rd-font-size-sm);
+
+  li {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--rd-space-3);
+  }
+}
+
+.rd-submit {
+  min-height: var(--rd-touch-target);
+  padding: var(--rd-space-2) var(--rd-space-5);
+  border: 0;
+  border-radius: var(--rd-radius-pill);
+  background: var(--rd-color-primary);
+  color: var(--rd-color-on-primary);
+  font: inherit;
+  font-weight: var(--rd-font-weight-bold);
+  cursor: pointer;
+
+  &:focus-visible {
+    @include focus-ring;
+  }
+
+  &:disabled {
+    cursor: progress;
+    opacity: 0.7;
+  }
+}
+
+.rd-confirmation {
+  display: grid;
+  gap: var(--rd-space-2);
+  padding: var(--rd-space-4);
+  border-radius: var(--rd-radius-sm);
+  background: var(--rd-color-success-surface);
+  color: var(--rd-color-on-success-surface);
+}
+
+.rd-confirmation-title:focus {
+  outline: none;
+}
+
+// The honeypot: out of sight and out of the tab order. Not display: none,
+// which some bots check for.
+.rd-trap {
+  position: absolute;
+  width: var(--rd-border-width);
+  height: var(--rd-border-width);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Widget test page: hostile</title>
+    <style>
+      /*
+        Deliberately aggressive global CSS, the worst a website theme might do.
+        None of it may reach inside the widget, and the widget's own styles may
+        not reach the page.
+      */
+      * {
+        font-family: 'Comic Sans MS', 'Comic Neue', cursive !important;
+        color: #ff00ff !important;
+        letter-spacing: 0.3em !important;
+        text-transform: uppercase !important;
+        line-height: 3 !important;
+        box-sizing: content-box !important;
+        padding: 12px !important;
+        margin: 6px !important;
+        border: 3px dashed #00c000 !important;
+        --rd-color-primary: #ff0000;
+        --rd-font-family: 'Courier New', monospace;
+      }
+      html,
+      body {
+        background: repeating-linear-gradient(45deg, #ffff00 0 20px, #00ffff 20px 40px) !important;
+        font-size: 24px !important;
+        text-align: right !important;
+      }
+      input,
+      select,
+      textarea,
+      button {
+        all: unset !important;
+        background: #000000 !important;
+        color: #00ff00 !important;
+        width: 30px !important;
+        height: 10px !important;
+      }
+      h1,
+      h2,
+      h3,
+      p,
+      label {
+        font-size: 48px !important;
+        transform: rotate(-3deg) !important;
+      }
+      div,
+      section,
+      form {
+        display: inline !important;
+        float: right !important;
+        visibility: visible !important;
+      }
+      .rd-widget,
+      .rd-submit,
+      .rd-control,
+      [class^='rd-'] {
+        display: none !important;
+        background: #ff0000 !important;
+      }
+    </style>
+  </head>
+  <body>
+    <h1 id="page-title">A very loud website</h1>
+    <p id="page-text">The page's own text keeps its own styles next to the widget.</p>
+
+    <script type="module" src="../../../dist/widget/browser/main.js"></script>
+    <ridedesk-booking-widget
+      business-id="BUSINESS_ID"
+      api-url="http://localhost:8000"
+    ></ridedesk-booking-widget>
+  </body>
+</html>

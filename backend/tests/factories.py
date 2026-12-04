@@ -73,6 +73,8 @@ def suite_settings(**overrides: Any) -> Settings:
         "sms_provider": "mock",
         "payments_provider": "mock",
         "llm_provider": "mock",
+        # The local widget test pages, as .env.example sets for development.
+        "cors_dev_origins": ["http://localhost:4300", "http://127.0.0.1:4300"],
         **overrides,
     }
     return Settings(_env_file=None, **values)

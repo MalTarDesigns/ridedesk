@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Widget test page: plain</title>
+  </head>
+  <body>
+    <!--
+      A plain website embedding the booking widget, the way a business would.
+      Served from frontend/ by the Playwright config.
+      Replace BUSINESS_ID with a real business id to try it by hand; the
+      end-to-end test fills in the demo business. api-url points at the local
+      API because these pages are not served by it; on a real site the widget
+      calls the origin its script came from.
+    -->
+    <h1>Example Car Service</h1>
+    <p>Book your next ride below.</p>
+    <!-- Page buttons, one sharing a class name with the widget, to show its styles stay inside. -->
+    <button type="button" id="reference-button">A page button</button>
+    <button type="button" id="page-button" class="rd-submit">
+      A page button named like the widget's
+    </button>
+
+    <script type="module" src="../../../dist/widget/browser/main.js"></script>
+    <ridedesk-booking-widget
+      business-id="BUSINESS_ID"
+      api-url="http://localhost:8000"
+    ></ridedesk-booking-widget>
+  </body>
+</html>

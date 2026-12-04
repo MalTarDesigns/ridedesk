@@ -40,9 +40,10 @@ def test_every_dashboard_route_rejects_a_request_that_is_not_logged_in(
 
 def test_the_list_returns_the_owners_bookings_by_pickup_time(api: Api) -> None:
     business = api.business()
+    # Logged in first: the owner gets the whole booking back, customers a receipt.
+    api.log_in_as_owner(business)
     later = book(api, business, pickup_at=local_noon(days_ahead=9)).json()
     sooner = book(api, business, pickup_at=local_noon(days_ahead=3)).json()
-    api.log_in_as_owner(business)
 
     response = api.client.get(f"/v1/businesses/{business}/bookings")
 
@@ -54,10 +55,10 @@ def test_the_list_returns_the_owners_bookings_by_pickup_time(api: Api) -> None:
 
 def test_the_list_filters_by_a_pickup_window(api: Api) -> None:
     business = api.business()
+    api.log_in_as_owner(business)
     book(api, business, pickup_at=local_noon(days_ahead=3))
     inside = book(api, business, pickup_at=local_noon(days_ahead=6)).json()
     book(api, business, pickup_at=local_noon(days_ahead=9))
-    api.log_in_as_owner(business)
 
     response = api.client.get(
         f"/v1/businesses/{business}/bookings",
@@ -83,8 +84,8 @@ def test_the_list_caps_the_number_of_rows(api: Api) -> None:
 
 def test_the_detail_returns_one_booking(api: Api) -> None:
     business = api.business()
-    created = book(api, business).json()
     api.log_in_as_owner(business)
+    created = book(api, business).json()
 
     response = api.client.get(f"/v1/businesses/{business}/bookings/{created['id']}")
 
@@ -103,13 +104,13 @@ def test_the_detail_of_an_unknown_booking_is_404(api: Api) -> None:
 
 def test_an_owner_cannot_read_another_business(api: Api) -> None:
     mine, theirs = api.business(), api.business()
-    their_booking = book(api, theirs).json()
+    their_booking = api.requested_id(theirs, book(api, theirs))
     api.log_in_as_owner(mine)
 
     listing = api.client.get(f"/v1/businesses/{theirs}/bookings")
-    detail = api.client.get(f"/v1/businesses/{theirs}/bookings/{their_booking['id']}")
+    detail = api.client.get(f"/v1/businesses/{theirs}/bookings/{their_booking}")
     # Asking for their booking under my own business id finds nothing either.
-    crossed = api.client.get(f"/v1/businesses/{mine}/bookings/{their_booking['id']}")
+    crossed = api.client.get(f"/v1/businesses/{mine}/bookings/{their_booking}")
 
     # 404, not 403, so another tenant's ids are not confirmed to exist.
     assert listing.status_code == 404

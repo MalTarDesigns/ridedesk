@@ -183,9 +183,10 @@ def test_an_online_request_still_waits_for_the_owner(api: Api) -> None:
     body = book(api, business).json()
 
     assert body["status"] == "requested"
-    assert body["approved_at"] is None
-    assert body["owner_price"] is None
-    assert body["send_confirmation"] is False
+    [saved] = api.bookings(business)
+    assert saved.approved_at is None
+    assert saved.owner_price is None
+    assert saved.send_confirmation is False
 
 
 @pytest.mark.parametrize("choice", [True, False])

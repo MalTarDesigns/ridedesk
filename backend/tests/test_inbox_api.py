@@ -30,10 +30,7 @@ from tests.test_bookings_api import FIELDS, book
 
 def request_booking(api: Api, business: uuid.UUID, **fields: Any) -> str:
     """A customer's online request; returns its id."""
-    response = book(api, business, **fields)
-    assert response.status_code == 201, response.text
-    booking_id: str = response.json()["id"]
-    return booking_id
+    return api.requested_id(business, book(api, business, **fields))
 
 
 def act(api: Api, business: uuid.UUID, booking_id: str, action: str, body: Any = None) -> Any:

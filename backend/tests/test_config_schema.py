@@ -298,3 +298,70 @@ def test_a_plain_price_up_to_the_limit_is_accepted(amount: object) -> None:
     data["pricing"]["per_mile"] = amount
 
     assert validate_config(data, source="test").pricing.per_mile == Decimal(str(amount))
+
+
+def test_the_widget_allows_no_other_origins_by_default() -> None:
+    config = validate_config(minimal_config(), source="test")
+
+    assert config.widget.allowed_origins == []
+
+
+@pytest.mark.parametrize(
+    "origin", ["https://justifiedtransport.com", "http://localhost:8080", "https://a.b-c.example"]
+)
+def test_an_allowed_origin_is_a_scheme_and_host(origin: str) -> None:
+    data = minimal_config()
+    data["widget"] = {"allowed_origins": [origin]}
+
+    assert validate_config(data, source="test").widget.allowed_origins == [origin]
+
+
+@pytest.mark.parametrize(
+    "origin",
+    [
+        "justifiedtransport.com",  # no scheme
+        "https://justifiedtransport.com/",  # a path, so it never equals an Origin header
+        "https://justifiedtransport.com/book",
+        "https://JustifiedTransport.com",  # browsers send the host in lower case
+        "ftp://justifiedtransport.com",
+        "*",
+    ],
+)
+def test_an_origin_with_a_path_or_no_scheme_is_rejected(origin: str) -> None:
+    data = minimal_config()
+    data["widget"] = {"allowed_origins": [origin]}
+
+    with pytest.raises(ConfigError) as caught:
+        validate_config(data, source="test")
+
+    assert "widget.allowed_origins.0" in str(caught.value)
+
+
+@pytest.mark.parametrize(
+    "font", ["system-ui", "Inter, system-ui, sans-serif", "'Playfair Display', Georgia, serif"]
+)
+def test_a_font_family_is_a_plain_font_list(font: str) -> None:
+    data = minimal_config()
+    data["profile"]["branding"] = {"font_family": font}
+
+    assert validate_config(data, source="test").profile.branding.font_family == font
+
+
+@pytest.mark.parametrize(
+    "font",
+    [
+        "Inter; background: url(https://evil.example/x)",  # breaks out of the declaration
+        "Inter } :host { display: none",
+        "Inter\nsans-serif",
+        "a" * 201,
+        "",
+    ],
+)
+def test_a_font_family_that_is_not_a_plain_font_list_is_rejected(font: str) -> None:
+    data = minimal_config()
+    data["profile"]["branding"] = {"font_family": font}
+
+    with pytest.raises(ConfigError) as caught:
+        validate_config(data, source="test")
+
+    assert "profile.branding.font_family" in str(caught.value)

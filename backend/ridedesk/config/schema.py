@@ -102,7 +102,9 @@ class Branding(Strict):
     logo_url: HttpUrl | None = None
     primary_color: str = Field(default="#111111", pattern=r"^#[0-9a-fA-F]{6}$")
     accent_color: str = Field(default="#c9a227", pattern=r"^#[0-9a-fA-F]{6}$")
-    font_family: str = "system-ui"
+    # A plain font list. It is written into the widget's CSS, so nothing that could
+    # end the declaration (; { } url( or a newline) is allowed.
+    font_family: str = Field(default="system-ui", max_length=200, pattern=r"^[A-Za-z0-9 ,'\"-]+$")
 
 
 class Profile(Strict):
@@ -215,6 +217,18 @@ class Reports(Strict):
     metrics: list[Key]
 
 
+# An Origin header as browsers send it: scheme, lower-case host, optional port.
+Origin = Annotated[str, Field(pattern=r"^https?://[a-z0-9.-]+(:[0-9]{1,5})?$", max_length=255)]
+
+
+class Widget(Strict):
+    # Websites allowed to call the public booking API from a browser (CORS).
+    allowed_origins: list[Origin] = []
+    # Online requests a business takes in 24 hours before the API answers 429,
+    # so a flood cannot bury the owner's inbox. His own phone bookings do not count.
+    daily_booking_limit: StrictInt = Field(default=200, gt=0)
+
+
 class BusinessConfig(Strict):
     placeholder: StrictBool = False
     profile: Profile
@@ -229,6 +243,7 @@ class BusinessConfig(Strict):
     reminders: Reminders
     reports: Reports
     drivers: Drivers = Drivers()
+    widget: Widget = Widget()
 
     @model_validator(mode="after")
     def _check_references(self) -> Self:
