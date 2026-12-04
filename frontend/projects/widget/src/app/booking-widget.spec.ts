@@ -3,7 +3,7 @@ import { BookingWidget, QUOTE_DELAY_MS, SCRIPT_ORIGIN } from './booking-widget';
 import { ApiError, PublicConfig, Quote, WidgetApi } from './widget-api';
 
 const CONFIG: PublicConfig = {
-  name: 'Justified Transport',
+  name: 'Example Car Service',
   branding: {
     logo_url: null,
     primary_color: '#0a2342',
@@ -108,7 +108,7 @@ describe('BookingWidget', () => {
     await create();
 
     expect(api.config).toHaveBeenCalledWith('https://api.example', 'b-1', expect.any(AbortSignal));
-    expect(query('h2')?.textContent).toContain('Book a ride with Justified Transport');
+    expect(query('h2')?.textContent).toContain('Book a ride with Example Car Service');
     const labels = [...root().querySelectorAll('.rd-label')].map((l) => l.textContent?.trim());
     expect(labels).toEqual([
       'Your name *',
@@ -188,7 +188,7 @@ describe('BookingWidget', () => {
       'Basefare$65.00',
       'Gratuity$13.00',
     ]);
-    expect(text()).toContain('An estimate. Justified Transport confirms the final price.');
+    expect(text()).toContain('An estimate. Example Car Service confirms the final price.');
     expect(query('.rd-quote')?.getAttribute('aria-live')).toBe('polite');
   });
 

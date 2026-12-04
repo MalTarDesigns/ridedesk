@@ -12,9 +12,9 @@
 
 ## Goal
 
-RideDesk is a booking and AI intake system for small service businesses. Its first user is Justified Transport, a luxury car service. It has three jobs:
+RideDesk is a booking and AI intake system for small service businesses. Its first user is a real luxury car service, called the client in these docs. It has three jobs:
 
-1. Give Justified Transport a booking system the owner actually uses, both on his website and from his phone.
+1. Give the client a booking system the owner actually uses, both on his website and from his phone.
 2. Serve as a case study for white-label AI automation work with marketing and web agencies.
 3. Show hiring managers for Senior Angular and Applied AI / Forward Deployed Engineer roles a production-quality, full-stack AI system. Recruiters and interviewers will read this repo, so code quality, tests and docs count as much as features.
 
@@ -57,15 +57,10 @@ No driver GPS tracking, no live dispatch or routing, no driver app, no fleet mai
 
 ## Needs from people
 
+Client inputs (pricing, vehicles, hours, payment handles, drivers, website) are tracked privately on the project's Notion task.
+
 | Input | Owed by | Needed for |
 |---|---|---|
-| Website URL and the platform it runs on | Justin | S-19, and confirms the S-10 embed approach |
-| Real pricing: base, per mile, hourly minimum, airport flat rates, after-hours, gratuity | Justin | Go-live (placeholders until then) |
-| Vehicle classes | Justin | Go-live (placeholders until then) |
-| Service area and business hours | Justin | Go-live (placeholders until then) |
-| Payment methods he accepts, with handles, and whether he takes deposits | Justin | S-12 real config |
-| Driver list (name, phone) | Justin | S-7 real data |
-| Google Business Profile status | Justin | Case study, not blocking |
 | Anthropic API key for dev and prod | Jamal | S-4 live calls (mock until then) |
 | Stripe test account keys | Jamal | S-13 |
 | Email and SMS provider choice and keys | Jamal | S-11 real sending (mock until then) |
@@ -83,5 +78,5 @@ The data model records them from S-3 onward, and S-15 reports them: bookings per
 ## Done means
 
 - The repo has tests, CI and a README that meets the list in the build prompt.
-- The widget is live on Justified Transport's site, and the owner dashboard is deployed.
+- The widget is live on the client's site, and the owner dashboard is deployed.
 - The owner has taken at least one real booking through it.

@@ -14,7 +14,7 @@ from tests.api_helpers import Api, local_noon
 from tests.factories import suite_settings
 from tests.test_suggestions import DRAFT, UNUSUAL, llm
 
-SITE = "https://justified.example"
+SITE = "https://example-car-service.example.com"
 OTHER_SITE = "https://someone-else.example"
 DEV_PAGE = "http://localhost:4300"
 

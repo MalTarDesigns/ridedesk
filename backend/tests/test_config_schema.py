@@ -307,7 +307,7 @@ def test_the_widget_allows_no_other_origins_by_default() -> None:
 
 
 @pytest.mark.parametrize(
-    "origin", ["https://justifiedtransport.com", "http://localhost:8080", "https://a.b-c.example"]
+    "origin", ["https://www.example.com", "http://localhost:8080", "https://a.b-c.example"]
 )
 def test_an_allowed_origin_is_a_scheme_and_host(origin: str) -> None:
     data = minimal_config()
@@ -319,11 +319,11 @@ def test_an_allowed_origin_is_a_scheme_and_host(origin: str) -> None:
 @pytest.mark.parametrize(
     "origin",
     [
-        "justifiedtransport.com",  # no scheme
-        "https://justifiedtransport.com/",  # a path, so it never equals an Origin header
-        "https://justifiedtransport.com/book",
-        "https://JustifiedTransport.com",  # browsers send the host in lower case
-        "ftp://justifiedtransport.com",
+        "www.example.com",  # no scheme
+        "https://www.example.com/",  # a path, so it never equals an Origin header
+        "https://www.example.com/book",
+        "https://WWW.Example.com",  # browsers send the host in lower case
+        "ftp://www.example.com",
         "*",
     ],
 )
