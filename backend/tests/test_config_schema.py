@@ -120,7 +120,7 @@ def test_a_select_field_needs_options() -> None:
     with pytest.raises(ConfigError) as caught:
         validate_config(data, source="test")
 
-    assert caught.value.problems == ["form_fields.2.options: a select field needs options"]
+    assert caught.value.problems == ["form_fields.3.options: a select field needs options"]
 
 
 def test_numbers_and_switches_are_not_coerced_from_other_types() -> None:
@@ -142,7 +142,27 @@ def test_form_field_keys_must_be_unique() -> None:
     with pytest.raises(ConfigError) as caught:
         validate_config(data, source="test")
 
-    assert caught.value.problems == ["form_fields.2.key: duplicate key 'pickup'"]
+    assert caught.value.problems == ["form_fields.3.key: duplicate key 'pickup'"]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"key": "when"},  # no pickup_at at all
+        {"type": "text"},  # not a datetime
+        {"required": False},  # optional
+    ],
+)
+def test_every_form_asks_for_a_required_pickup_time(change: dict[str, object]) -> None:
+    data = minimal_config()
+    data["form_fields"][1].update(change)
+
+    with pytest.raises(ConfigError) as caught:
+        validate_config(data, source="test")
+
+    assert caught.value.problems == [
+        "form_fields: needs a required datetime field with key 'pickup_at'"
+    ]
 
 
 def test_percentages_must_be_between_0_and_100() -> None:

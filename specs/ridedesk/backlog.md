@@ -3,10 +3,10 @@
 ## Status
 
 **State:** in progress
-**Updated:** 2026-11-23
-**Now:** S-2 PR open, waiting for CI and merge. S-1 merged 11/28/2026 (PR #1).
+**Updated:** 2026-12-03
+**Now:** S-3 PR #3 open, stacked on S-2 (PR #2, green, not yet merged). S-1 merged 11/28/2026 (PR #1).
 **Done:** Stories written from the build prompt's phases 1 to 9. Backlog approved 11/23/2026. One Notion Action Task per story, each under the RideDesk project and the parent task "RideDesk: backlog and build".
-**Next:** S-3 (pricing engine, availability, flags and the booking API) once S-2 merges.
+**Next:** Merge PR #2 then PR #3, in order. S-4 (Claude free-text parser) next.
 **Blockers:** S-19 is blocked on the website URL and platform (see `project.md`, Needs from people).
 **Notes:** Tickets: the Notion Action Task "RideDesk: backlog and build" tracks the project. Each story also has its own Notion Action Task, linked on its Ticket line. Stories are not mirrored as GitHub issues. Phase grouping: phase 1 is S-1 to S-3, phase 2 is S-4, phase 3 is S-5 to S-9, phase 4 is S-10, phase 5 is S-11 to S-14, phase 6 is S-15 and S-16, phase 7 is S-17, phase 8 is S-18 and S-19, and phase 9 is S-20.
 
@@ -51,7 +51,7 @@ Subtasks:
 - [x] Add a check that the core package never imports anything vertical-specific
 
 ### S-3: Pricing engine, availability, flags and the booking API
-Tier: Standard · Depends on: S-2 · Status: todo · Ticket: [Notion](https://app.notion.com/p/421cb0375bc88112835adb47b96c5d9f) · PR: none
+Tier: Standard · Depends on: S-2 · Status: in progress (PR open) · Ticket: [Notion](https://app.notion.com/p/421cb0375bc88112835adb47b96c5d9f) · PR: https://github.com/MalTarDesigns/ridedesk/pull/3
 Outcome: A client can request a quote and create a booking through the versioned API, with a correct quote from config and rule-based flags.
 
 Acceptance criteria:
@@ -62,12 +62,12 @@ Acceptance criteria:
 - S-3.AC-5: The OpenAPI document at `/v1/docs` lists both endpoints with request and response schemas.
 
 Subtasks:
-- [ ] Add the `bookings` model and migration (with an optional `driver_id`, a source, a status and the timestamps)
-- [ ] Add the pricing engine as pure functions with table-driven tests
-- [ ] Add the availability check through the calendar adapter
-- [ ] Add the rule-based flag evaluator driven by config
-- [ ] Add the quote and booking endpoints with API tests
-- [ ] Document the API versioning approach in the README
+- [x] Add the `bookings` model and migration (with an optional `driver_id`, a source, a status and the timestamps)
+- [x] Add the pricing engine as pure functions with table-driven tests
+- [x] Add the availability check through the calendar adapter
+- [x] Add the rule-based flag evaluator driven by config
+- [x] Add the quote and booking endpoints with API tests
+- [x] Document the API versioning approach in the README
 
 ### S-4: Claude free-text parser with fallback and call logging
 Tier: Standard · Depends on: S-3 · Status: todo · Ticket: [Notion](https://app.notion.com/p/421cb0375bc8818eb446e9730abd603b) · PR: none

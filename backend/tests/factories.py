@@ -15,6 +15,7 @@ _MINIMAL: dict[str, Any] = {
     "trip_types": [{"key": "point_to_point", "label": "Point to point"}],
     "form_fields": [
         {"key": "pickup", "label": "Pickup", "type": "address", "required": True},
+        {"key": "pickup_at", "label": "When", "type": "datetime", "required": True},
         {"key": "notes", "label": "Notes", "type": "textarea", "required": False},
     ],
     "pricing": {

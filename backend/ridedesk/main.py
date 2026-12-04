@@ -30,6 +30,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url="/v1/openapi.json",
     )
     app.state.engine = engine
+    app.state.settings = settings
     app.state.adapters = build_adapters(settings)
     app.include_router(v1.router)
     return app
