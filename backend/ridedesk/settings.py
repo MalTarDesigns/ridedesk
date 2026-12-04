@@ -2,6 +2,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -23,7 +24,12 @@ class Settings(BaseSettings):
     email_provider: Literal["mock"] = "mock"
     sms_provider: Literal["mock"] = "mock"
     payments_provider: Literal["mock"] = "mock"
-    llm_provider: Literal["mock"] = "mock"
+    llm_provider: Literal["mock", "anthropic"] = "mock"
+
+    # The Anthropic provider. The key is only needed when llm_provider is "anthropic".
+    anthropic_api_key: SecretStr | None = None
+    llm_model: str = "claude-sonnet-5-5"
+    llm_timeout_seconds: float = 20.0
 
 
 @lru_cache

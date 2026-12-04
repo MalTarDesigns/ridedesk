@@ -1,8 +1,9 @@
 from fastapi import APIRouter
 
-from ridedesk.api.v1 import bookings, health, quotes
+from ridedesk.api.v1 import bookings, health, intake, quotes
 
 router = APIRouter(prefix="/v1")
 router.include_router(health.router)
 router.include_router(quotes.router)
 router.include_router(bookings.router)
+router.include_router(intake.router)
