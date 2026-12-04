@@ -10,7 +10,20 @@ describe('SettingsShell', () => {
 
     const nav: HTMLElement = fixture.nativeElement.querySelector('nav');
     expect(nav.getAttribute('aria-label')).toBe('Settings sections');
-    expect(nav.querySelector('a')!.textContent!.trim()).toBe('Drivers');
-    expect(nav.querySelector('a')!.getAttribute('href')).toBe('/drivers');
+    const links = Array.from(nav.querySelectorAll('a'));
+    expect(links.map((link) => link.textContent!.trim())).toEqual([
+      'Prices',
+      'Payment methods',
+      'Business hours',
+      'Messages',
+      'Drivers',
+    ]);
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      '/prices',
+      '/payments',
+      '/hours',
+      '/messages',
+      '/drivers',
+    ]);
   });
 });

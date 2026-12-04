@@ -157,7 +157,7 @@ Subtasks:
 - [x] Add tests for the gate and for AI failure
 
 ### S-9: Settings page with validated overrides
-Tier: Standard · Depends on: S-5 · Status: todo · Ticket: [Notion](https://app.notion.com/p/421cb0375bc881e59df9ca414fad787b) · PR: none
+Tier: Standard · Depends on: S-5 · Status: in review · Ticket: [Notion](https://app.notion.com/p/421cb0375bc881e59df9ca414fad787b) · PR: https://github.com/MalTarDesigns/ridedesk/pull/10
 Outcome: The owner changes his prices, payment handles, hours and message wording from his phone, and bad values are rejected with a clear message.
 
 Acceptance criteria:
@@ -166,10 +166,10 @@ Acceptance criteria:
 - S-9.AC-3: A changed price changes the next quote, proven by an API test.
 
 Subtasks:
-- [ ] Add the config read and write endpoints for the allowed sections
-- [ ] Build the Settings forms, mobile first
-- [ ] Show field-level validation errors from the backend
-- [ ] Add tests
+- [x] Add the config read and write endpoints for the allowed sections
+- [x] Build the Settings forms, mobile first
+- [x] Show field-level validation errors from the backend
+- [x] Add tests
 
 ### S-10: Embeddable booking widget
 Tier: Full · Depends on: S-3 · Status: todo · Ticket: [Notion](https://app.notion.com/p/421cb0375bc88125bae6fd876236255f) · PR: none

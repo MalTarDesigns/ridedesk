@@ -5,6 +5,7 @@ are merged over them. Every model forbids unknown keys, so a typo fails loudly
 instead of being ignored.
 """
 
+import re
 from datetime import time
 from decimal import Decimal
 from typing import Annotated, Literal, Self
@@ -14,6 +15,7 @@ from pydantic import (
     BaseModel,
     BeforeValidator,
     ConfigDict,
+    EmailStr,
     Field,
     HttpUrl,
     StrictBool,
@@ -31,7 +33,24 @@ from ridedesk.templates import (
 )
 
 Percent = Annotated[Decimal, Field(ge=0, le=100)]
-Money = Annotated[Decimal, Field(ge=0, decimal_places=2)]
+PLAIN_AMOUNT = re.compile(r"^\d+(\.\d{1,2})?$")
+
+
+def _plain_amount(value: object) -> object:
+    # "1E+12" is a valid Decimal, but no owner types it, and an amount that big
+    # overflows the bookings' money columns. Text must be a plain amount.
+    if isinstance(value, str) and not PLAIN_AMOUNT.match(value):
+        raise ValueError("enter a plain amount like 65 or 65.50")
+    return value
+
+
+# Below 100,000 a price, times hours or miles, stays inside a booking's
+# Numeric(10, 2) total for any real trip.
+Money = Annotated[
+    Decimal,
+    BeforeValidator(_plain_amount),
+    Field(ge=0, lt=100_000, max_digits=7, decimal_places=2),
+]
 Key = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]*$", max_length=64)]
 Weekday = Literal["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 
@@ -66,7 +85,7 @@ class Strict(BaseModel):
 
 class Contact(Strict):
     phone: str
-    email: str
+    email: EmailStr
 
 
 class OpeningHours(Strict):

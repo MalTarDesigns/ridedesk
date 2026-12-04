@@ -10,7 +10,14 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 from ridedesk.config import ConfigError
-from ridedesk.config.loader import deep_merge, load_vertical, resolve_config, save_overrides
+from ridedesk.config.errors import StaleConfigError
+from ridedesk.config.loader import (
+    deep_merge,
+    load_vertical,
+    resolve_config,
+    resolve_config_version,
+    save_overrides,
+)
 from ridedesk.models import Business, BusinessConfigOverride
 from tests.factories import minimal_config
 
@@ -125,3 +132,80 @@ def test_overrides_are_stored_in_json_form(
 def test_a_vertical_name_cannot_reach_outside_the_folder(verticals_dir: Path) -> None:
     with pytest.raises(ConfigError):
         load_vertical("../secrets", verticals_dir)
+
+
+@pytest.mark.parametrize(
+    ("overrides", "path", "message"),
+    [
+        ({"pricing": {"per_mile": "free"}}, ("pricing", "per_mile"), "plain amount"),
+        # Cross-section rules carry their own path too.
+        (
+            {"pricing": {"base_fare": {"van": "10.00"}}},
+            ("pricing", "base_fare", "van"),
+            "unknown vehicle class 'van'",
+        ),
+    ],
+)
+def test_an_invalid_override_names_each_field_by_path(
+    session: Session,
+    business: Business,
+    verticals_dir: Path,
+    overrides: dict[str, Any],
+    path: tuple[str, ...],
+    message: str,
+) -> None:
+    with pytest.raises(ConfigError) as caught:
+        save_overrides(session, business, overrides, verticals_dir)
+
+    assert [m for p, m in caught.value.fields if p == path and message in m]
+
+
+def test_a_business_without_overrides_is_at_version_zero(
+    session: Session, business: Business, verticals_dir: Path
+) -> None:
+    _, version = resolve_config_version(session, business, verticals_dir)
+
+    assert version == 0
+
+
+def test_each_save_moves_the_version_on(
+    session: Session, business: Business, verticals_dir: Path
+) -> None:
+    save_overrides(session, business, {"pricing": {"per_mile": "4.25"}}, verticals_dir)
+    save_overrides(
+        session, business, {"pricing": {"per_mile": "4.50"}}, verticals_dir, expected_version=1
+    )
+
+    config, version = resolve_config_version(session, business, verticals_dir)
+
+    assert (config.pricing.per_mile, version) == (Decimal("4.50"), 2)
+
+
+@pytest.mark.parametrize("stale", [0, 2])
+def test_a_save_from_a_stale_version_is_refused_and_changes_nothing(
+    session: Session, business: Business, verticals_dir: Path, stale: int
+) -> None:
+    # Another tab saved version 1 after this one loaded its config.
+    save_overrides(session, business, {"pricing": {"per_mile": "4.25"}}, verticals_dir)
+
+    with pytest.raises(StaleConfigError):
+        save_overrides(
+            session,
+            business,
+            {"pricing": {"per_mile": "9.99"}},
+            verticals_dir,
+            expected_version=stale,
+        )
+
+    config, version = resolve_config_version(session, business, verticals_dir)
+    assert (config.pricing.per_mile, version) == (Decimal("4.25"), 1)
+
+
+def test_the_first_save_from_version_zero_creates_version_one(
+    session: Session, business: Business, verticals_dir: Path
+) -> None:
+    save_overrides(
+        session, business, {"pricing": {"per_mile": "4.25"}}, verticals_dir, expected_version=0
+    )
+
+    assert resolve_config_version(session, business, verticals_dir)[1] == 1

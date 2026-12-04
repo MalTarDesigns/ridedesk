@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
 import { authGuard } from './core/auth.guard';
+import { SETTINGS_SECTIONS, confirmLeave } from './settings/settings-sections';
 
 export const routes: Routes = [
   {
@@ -48,7 +49,14 @@ export const routes: Routes = [
         path: 'settings',
         loadComponent: () => import('./settings/settings-shell').then((m) => m.SettingsShell),
         children: [
-          { path: '', pathMatch: 'full', redirectTo: 'drivers' },
+          { path: '', pathMatch: 'full', redirectTo: 'prices' },
+          ...SETTINGS_SECTIONS.map(({ path, label }) => ({
+            path,
+            title: `${label} | Settings | RideDesk`,
+            data: { section: path },
+            canDeactivate: [confirmLeave],
+            loadComponent: () => import('./settings/settings-page').then((m) => m.SettingsPage),
+          })),
           {
             path: 'drivers',
             title: 'Drivers | Settings | RideDesk',

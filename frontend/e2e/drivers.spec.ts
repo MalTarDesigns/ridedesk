@@ -63,6 +63,10 @@ test('the owner adds a driver, finds the ride that needs one and assigns him in 
   // Settings, Drivers: add one.
   await page.goto('/bookings');
   await page.getByRole('tab', { name: 'Settings' }).click();
+  await page
+    .getByRole('navigation', { name: 'Settings sections' })
+    .getByRole('link', { name: 'Drivers' })
+    .click();
   await expect(page).toHaveURL(/\/settings\/drivers$/);
   await page.getByRole('button', { name: 'Add a driver' }).click();
   await expect(page.getByLabel('Name')).toBeFocused();

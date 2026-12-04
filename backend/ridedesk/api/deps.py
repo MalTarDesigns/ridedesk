@@ -47,7 +47,7 @@ def get_config(business: BusinessDep, session: SessionDep, settings: SettingsDep
 ConfigDep = Annotated[BusinessConfig, Depends(get_config)]
 
 
-def unprocessable(problems: list[tuple[tuple[str, ...], str]]) -> HTTPException:
+def unprocessable(problems: list[tuple[tuple[str | int, ...], str]]) -> HTTPException:
     """A 422 in the same shape FastAPI uses for its own validation errors."""
     return HTTPException(
         status.HTTP_422_UNPROCESSABLE_CONTENT,
