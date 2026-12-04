@@ -2,9 +2,10 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, status
 
-from ridedesk.api.deps import SessionDep, SettingsDep, unprocessable
+from ridedesk.api.deps import AdaptersDep, SessionDep, SettingsDep, unprocessable
 from ridedesk.auth import OwnedBusinessIdDep
 from ridedesk.config.errors import StaleConfigError
+from ridedesk.config.loader import resolve_config
 from ridedesk.models import Business
 from ridedesk.owner_settings import (
     OwnerSettings,
@@ -13,6 +14,7 @@ from ridedesk.owner_settings import (
     read_settings,
     save_settings,
 )
+from ridedesk.payments import deactivate_links_of_disabled_methods
 
 router = APIRouter(tags=["settings"])
 
@@ -51,8 +53,13 @@ def put_settings(
     business_id: OwnedBusinessIdDep,
     session: SessionDep,
     settings: SettingsDep,
+    adapters: AdaptersDep,
 ) -> OwnerSettings:
-    """Save the settings sections, if the merged config is valid and `version` is current."""
+    """Save the settings sections, if the merged config is valid and `version` is current.
+
+    Turning an online payment method off also turns off the links already
+    sent for it, so customers cannot keep paying by it.
+    """
     business = session.get_one(Business, business_id)
     try:
         saved = save_settings(session, business, update, settings.verticals_dir)
@@ -65,5 +72,8 @@ def put_settings(
             status.HTTP_409_CONFLICT,
             "These settings were changed since they were loaded. Reload them and try again.",
         ) from error
+    session.commit()
+    config = resolve_config(session, business, settings.verticals_dir)
+    deactivate_links_of_disabled_methods(session, adapters.payments, config, business_id)
     session.commit()
     return saved

@@ -2,19 +2,23 @@
 
 import contextlib
 import threading
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
+import stripe
 from pydantic import ValidationError
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ridedesk import payments as payments_module
 from ridedesk.adapters.manual import PaymentDue, StandardManualMethod
+from ridedesk.adapters.payments import MockPayments, PaymentLink, StripePayments
 from ridedesk.config.loader import load_vertical
 from ridedesk.config.schema import BusinessConfig, PaymentMethod
 from ridedesk.models import Booking, BookingStatus, Payment, PaymentKind
@@ -29,6 +33,7 @@ from ridedesk.payments import (
     payment_instructions,
     payment_status,
     record_payment,
+    record_provider_payment,
 )
 from tests.test_messages import CUSTOMER, make_booking
 
@@ -204,8 +209,8 @@ def test_turning_a_method_on_or_off_changes_the_list(
 
     names = [line.split(":")[0] for line in payment_instructions(config, booking).splitlines()]
 
-    # Card is automatic: its link comes from Stripe (S-13), not from these lines.
-    assert names == ["Payment reference", "Venmo", "Check"]
+    # Card is online: without a provider (a preview) it says a link comes when sent.
+    assert names == ["Payment reference", "Venmo", "Check", "Card"]
 
 
 def test_no_enabled_manual_method_gives_no_payment_text(
@@ -219,6 +224,187 @@ def test_no_enabled_manual_method_gives_no_payment_text(
     )
 
     assert text == ""
+
+
+# ---- online payment links in the confirmation (S-13.AC-1) ----
+
+
+class RecordingPayments(MockPayments):
+    """The mock provider, keeping each link request so a test can read it."""
+
+    def __init__(self) -> None:
+        self.requests: list[tuple[Decimal, str, str, dict[str, str]]] = []
+
+    def create_link(
+        self,
+        amount: Decimal,
+        currency: str,
+        reference: str,
+        *,
+        metadata: Mapping[str, str] | None = None,
+    ) -> PaymentLink:
+        self.requests.append((amount, currency, reference, dict(metadata or {})))
+        return super().create_link(amount, currency, reference, metadata=metadata)
+
+
+class DownPayments:
+    def deactivate_link(self, provider_reference: str) -> None:
+        raise ConnectionError("stripe is down")
+
+    def create_link(
+        self,
+        amount: Decimal,
+        currency: str,
+        reference: str,
+        *,
+        metadata: Mapping[str, str] | None = None,
+    ) -> PaymentLink:
+        raise ConnectionError("stripe is down")
+
+
+def with_card(config: BusinessConfig, **changes: object) -> BusinessConfig:
+    """The config with only cash and the online card method turned on."""
+    methods = [
+        m.model_copy(
+            update={"enabled": m.key in {"cash", "card"}, **(changes if m.key == "card" else {})}
+        )
+        for m in config.payment_methods
+    ]
+    return config.model_copy(update={"payment_methods": methods})
+
+
+def test_an_enabled_online_method_adds_a_link_for_the_full_total(
+    session: Session, car_service: BusinessConfig
+) -> None:
+    booking = make_booking(session, CUSTOMER, total="120.00")
+    payments = RecordingPayments()
+
+    lines = payment_instructions(with_card(car_service), booking, payments).splitlines()
+
+    [(amount, currency, reference, metadata)] = payments.requests
+    assert (amount, currency, reference) == (Decimal("120.00"), "USD", booking_number(booking))
+    assert metadata == {
+        "business_id": str(booking.business_id),
+        "booking_id": str(booking.id),
+        "method": "card",
+        "amount": "120.00",
+        "currency": "USD",
+    }
+    assert lines[1] == "Cash: Pay your driver at the end of the ride."
+    assert lines[2].startswith(
+        "Card: Pay securely online with the link in your confirmation. "
+        "Pay USD 120.00 at https://pay.example.test/mock-pay-"
+    )
+
+
+def test_the_link_charges_the_owners_price_when_he_set_one(
+    session: Session, car_service: BusinessConfig
+) -> None:
+    booking = make_booking(session, CUSTOMER, total="120.00")
+    booking.owner_price = Decimal("95.00")
+    session.commit()
+    payments = RecordingPayments()
+
+    card = payment_instructions(with_card(car_service), booking, payments).splitlines()[-1]
+
+    [(amount, _, _, metadata)] = payments.requests
+    assert amount == Decimal("95.00")
+    assert metadata["amount"] == "95.00"
+    assert "Pay USD 95.00 at https://" in card
+
+
+def test_the_link_charges_the_one_deposit_rule_so_paying_it_is_deposit_paid(
+    session: Session, car_service: BusinessConfig
+) -> None:
+    # Zelle asks 25% and card 10%: the deposit that holds the ride is the
+    # larger, and the card link charges exactly that.
+    booking = make_booking(session, CUSTOMER, total="120.00")
+    payments = RecordingPayments()
+    methods = [
+        m.model_copy(
+            update={
+                "enabled": m.key in {"zelle", "card"},
+                "deposit_percent": Decimal(10) if m.key == "card" else m.deposit_percent,
+            }
+        )
+        for m in car_service.payment_methods
+    ]
+    config = car_service.model_copy(update={"payment_methods": methods})
+
+    card = payment_instructions(config, booking, payments).splitlines()[-1]
+
+    [(amount, _, _, metadata)] = payments.requests
+    deposit = deposit_due(config, booking_total(booking))
+    assert amount == deposit == Decimal("30.00")
+    assert metadata["amount"] == "30.00"
+    assert "Pay the deposit, USD 30.00, at https://" in card
+    assert record_provider_payment(
+        session,
+        config,
+        booking,
+        method="card",
+        amount=amount,
+        idempotency_key="stripe:checkout:cs_test_deposit",
+        note="",
+    )
+    rows = booking_payments(session, booking)
+    assert payment_status(rows, booking_total(booking), deposit) == PaymentStatus.DEPOSIT_PAID
+
+
+def test_no_link_without_a_price_or_when_turned_off(
+    session: Session, car_service: BusinessConfig
+) -> None:
+    unpriced = make_booking(session, CUSTOMER, total=None)
+    priced = make_booking(session, CUSTOMER, total="120.00")
+    payments = RecordingPayments()
+
+    no_price = payment_instructions(with_card(car_service), unpriced, payments)
+    card_off = payment_instructions(car_service, priced, payments)
+
+    assert payments.requests == []
+    for text in (no_price, card_off):
+        assert "Card:" not in text
+        assert "Cash:" in text
+
+
+def test_a_preview_says_a_card_link_is_added_when_sent_and_creates_none(
+    session: Session, car_service: BusinessConfig
+) -> None:
+    booking = make_booking(session, CUSTOMER, total="120.00")
+
+    lines = payment_instructions(with_card(car_service), booking).splitlines()
+
+    assert lines[-1] == "Card: a payment link is added when sent."
+
+
+def test_a_provider_failure_leaves_the_link_out_and_keeps_the_rest(
+    session: Session, car_service: BusinessConfig, caplog: pytest.LogCaptureFixture
+) -> None:
+    booking = make_booking(session, CUSTOMER, total="120.00")
+
+    text = payment_instructions(with_card(car_service), booking, DownPayments())
+
+    assert [line.split(":")[0] for line in text.splitlines()] == ["Payment reference", "Cash"]
+    assert "ConnectionError" in caplog.text
+
+
+def test_a_stripe_timeout_leaves_the_card_line_out_and_the_rest_intact(
+    session: Session, car_service: BusinessConfig
+) -> None:
+    booking = make_booking(session, CUSTOMER, total="120.00")
+
+    def timed_out(params: dict[str, object]) -> object:
+        raise stripe.APIConnectionError("Request timed out")  # type: ignore[no-untyped-call]
+
+    client: Any = SimpleNamespace(
+        v1=SimpleNamespace(payment_links=SimpleNamespace(create=timed_out))
+    )
+    text = payment_instructions(with_card(car_service), booking, StripePayments(client))
+
+    assert text.splitlines() == [
+        f"Payment reference: {booking_number(booking)} (put it in the memo or note)",
+        "Cash: Pay your driver at the end of the ride.",
+    ]
 
 
 # ---- recording payments (S-12.AC-3) ----
@@ -517,3 +703,130 @@ def test_two_refunds_at_once_cannot_both_pass_the_paid_check(
     engine.dispose()
     assert outcomes == ["refunded", "refused"]
     assert net_paid(rows) == Decimal("0.00")
+
+
+# ---- payments a provider reported (S-13.AC-2) ----
+
+
+def record_card(session: Session, config: BusinessConfig, booking: Booking, event_id: str) -> bool:
+    return record_provider_payment(
+        session,
+        with_card(config),
+        booking,
+        method="card",
+        amount=Decimal("120.00"),
+        idempotency_key=f"stripe:{event_id}",
+        note="Stripe checkout cs_test_1",
+    )
+
+
+def test_a_provider_event_is_recorded_once(session: Session, car_service: BusinessConfig) -> None:
+    booking = make_booking(session, CUSTOMER, total="120.00")
+
+    assert record_card(session, car_service, booking, "evt_test_once") is True
+    assert record_card(session, car_service, booking, "evt_test_once") is False
+
+    [row] = booking_payments(session, booking)
+    assert (row.method, row.amount, row.currency, row.idempotency_key) == (
+        "card",
+        Decimal("120.00"),
+        "USD",
+        "stripe:evt_test_once",
+    )
+    assert payment_status([row], booking_total(booking)) == PaymentStatus.PAID_IN_FULL
+
+
+def test_the_database_refuses_a_second_row_for_one_provider_event(session: Session) -> None:
+    booking = make_booking(session, CUSTOMER, total="120.00")
+    for _ in range(2):
+        session.add(
+            Payment(
+                business_id=booking.business_id,
+                booking_id=booking.id,
+                kind=PaymentKind.PAYMENT,
+                method="card",
+                amount=Decimal(10),
+                currency="USD",
+                idempotency_key="stripe:evt_test_twice",
+            )
+        )
+
+    with pytest.raises(IntegrityError):
+        session.commit()
+    session.rollback()
+    stored = session.scalars(
+        select(Payment).where(Payment.idempotency_key == "stripe:evt_test_twice")
+    )
+    assert list(stored) == []
+
+
+def test_a_racing_duplicate_meets_the_unique_key_and_is_stored_once(
+    session: Session, car_service: BusinessConfig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    booking = make_booking(session, CUSTOMER, total="120.00")
+    assert record_card(session, car_service, booking, "evt_test_race") is True
+    # The other delivery looked before this one committed, so its check saw nothing.
+    real = payments_module.payment_with_key
+    looks: list[str] = []
+
+    def payment_with_key(session: Session, booking: Booking, key: str) -> Payment | None:
+        looks.append(key)
+        return None if len(looks) == 1 else real(session, booking, key)
+
+    monkeypatch.setattr(payments_module, "payment_with_key", payment_with_key)
+
+    lost = record_card(session, car_service, booking, "evt_test_race")
+
+    assert lost is False  # the losing delivery answers "already recorded"
+    assert len(looks) == 2  # looked, met the unique key, looked again
+    assert len(booking_payments(session, booking)) == 1
+
+
+def test_the_owner_can_record_a_refund_against_a_card_payment(
+    session: Session, car_service: BusinessConfig
+) -> None:
+    booking = make_booking(session, CUSTOMER, total="120.00")
+    card = with_card(car_service)
+    assert record_card(session, car_service, booking, "evt_test_refund") is True
+
+    record_payment(
+        session, card, booking, kind=PaymentKind.REFUND, method="card", amount=Decimal(20)
+    )
+
+    assert net_paid(booking_payments(session, booking)) == Decimal("100.00")
+
+
+def test_an_online_payment_needs_an_online_method_and_mark_paid_still_refuses_one(
+    session: Session, car_service: BusinessConfig
+) -> None:
+    booking = make_booking(session, CUSTOMER, total="120.00")
+    card = with_card(car_service)
+
+    with pytest.raises(PaymentError, match="not a manual payment method"):
+        record_payment(
+            session, card, booking, kind=PaymentKind.PAYMENT, method="card", amount=Decimal(10)
+        )
+    with pytest.raises(PaymentError, match="not a automatic payment method"):
+        record_provider_payment(
+            session,
+            card,
+            booking,
+            method="cash",
+            amount=Decimal(10),
+            idempotency_key="stripe:evt_test_cash",
+            note="",
+        )
+    assert booking_payments(session, booking) == []
+
+
+def test_an_online_methods_deposit_counts_toward_deposit_paid(car_service: BusinessConfig) -> None:
+    only_card = car_service.model_copy(
+        update={
+            "payment_methods": [
+                m.model_copy(update={"enabled": m.key == "card", "deposit_percent": Decimal(25)})
+                for m in car_service.payment_methods
+            ]
+        }
+    )
+
+    assert deposit_due(only_card, Decimal("120.00")) == Decimal("30.00")

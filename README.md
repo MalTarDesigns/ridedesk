@@ -72,6 +72,7 @@ Every external service (maps, calendar, email, SMS, payments, the LLM) sits behi
 | Calendar (`RIDEDESK_CALENDAR_PROVIDER`) | `database` (the default): availability comes from the bookings table, so nothing is lost on restart and no external calendar is needed. `mock`: in memory, for tests. | `database` |
 | Email (`RIDEDESK_EMAIL_PROVIDER`) | `mock`: keeps an outbox in memory. `resend`: Resend's HTTP API, keyed by `RIDEDESK_RESEND_API_KEY` and sent from `RIDEDESK_EMAIL_FROM`. `disabled`: the channel is off and every send is refused. | `resend` |
 | SMS (`RIDEDESK_SMS_PROVIDER`) | `mock`: keeps an outbox in memory. `disabled`: the channel is off and every send is refused. No real SMS provider yet. | `disabled` |
+| Payments (`RIDEDESK_PAYMENTS_PROVIDER`) | `mock`: fake `https://pay.example.test/...` links. `stripe`: a Stripe Payment Link per confirmation, keyed by `RIDEDESK_STRIPE_SECRET_KEY`. See [Stripe test mode](#stripe-test-mode). | `stripe` |
 
 - **Calendar.** A business is busy when one of its bookings in a holding status overlaps the ride window (pickup to `ride_ends_at`). Only `confirmed` holds time today: a request waiting for the owner does not, and declining or cancelling frees it. The set is `HOLDS_CALENDAR` in `backend/ridedesk/models/booking.py`. Code that creates or confirms a booking, or moves its pickup, sets the hold with `availability.hold_window(booking, window)` from the window it just checked. Checks see committed bookings only. The database calendar cannot block time that has no booking (an owner's day off, say).
 - **Maps failures.** When there is no route, or the maps service errors or times out (3 seconds to connect, 10 to answer), the request is not lost. An hourly or airport flat-rate trip is priced as usual. A distance trip has no per-mile price: the quote endpoint answers 422 naming `distance` with a plain message for the customer ("We could not work out the distance. You can still send your request."), and a booking is saved without a quote and with a `missing_info` flag (`cannot quote without: distance`) for the owner to follow up. The reason goes to the log only: at ERROR for a refused key or spent quota (HTTP 401, 403, 429), at WARNING otherwise.
@@ -91,7 +92,7 @@ The owner reads them with `GET /v1/businesses/{id}/bookings/{booking_id}/message
 
 ## Payments
 
-Card payments go through Stripe (S-13). Zelle, Cash App, Venmo, cash and check are manual: the customer pays outside RideDesk and the owner records it.
+Card payments go through Stripe (see below). Zelle, Cash App, Venmo, cash and check are manual: the customer pays outside RideDesk and the owner records it.
 
 - Each method in the config `payment_methods` section is turned on or off and has a display name, instructions, an optional handle, QR image URL (https only) and deposit percent, and whether it counts as instant. Only `manual` methods are marked paid by hand; `automatic` ones (card) are recorded by their provider.
 - The confirmation's `{payment_instructions}` starts with the booking number as the payment reference for the memo, then one line per enabled manual method, with its handle, QR link and deposit amount (the deposit percent of the total, to the cent).
@@ -100,6 +101,39 @@ Card payments go through Stripe (S-13). Zelle, Cash App, Venmo, cash and check a
 - Each mark-paid submission carries a uuid idempotency key, unique per business, so a retry after a lost answer returns the first row instead of recording twice. A provider can use the same column for its event id.
 
 On the booking detail screen the owner sees the status, total, paid, deposit, refunded, any credit (paid above the total) and the balance, and a form already filled in with the balance and the first enabled method, so the usual payment is one tap on "Mark paid". An amount above the balance gets a warning, not a block. When the connection drops mid-save, the screen reloads what is recorded before offering the retry.
+
+### Card payments with Stripe
+
+A method of kind `automatic` (the car service config calls it `card`) that is turned on means "take cards online". When a confirmation is sent, each such method gets its own line with a payment link. The link charges the one deposit that holds the ride (`deposit_due()`, the largest deposit percent among the enabled methods), so paying it puts the booking at `deposit_paid`, or the whole total when no method asks for a deposit. A booking with no price yet gets no link. A preview of the message (the inbox) creates none and says "Card: a payment link is added when sent." If Stripe fails or times out (10 seconds, two retries), the line is left out and logged while the confirmation still goes out with the manual methods.
+
+- **One Stripe account in v1.** Every business's payments go to the one platform Stripe account set by `RIDEDESK_STRIPE_SECRET_KEY`. That is right while RideDesk serves a single business. Before a second business turns card payments on, each business needs its own connected account (Stripe Connect), so its customers pay it and not the platform.
+- **Why a Payment Link.** A Stripe [Checkout Session](https://docs.stripe.com/api/checkout/sessions/create) URL expires within 24 hours, and a confirmation is often read days before the ride. A [Payment Link](https://docs.stripe.com/api/payment-link/create) does not expire and takes the amount inline (nothing to set up in the Stripe Dashboard). Each one is created with `restrictions.completed_sessions.limit: 1`: Stripe [deactivates the link](https://docs.stripe.com/payment-links/customize) once one checkout through it has completed. Cards only, so a completed checkout means the money is in.
+- **Links are kept and turned off.** Every link sent is stored in `payment_links` (its `plink_` id, booking, method and amount). Declining the booking, or turning the card method off in Settings, deactivates its links at Stripe (`active: false`), so the customer sees a "deactivated" page instead of paying.
+- **The webhook.** `POST /v1/webhooks/stripe` refuses a missing or malformed `Stripe-Signature` header (it needs `t=` and `v1=`) before reading the body, reads at most 256 KiB (413 past it), and checks the signature over the raw bytes with the Stripe SDK (5 minute tolerance), 400 when it fails. A live-mode event is ignored outside production.
+  - `checkout.session.completed`: the link must be one RideDesk stored, its metadata must name the same business and booking, and the amount and currency paid must be exactly the link's, in the business's currency. Then a `payments` row is recorded the same way as a manual payment.
+  - `refund.created` and `refund.updated`: a succeeded refund of a payment taken through a RideDesk link becomes a refund row. Stripe says to listen to these, since `charge.refunded` does not carry the refund itself.
+  - `charge.dispute.created`: the booking gets a `payment_disputed` flag. No row: the money is held, not gone.
+  - A verified payment or refund that cannot be recorded (a wrong amount, a cancelled booking, a currency the business no longer uses, a refund above what is recorded) gets a `payment_unrecorded` flag on the booking, with the amount and the Stripe id, so the owner sees it on the booking and in the inbox. Every verified event is answered 200, since Stripe would only retry it.
+- **Recorded once.** A payment is keyed `stripe:checkout:<checkout session id>` and a refund `stripe:refund:<refund id>` in `payments.idempotency_key` (unique per business), with the event id in the note. A retried event, or two events for one checkout, find the row and record nothing, and two deliveries racing each other still store one row: the loser answers "already recorded". The webhook is the only path that records a payment against an online method: mark paid refuses one, though the owner may record a refund against it.
+- **No owner checks.** The webhook takes no session cookie and skips the owner Origin check: the caller is Stripe's server, and the signature is its only credential. It is also outside the widget's public rate limits and body cap, which only cover `/v1/businesses/{id}/...` public routes. In production the proxy can also accept only [Stripe's webhook IP addresses](https://docs.stripe.com/ips#webhook-notifications) (S-18).
+- **Currencies.** Amounts go to Stripe in cents. A zero-decimal currency (JPY, say) or a three-decimal one (KWD, say) is refused with a clear error, since Stripe takes those in other units.
+
+### Stripe test mode
+
+1. In the Stripe Dashboard, in test mode, copy the secret key (`sk_test_...`). A live key (`sk_live_`, `rk_live_`) stops the app unless `RIDEDESK_ENV=production`, so a laptop never charges a real card.
+2. In `backend/.env` set `RIDEDESK_PAYMENTS_PROVIDER=stripe` and `RIDEDESK_STRIPE_SECRET_KEY`.
+3. Forward webhooks to the local API with the [Stripe CLI](https://docs.stripe.com/stripe-cli), and put the `whsec_...` it prints in `RIDEDESK_STRIPE_WEBHOOK_SECRET`:
+
+   ```bash
+   stripe login
+   stripe listen --forward-to localhost:8000/v1/webhooks/stripe
+   ```
+
+4. Turn the card method on for the business (`enabled: true` on `card` in its config overrides), send a confirmation, open its link and pay with the test card `4242 4242 4242 4242`, any future date and any CVC. The booking's payments show the card payment.
+
+`stripe trigger checkout.session.completed` sends an event without RideDesk's metadata, so it is acknowledged and not recorded; pay a real test link instead. In production, add a webhook endpoint for `checkout.session.completed`, `refund.created`, `refund.updated` and `charge.dispute.created` in the Dashboard and use its signing secret. The SDK (`stripe` 17.x) pins API version `2026-11-18.endive`, and Stripe advises creating the endpoint with the same version.
+
+No test calls Stripe. The adapter's tests use a fake client, the webhook tests sign fixtures with a test secret, and the payments contract suite runs against Stripe test mode only when `RIDEDESK_STRIPE_SECRET_KEY` is set.
 
 ## API
 
@@ -126,6 +160,7 @@ Every endpoint lives under a version prefix, and each business's resources sit u
 | `GET`, `PUT /v1/businesses/{id}/settings` | The owner's Settings: prices, payment method handles (and whether each method is on), business hours and message templates, and nothing else. A save is validated as the whole merged config, including the template variable check, before anything is written (422 at the field, old config kept). It carries the `version` it loaded, so a save from an older one is a 409 instead of a silent overwrite. Owner only. |
 | `GET /v1/businesses/{id}/bookings/{booking_id}/payments` | The booking's payment status, total, paid, balance, deposit, refunded, credit, recorded payments (newest first) and the manual methods to pick from. Owner only. |
 | `POST /v1/businesses/{id}/bookings/{booking_id}/payments` | Records a payment received or a refund given (`kind`, `method`, `amount`, optional `note`, and an `idempotency_key` uuid) and returns the new summary. A repeated key returns the first payment. 422 names the field for an unknown or non-manual method, a bad amount, a refund above what was paid, or a new payment on a declined or cancelled booking. Owner only. |
+| `POST /v1/webhooks/stripe` | Stripe's events. Verifies the signature, then records a completed card payment or a refund against its booking once, and flags disputes. No owner session. See [Card payments with Stripe](#card-payments-with-stripe). |
 
 Owner-only routes answer 401 without a session, and 404 for another business's id, so other tenants' ids are not confirmed to exist. The session is a random token in an `HttpOnly` cookie, and only its SHA-256 is stored, and logging in again ends the session the browser held before. Trade-off: unlike a JWT in `localStorage`, a script cannot read it, so an XSS bug cannot steal the session, and logout really ends it; the cost is one database read per request.
 

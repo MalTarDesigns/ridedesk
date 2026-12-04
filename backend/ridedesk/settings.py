@@ -43,7 +43,8 @@ class Settings(BaseSettings):
     calendar_provider: Literal["mock", "database"] = "database"
     email_provider: Literal["mock", "disabled", "resend"] = "mock"
     sms_provider: Literal["mock", "disabled"] = "mock"
-    payments_provider: Literal["mock"] = "mock"
+    # "stripe" creates real Stripe Payment Links and needs stripe_secret_key.
+    payments_provider: Literal["mock", "stripe"] = "mock"
     llm_provider: Literal["mock", "anthropic"] = "mock"
 
     # The Anthropic provider. The key is only needed when llm_provider is "anthropic".
@@ -59,6 +60,12 @@ class Settings(BaseSettings):
     resend_api_key: SecretStr | None = None
     email_from: str | None = None
 
+    # Stripe, when RIDEDESK_PAYMENTS_PROVIDER=stripe: a secret key (sk_test_...
+    # in test mode) to create links, and the webhook endpoint's signing secret
+    # (whsec_...) to verify the events Stripe sends to /v1/webhooks/stripe.
+    stripe_secret_key: SecretStr | None = None
+    stripe_webhook_secret: SecretStr | None = None
+
     @model_validator(mode="after")
     def _no_mock_messages_in_production(self) -> Self:
         if self.env == "production":
@@ -71,6 +78,14 @@ class Settings(BaseSettings):
                 raise ValueError(
                     f"RIDEDESK_ENV=production refuses mock providers: {', '.join(mocks)}"
                 )
+        return self
+
+    @model_validator(mode="after")
+    def _stripe_live_keys_only_in_production(self) -> Self:
+        # A live key outside production would charge real cards from a laptop.
+        key = self.stripe_secret_key.get_secret_value() if self.stripe_secret_key else ""
+        if self.env != "production" and key.startswith(("sk_live_", "rk_live_")):
+            raise ValueError("RIDEDESK_STRIPE_SECRET_KEY is a live key: use a test key (sk_test_)")
         return self
 
 

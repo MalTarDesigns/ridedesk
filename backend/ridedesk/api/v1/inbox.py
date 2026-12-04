@@ -30,6 +30,7 @@ from ridedesk.inbox import (
     decline,
 )
 from ridedesk.models import Booking, BookingStatus
+from ridedesk.payments import deactivate_links
 from ridedesk.suggestions import AiSuggestion
 
 router = APIRouter(tags=["inbox"])
@@ -166,12 +167,18 @@ def approve_booking(
     responses=ACTION_RESPONSES,
 )
 def decline_booking(
-    business_id: OwnedBusinessIdDep, booking_id: uuid.UUID, config: ConfigDep, session: SessionDep
+    business_id: OwnedBusinessIdDep,
+    booking_id: uuid.UUID,
+    config: ConfigDep,
+    session: SessionDep,
+    adapters: AdaptersDep,
 ) -> BookingOut:
-    """Decline a request. Nothing is sent to the customer."""
+    """Decline a request. Nothing is sent to the customer, and its payment links are turned off."""
     booking = _owned_booking(session, business_id, booking_id)
     try:
         decline(session, booking, datetime.now(UTC))
     except NotRequestedError as error:
         raise HTTPException(status.HTTP_409_CONFLICT, str(error)) from error
+    deactivate_links(session, adapters.payments, business_id=business_id, booking_id=booking.id)
+    session.commit()
     return booking_out(booking, config, datetime.now(UTC))

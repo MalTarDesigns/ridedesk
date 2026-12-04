@@ -8,6 +8,7 @@ from ridedesk.models.driver import Driver
 from ridedesk.models.message import Channel, Message, MessageStatus, RecipientKind
 from ridedesk.models.owner import Owner, OwnerSession
 from ridedesk.models.payment import Payment, PaymentKind
+from ridedesk.models.payment_link import OnlinePaymentLink
 
 __all__ = [
     "HOLDS_CALENDAR",
@@ -21,6 +22,7 @@ __all__ = [
     "Driver",
     "Message",
     "MessageStatus",
+    "OnlinePaymentLink",
     "Owner",
     "OwnerSession",
     "Payment",
