@@ -37,6 +37,8 @@ export interface Booking {
   send_confirmation: boolean;
   flags: BookingFlag[];
   driver_id: string | null;
+  /** A live ride with no driver, inside the business's warning window (worked out by the API). */
+  needs_driver: boolean;
   created_at: string;
   first_response_at: string | null;
   approved_at: string | null;
@@ -113,4 +115,16 @@ export function localDateKey(iso: string, timeZone: string): string {
     month: '2-digit',
     day: '2-digit',
   }).format(new Date(iso));
+}
+
+/** One email or SMS sent about a booking (`MessageOut` in backend/ridedesk/api/v1/messages.py). */
+export interface BookingMessage {
+  id: string;
+  channel: 'email' | 'sms';
+  recipient: string;
+  recipient_kind: 'customer' | 'driver';
+  type: string;
+  status: 'sent' | 'failed';
+  sent_at: string | null;
+  created_at: string;
 }

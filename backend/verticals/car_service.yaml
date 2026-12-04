@@ -135,7 +135,7 @@ templates:
   driver_assignment:
     subject: "Ride {booking_number}: {pickup_at}"
     body: |
-      Pickup {pickup_at} at {pickup}. Passenger {name},
+      Pickup {pickup_at} at {pickup}. Drop-off {dropoff}. Passenger {name},
       {phone}, {passengers} people. Notes: {notes}
 
 agent:
@@ -152,3 +152,7 @@ reminders:
 
 reports:
   metrics: [bookings, revenue, by_trip_type, by_payment_method, busiest_days, response_time, rides_per_driver]
+
+drivers:
+  # Warn on the dashboard about a ride with no driver this many hours before pickup.
+  warning_hours: 24

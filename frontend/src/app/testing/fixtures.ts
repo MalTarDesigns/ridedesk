@@ -1,6 +1,7 @@
 import { BookingFormConfig } from '../booking-form/booking-form-api';
 import { Booking, Quote } from '../bookings/booking';
 import { Owner } from '../core/auth.service';
+import { Driver } from '../drivers/driver';
 
 export const OWNER: Owner = {
   email: 'owner@example.com',
@@ -31,6 +32,7 @@ export function aBooking(overrides: Partial<Booking> = {}): Booking {
     send_confirmation: false,
     flags: [{ key: 'large_group', reason: '8 passengers (flagged at 7 or more)' }],
     driver_id: null,
+    needs_driver: false,
     created_at: '2026-12-03T13:00:00Z',
     first_response_at: null,
     approved_at: null,
@@ -68,3 +70,14 @@ export const QUOTE: Quote = {
   ],
   total: '180.00',
 };
+
+export function aDriver(overrides: Partial<Driver> = {}): Driver {
+  return {
+    id: 'd-1',
+    name: 'Sam Rivera',
+    phone: '+1 555 0101',
+    email: 'sam@example.com',
+    active: true,
+    ...overrides,
+  };
+}

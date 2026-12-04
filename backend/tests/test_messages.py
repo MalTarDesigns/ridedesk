@@ -429,3 +429,14 @@ def test_a_rendered_subject_is_one_line(session: Session, car_service: BusinessC
 
     assert subject == "We got your request, Ana Bcc: x@example.com Ruiz"
     assert "\n" not in subject and "\r" not in subject
+
+
+def test_the_drivers_message_names_the_drop_off(
+    session: Session, car_service: BusinessConfig
+) -> None:
+    ride = make_booking(session, {**CUSTOMER, "dropoff": "JFK Terminal 4"})
+    business = session.get_one(Business, ride.business_id)
+
+    _, body = render_message(car_service, business, ride, "driver_assignment")
+
+    assert "at 10 Main St. Drop-off JFK Terminal 4." in body

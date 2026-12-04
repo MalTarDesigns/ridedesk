@@ -1,0 +1,105 @@
+<p class="rd-visually-hidden" role="status">{{ announcement() }}</p>
+
+@let d = drivers();
+@switch (d.status) {
+  @case ('loading') {
+    <mat-spinner diameter="24" aria-label="Loading drivers" />
+  }
+  @case ('error') {
+    <p class="error" role="alert">{{ d.message }}</p>
+  }
+  @case ('done') {
+    @if (options().length) {
+      @if (!booking().driver_id) {
+        <p class="muted">Not assigned yet. Tap a driver to put him on this ride.</p>
+      }
+      <mat-button-toggle-group
+        class="drivers"
+        vertical
+        aria-label="Driver for this ride"
+        [value]="booking().driver_id"
+        [disabled]="saving()"
+        (change)="assign($event.value)"
+      >
+        @for (driver of options(); track driver.id) {
+          <mat-button-toggle [value]="driver.id" [disabled]="!driver.active">
+            {{ driver.name }}
+            @if (!driver.active) {
+              (inactive)
+            }
+          </mat-button-toggle>
+        }
+      </mat-button-toggle-group>
+      @if (booking().driver_id) {
+        <button
+          mat-button
+          type="button"
+          class="unassign"
+          [disabled]="saving()"
+          (click)="assign(null)"
+        >
+          Unassign
+        </button>
+      }
+      @if (assigned(); as driver) {
+        @if (!driver.active) {
+          <p class="muted">{{ driver.name }} is no longer active. Choose another driver.</p>
+        } @else if (comingUp()) {
+          <div class="send" role="group" aria-labelledby="send-title">
+            <h3 id="send-title">Send ride details to {{ driver.name }}</h3>
+            @if (lastSent(); as last) {
+              <p class="last-sent">{{ last }}</p>
+            }
+            @if (confirming(); as channel) {
+              <div class="confirm">
+                <p>Send the ride details again {{ channelWords[channel] }}?</p>
+                <div class="send-actions">
+                  <button #sendAgain mat-flat-button type="button" (click)="confirmSend()">
+                    Send again
+                  </button>
+                  <button mat-button type="button" (click)="cancelSend()">Cancel</button>
+                </div>
+              </div>
+            } @else {
+              <div class="send-actions">
+                <!-- A channel shows only when the driver has a contact for it. -->
+                @if (driver.phone) {
+                  <button
+                    mat-stroked-button
+                    type="button"
+                    [disabled]="sending() !== null"
+                    (click)="requestSend('sms')"
+                  >
+                    Send by text
+                  </button>
+                }
+                @if (driver.email) {
+                  <button
+                    mat-stroked-button
+                    type="button"
+                    [disabled]="sending() !== null"
+                    (click)="requestSend('email')"
+                  >
+                    Send by email
+                  </button>
+                }
+              </div>
+            }
+            <p class="send-result" role="status" [class.error]="sendResult()?.sent === false">
+              {{ sendResult()?.text }}
+            </p>
+          </div>
+        }
+      }
+    } @else {
+      <p class="muted">
+        Not assigned yet. You have no drivers to choose from:
+        <a routerLink="/settings/drivers">add one in Settings</a>.
+      </p>
+    }
+  }
+}
+
+@if (error(); as message) {
+  <p class="error" role="alert">{{ message }}</p>
+}

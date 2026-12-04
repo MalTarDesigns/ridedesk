@@ -22,6 +22,9 @@
           <p class="tags">
             <span class="rd-tag" [attr.data-status]="v.status">{{ v.statusLabel }}</span>
             <span class="rd-tag">{{ v.source }}</span>
+            @if (v.needsDriver) {
+              <span class="rd-tag" data-tone="warning">Needs a driver</span>
+            }
           </p>
         </header>
 
@@ -81,7 +84,7 @@
 
         <section aria-labelledby="driver-title">
           <h2 id="driver-title">Driver</h2>
-          <p class="muted">Not assigned yet.</p>
+          <app-driver-assignment [booking]="s.value" (changed)="driverChanged($event)" />
         </section>
 
         <section aria-labelledby="timeline-title">

@@ -1,0 +1,11 @@
+<h1>Settings</h1>
+
+<nav class="sections" aria-label="Settings sections">
+  @for (section of sections; track section.path) {
+    <a [routerLink]="section.path" routerLinkActive="active" ariaCurrentWhenActive="page">
+      {{ section.label }}
+    </a>
+  }
+</nav>
+
+<router-outlet />

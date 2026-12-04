@@ -39,6 +39,19 @@ export const routes: Routes = [
         title: 'Booking | RideDesk',
         loadComponent: () => import('./bookings/booking-detail').then((m) => m.BookingDetail),
       },
+      {
+        path: 'settings',
+        loadComponent: () => import('./settings/settings-shell').then((m) => m.SettingsShell),
+        children: [
+          { path: '', pathMatch: 'full', redirectTo: 'drivers' },
+          {
+            path: 'drivers',
+            title: 'Drivers | Settings | RideDesk',
+            loadComponent: () =>
+              import('./drivers/drivers-settings').then((m) => m.DriversSettings),
+          },
+        ],
+      },
     ],
   },
   { path: '**', redirectTo: '' },
