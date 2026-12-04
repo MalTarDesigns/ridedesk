@@ -1,6 +1,7 @@
 import { HttpTestingController } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { aBooking, aDriver } from '../testing/fixtures';
+import { FORM, aBooking, aDriver } from '../testing/fixtures';
+import { anApproved } from '../testing/inbox-fixtures';
 import { dashboardProviders } from '../testing/providers';
 import { BookingDetail } from './booking-detail';
 import { BookingNotice } from './booking-notice';
@@ -19,8 +20,10 @@ describe('BookingDetail', () => {
   }
 
   afterEach(() => {
-    // The driver section loads its own drivers and messages (driver-assignment.spec.ts).
-    const own = (url: string) => url.endsWith('/drivers') || url.endsWith('/messages');
+    // The driver and messages sections load their own data (their own specs), and a
+    // request loads the booking form for its Edit action.
+    const own = (url: string) =>
+      url.endsWith('/drivers') || url.endsWith('/messages') || url.endsWith('/booking-form');
     for (const request of http.match((r) => own(r.url))) {
       if (!request.cancelled) request.flush([]);
     }
@@ -133,5 +136,44 @@ describe('BookingDetail', () => {
     await fixture.whenStable();
 
     expect(summary()).not.toContain('Needs a driver');
+  });
+
+  it('lets the owner approve a request here, then lists the confirmation it sent', async () => {
+    const fixture = await render();
+    http.expectOne('/v1/businesses/b-1/bookings/k-1').flush(aBooking());
+    await fixture.whenStable();
+    http.expectOne('/v1/businesses/b-1/booking-form').flush(FORM);
+    const messages = '/v1/businesses/b-1/bookings/k-1/messages';
+    for (const request of http.match(messages)) request.flush([]);
+    await fixture.whenStable();
+    expect(fixture.nativeElement.textContent).toContain('Waiting for you');
+    const approve = [...fixture.nativeElement.querySelectorAll('button')].find(
+      (b: HTMLButtonElement) => b.textContent?.trim() === 'Approve',
+    ) as HTMLButtonElement;
+
+    approve.click();
+    http.expectOne('/v1/businesses/b-1/bookings/k-1/approve').flush(anApproved());
+    await fixture.whenStable();
+
+    expect(fixture.nativeElement.querySelector('.summary').textContent).toContain('Confirmed');
+    expect(fixture.nativeElement.querySelector('[role="status"]').textContent).toContain(
+      'Ada Lovelace: request approved. Confirmation sent.',
+    );
+    expect(fixture.nativeElement.textContent).not.toContain('Waiting for you');
+    // The actions are gone, so focus moves to the top of the booking.
+    expect(document.activeElement).toBe(fixture.nativeElement.querySelector('h1'));
+    // The messages section loads again to show the confirmation.
+    expect(http.match(messages).length).toBeGreaterThan(0);
+  });
+
+  it('offers no approve or decline once a booking is confirmed', async () => {
+    const fixture = await render();
+    http.expectOne('/v1/businesses/b-1/bookings/k-1').flush(aBooking({ status: 'confirmed' }));
+    await fixture.whenStable();
+
+    expect(fixture.nativeElement.textContent).not.toContain('Waiting for you');
+    expect(fixture.nativeElement.textContent).toContain('Messages');
+    // No booking form is loaded for a booking that is not a request: verify() in afterEach.
+    expect(http.match('/v1/businesses/b-1/booking-form')).toEqual([]);
   });
 });

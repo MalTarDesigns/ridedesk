@@ -1,0 +1,78 @@
+@let v = view();
+<article class="card" [attr.aria-labelledby]="v.id + '-name'">
+  <header class="summary">
+    <div class="top">
+      <h2 [id]="v.id + '-name'">{{ v.name }}</h2>
+      <span class="total">{{ v.total ?? 'No quote' }}</span>
+    </div>
+    <p class="when">{{ v.when }}</p>
+    @if (v.pickup) {
+      <p class="muted">{{ v.pickup }}</p>
+    }
+    <a class="details" [routerLink]="['/bookings', v.id]">Full request</a>
+  </header>
+
+  @if (v.flags.length) {
+    <ul class="flags" aria-label="Needs a look">
+      @for (flag of v.flags; track flag.key) {
+        <li>
+          <strong>{{ flag.label }}</strong>
+          <span>{{ flag.reason }}</span>
+        </li>
+      }
+    </ul>
+  }
+
+  @if (v.confirmation; as confirmation) {
+    <section class="panel" [attr.aria-labelledby]="v.id + '-confirmation'">
+      <h3 [id]="v.id + '-confirmation'">Confirmation sent on approval</h3>
+      <p class="subject">{{ confirmation.subject }}</p>
+      <p class="message">{{ confirmation.body }}</p>
+    </section>
+  }
+
+  @if (v.suggestion; as suggestion) {
+    <section class="panel suggestion" [attr.aria-labelledby]="v.id + '-suggestion'">
+      <h3 [id]="v.id + '-suggestion'">
+        <span class="rd-tag" data-tone="info">Suggestion</span>
+        AI draft reply
+      </h3>
+      @if (suggestion.status === 'unavailable') {
+        <p class="muted">No AI draft this time. Reply from the confirmation above.</p>
+      } @else {
+        <p class="muted">Not sent. Read it, change it, and send it yourself if it helps.</p>
+        @if (suggestion.reply_withheld === 'price') {
+          <p class="muted">
+            The draft mentioned a price, so it was held back. Reply from the confirmation above.
+          </p>
+        }
+        @if (suggestion.reply; as reply) {
+          <p class="message">{{ reply }}</p>
+          <button mat-stroked-button type="button" (click)="copyDraft(reply)">Copy draft</button>
+          <span class="rd-visually-hidden" aria-live="polite">
+            {{ copied() ? 'Draft copied' : '' }}
+          </span>
+        }
+        @if (suggestion.flags.length) {
+          <p class="label">Suggested flags (not applied)</p>
+          <ul class="suggested-flags">
+            @for (flag of suggestion.flags; track flag.key) {
+              <li>
+                <strong>{{ flag.label }}</strong>
+                <span>{{ flag.reason }}</span>
+              </li>
+            }
+          </ul>
+        }
+      }
+    </section>
+  }
+
+  <app-request-actions
+    [booking]="request()"
+    [formFields]="formFields()"
+    [businessId]="businessId()"
+    [timeZone]="timeZone()"
+    (handled)="handled.emit($event)"
+  />
+</article>

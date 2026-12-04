@@ -4,8 +4,11 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
 from ridedesk.adapters.calendar import CalendarProvider
-from ridedesk.models import Booking
+from ridedesk.models import Booking, Business
 
 # How long a ride holds the calendar when nothing longer is known.
 MINIMUM_RIDE = timedelta(hours=1)
@@ -49,3 +52,39 @@ def hold_window(booking: Booking, window: tuple[datetime, datetime]) -> None:
     its pickup, sets both from the window it checked, through this function.
     """
     booking.pickup_at, booking.ride_ends_at = window
+
+
+def lock_business(session: Session, business_id: uuid.UUID) -> None:
+    """Hold the business row until commit, so its calendar checks and holds run one at a time.
+
+    Two saves or approvals for overlapping times would otherwise both find the
+    calendar free and both hold it. Other businesses are not affected.
+    """
+    session.execute(select(Business.id).where(Business.id == business_id).with_for_update())
+
+
+def hold_and_commit(
+    session: Session,
+    calendar: CalendarProvider,
+    booking: Booking,
+    window: tuple[datetime, datetime],
+) -> None:
+    """Hold the window for a confirmed booking, on the booking and in the calendar, and commit.
+
+    Used by every path that confirms a booking (a phone booking, an approval),
+    so each holds its time the same way. A calendar that keeps no events of
+    its own (the database calendar) returns "", and the booking row is the
+    hold. If the commit fails, the calendar event is taken back.
+    """
+    hold_window(booking, window)
+    session.flush()  # a new booking gets its id, for the event's title
+    event_id = calendar.add_event(
+        calendar_id(booking.business_id), *window, f"Booking {booking.id}"
+    )
+    booking.calendar_event_id = event_id or None
+    try:
+        session.commit()
+    except Exception:
+        if event_id:
+            calendar.remove_event(calendar_id(booking.business_id), event_id)
+        raise

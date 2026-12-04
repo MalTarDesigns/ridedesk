@@ -1,0 +1,61 @@
+@use 'tokens';
+
+:host {
+  display: grid;
+  gap: var(--rd-space-3);
+}
+
+.error {
+  margin: 0;
+  padding: var(--rd-space-2) var(--rd-space-3);
+  border-radius: var(--rd-radius-sm);
+  background: var(--rd-color-error);
+  color: var(--rd-color-on-error);
+  font-size: var(--rd-font-size-sm);
+}
+
+.confirm p {
+  margin: 0 0 var(--rd-space-2);
+}
+
+.actions {
+  display: grid;
+  gap: var(--rd-space-2);
+
+  button {
+    min-height: var(--rd-touch-target);
+  }
+}
+
+.edit {
+  display: grid;
+  gap: var(--rd-space-1);
+
+  h3 {
+    margin-bottom: var(--rd-space-2);
+    font-size: var(--rd-font-size-md);
+  }
+
+  .actions {
+    margin-top: var(--rd-space-2);
+  }
+}
+
+@media (min-width: tokens.$breakpoint-md) {
+  .actions {
+    grid-auto-flow: column;
+    justify-content: start;
+  }
+}
+
+.muted {
+  margin: 0;
+  color: var(--rd-color-text-muted);
+  font-size: var(--rd-font-size-sm);
+}
+
+// Focus lands here when the edit form or the decline question opens.
+[tabindex='-1']:focus-visible {
+  outline: calc(var(--rd-border-width) * 2) solid var(--rd-color-primary);
+  outline-offset: var(--rd-space-1);
+}

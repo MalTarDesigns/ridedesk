@@ -145,6 +145,10 @@ agent:
     fields. Never set or suggest a price. Report anything missing or unclear.
   suggestable_flags: [special_request, multi_stop, wedding, child_seat, quote_may_change]
   actions_needing_approval: [send_reply, send_confirmation, send_reminder]
+  # Online requests that match get a draft reply and flag suggestions for the owner.
+  unusual:
+    flags: [large_group, long_distance, missing_info]
+    free_text: true
 
 reminders:
   hours_before: 24

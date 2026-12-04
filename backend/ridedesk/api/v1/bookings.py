@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Annotated, Any, Self
 
-from fastapi import APIRouter, HTTPException, Query, Request, status
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request, status
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from sqlalchemy import Select, or_, select
 from sqlalchemy.orm import Session
@@ -19,35 +19,34 @@ from ridedesk.api.deps import (
     SessionDep,
     unprocessable,
 )
+from ridedesk.assessment import assess_request, trip_window
 from ridedesk.auth import (
     MaybeOwnerDep,
     OwnedBusinessIdDep,
     check_same_origin,
     ensure_owns_business,
 )
-from ridedesk.availability import hold_window, is_available, ride_window
-from ridedesk.booking_form import FormError, validate_fields
-from ridedesk.config.schema import PICKUP_AT, BusinessConfig, FormField
+from ridedesk.availability import hold_and_commit, hold_window, is_available, lock_business
+from ridedesk.booking_form import FormError
+from ridedesk.config.schema import BusinessConfig, FormField
 from ridedesk.drivers import LIVE, needs_driver
-from ridedesk.flags import Flag, FlagFacts, evaluate_flags
+from ridedesk.flags import Flag
 from ridedesk.messages import MessageError, send_booking_confirmation
 from ridedesk.models import (
     HOLDS_CALENDAR,
     Booking,
     BookingSource,
     BookingStatus,
-    Business,
     Driver,
     MessageStatus,
 )
-from ridedesk.pricing import Quote, billed_hours
+from ridedesk.pricing import Quote
 from ridedesk.quoting import (
-    PricedTrip,
     TripDetails,
     local_time,
     quote_trip,
-    trip_details_from_fields,
 )
+from ridedesk.suggestions import draft_suggestion, is_unusual
 
 router = APIRouter(tags=["bookings"])
 logger = logging.getLogger(__name__)
@@ -155,6 +154,7 @@ def create_booking(
     session: SessionDep,
     owner: MaybeOwnerDep,
     request: Request,
+    tasks: BackgroundTasks,
 ) -> BookingCreated:
     """Save a booking: an online request for the owner to review, or his phone booking.
 
@@ -164,6 +164,8 @@ def create_booking(
     the owner logged in and is saved as `confirmed`: he is the one approving.
     Only he can set `price` and `send_confirmation`. A confirmation that cannot
     go out does not undo the booking; `confirmation` says why it was not sent.
+    An unusual online request gets an AI draft reply for the owner after the
+    response is sent, so the customer never waits on the model.
     """
     phone = body.source == BookingSource.PHONE
     if phone:
@@ -177,20 +179,13 @@ def create_booking(
         owner_only = [key for key in ("price", "send_confirmation") if getattr(body, key)]
         if owner_only:
             raise unprocessable([(("body", key), "only for phone bookings") for key in owner_only])
+    now = datetime.now(UTC)
     try:
-        fields = validate_fields(config.form_fields, body.fields)
-        details = trip_details_from_fields(fields)
-        pickup_at = local_time(details.pickup_at, business.timezone)
+        assessed = assess_request(body.fields, config, adapters.maps, business.timezone, now)
     except FormError as error:
         raise unprocessable(
             [(("body", "fields", key), message) for key, message in error.problems]
         ) from error
-
-    now = datetime.now(UTC)
-    if pickup_at <= now:
-        raise unprocessable([(("body", "fields", PICKUP_AT), "choose a time in the future")])
-
-    priced = quote_trip(details, config, adapters.maps, business.timezone)
 
     booking_status = BookingStatus.CONFIRMED if phone else BookingStatus.REQUESTED
     # A booking that holds the calendar locks its business from the calendar
@@ -200,43 +195,50 @@ def create_booking(
     # than an advisory lock, because it needs no key scheme and ends with the
     # transaction; holding saves for one business queue, nothing at this load.
     if booking_status in HOLDS_CALENDAR:
-        session.execute(select(Business.id).where(Business.id == business.id).with_for_update())
-    window = _window(pickup_at, priced, details, config)
-    if not is_available(adapters.calendar, business.id, window):
+        lock_business(session, business.id)
+    if not is_available(adapters.calendar, business.id, assessed.window):
         raise HTTPException(status.HTTP_409_CONFLICT, "That time is not available")
 
-    flags = evaluate_flags(
-        FlagFacts(
-            pickup_at=pickup_at,
-            passengers=details.passengers,
-            miles=priced.route.miles if priced.route else None,
-            missing=priced.missing,
-        ),
-        config,
-        now,
-    )
     booking = Booking(
         business_id=business.id,
         source=body.source,
         status=booking_status,
         approved_at=now if phone else None,
-        fields=fields,
-        quote=priced.quote.model_dump(mode="json") if priced.quote else None,
-        quote_total=priced.quote.total if priced.quote else None,
+        fields=assessed.fields,
+        quote=assessed.quote.model_dump(mode="json") if assessed.quote else None,
+        quote_total=assessed.quote.total if assessed.quote else None,
         owner_price=body.price,
         send_confirmation=body.send_confirmation,
-        flags=[flag.model_dump() for flag in flags],
+        flags=[flag.model_dump() for flag in assessed.flags],
     )
-    hold_window(booking, window)
     session.add(booking)
-    session.commit()
+    if booking_status in HOLDS_CALENDAR:
+        hold_and_commit(session, adapters.calendar, booking, assessed.window)
+    else:
+        # A request holds nothing yet; its window is stored for the inbox and
+        # re-checked when the owner approves it.
+        hold_window(booking, assessed.window)
+        session.commit()
     if body.price is not None:
         _log_owner_price(booking)
     created = BookingCreated.of(booking, config.pricing.currency).model_copy(
         update={"needs_driver": needs_driver(booking, config.drivers.warning_hours, now)}
     )
     if body.send_confirmation:
-        created.confirmation = _send_confirmation(session, adapters, config, booking)
+        created.confirmation = send_confirmation_email(session, adapters, config, booking)
+    if not phone and is_unusual(config, booking.fields, booking.flags):
+        tasks.add_task(
+            draft_suggestion,
+            request.app.state.engine,
+            booking.id,
+            config,
+            adapters.llm,
+            business.timezone,
+        )
+        # The request's session lives until the response is sent, which is
+        # after background tasks run; close it now so its connection is not
+        # held while the model answers. Everything returned is already copied.
+        session.close()
     return created
 
 
@@ -246,7 +248,7 @@ EMAIL_FAILED = "the email service did not accept it"
 SEND_FAILED = "something went wrong while sending it"
 
 
-def _send_confirmation(
+def send_confirmation_email(
     session: Session, adapters: Adapters, config: BusinessConfig, booking: Booking
 ) -> ConfirmationResult:
     """Email the customer, after the booking is committed, so a failure never loses it."""
@@ -275,17 +277,6 @@ def _send_confirmation(
     if message.status != MessageStatus.SENT:
         return ConfirmationResult(sent=False, problem=EMAIL_FAILED)
     return ConfirmationResult(sent=True, problem=None)
-
-
-def _window(
-    pickup_at: datetime, priced: PricedTrip, details: TripDetails, config: BusinessConfig
-) -> tuple[datetime, datetime]:
-    """The time a ride holds the calendar, the same for the preview and for saving."""
-    return ride_window(
-        pickup_at,
-        priced.route.minutes if priced.route else None,
-        billed_hours(config.pricing, details.hours) if details.hours else None,
-    )
 
 
 def _log_owner_price(booking: Booking) -> None:
@@ -358,7 +349,7 @@ def preview_booking(
             [(("body", key), message) for key, message in error.problems]
         ) from error
     priced = quote_trip(details, config, adapters.maps, business.timezone)
-    window = _window(pickup_at, priced, details, config)
+    window = trip_window(pickup_at, priced, details, config)
     return BookingPreview(
         quote=priced.quote,
         missing=priced.missing,

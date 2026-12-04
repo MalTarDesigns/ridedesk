@@ -251,3 +251,20 @@ def test_the_no_driver_warning_window_must_be_positive() -> None:
         validate_config(data, source="test")
 
     assert "drivers.warning_hours" in str(caught.value)
+
+
+def test_unusual_rules_default_to_none() -> None:
+    config = validate_config(minimal_config(), source="test")
+
+    assert config.agent.unusual.flags == []
+    assert config.agent.unusual.free_text is False
+
+
+def test_unusual_rules_name_rule_based_flags_only() -> None:
+    data = minimal_config()
+    data["agent"]["unusual"] = {"flags": ["large_group", "wedding"], "free_text": True}
+
+    with pytest.raises(ConfigError) as caught:
+        validate_config(data, source="test")
+
+    assert "agent.unusual.flags.1" in str(caught.value)

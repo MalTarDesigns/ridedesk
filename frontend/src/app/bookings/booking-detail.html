@@ -17,7 +17,7 @@
     @if (view(); as v) {
       <article>
         <header class="summary">
-          <h1>{{ v.name }}</h1>
+          <h1 #heading tabindex="-1">{{ v.name }}</h1>
           <p class="when">{{ v.pickupAt }}</p>
           <p class="tags">
             <span class="rd-tag" [attr.data-status]="v.status">{{ v.statusLabel }}</span>
@@ -27,6 +27,20 @@
             }
           </p>
         </header>
+
+        @if (v.status === 'requested') {
+          <section aria-labelledby="decide-title">
+            <h2 id="decide-title">Waiting for you</h2>
+            <p class="muted">Nothing reaches the customer until you approve.</p>
+            <app-request-actions
+              [booking]="s.value"
+              [formFields]="formFields()"
+              [businessId]="owner()!.business_id"
+              [timeZone]="owner()!.timezone"
+              (handled)="requestHandled($event)"
+            />
+          </section>
+        }
 
         @if (v.flags.length) {
           <section aria-labelledby="flags-title">
@@ -85,6 +99,11 @@
         <section aria-labelledby="driver-title">
           <h2 id="driver-title">Driver</h2>
           <app-driver-assignment [booking]="s.value" (changed)="driverChanged($event)" />
+        </section>
+
+        <section aria-labelledby="messages-title">
+          <h2 id="messages-title">Messages</h2>
+          <app-booking-messages [bookingId]="s.value.id" [version]="messagesVersion()" />
         </section>
 
         <section aria-labelledby="timeline-title">

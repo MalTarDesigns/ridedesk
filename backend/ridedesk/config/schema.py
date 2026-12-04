@@ -35,6 +35,10 @@ Money = Annotated[Decimal, Field(ge=0, decimal_places=2)]
 Key = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]*$", max_length=64)]
 Weekday = Literal["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 
+# The rule-based flags code computes (ridedesk/flags.py). The config names them
+# to set what counts as an unusual request.
+FlagKey = Literal["large_group", "last_minute", "long_distance", "after_hours", "missing_info"]
+
 # Every booking needs a time, so every form must ask for one under this key.
 PICKUP_AT = "pickup_at"
 
@@ -161,11 +165,21 @@ class MessageTemplate(Strict):
     body: str
 
 
+class Unusual(Strict):
+    """Which online requests get an AI draft reply and flag suggestions."""
+
+    # Any of these rule-based flags makes a request unusual.
+    flags: list[FlagKey] = []
+    # So does anything the customer wrote in a free-text (textarea) field.
+    free_text: StrictBool = False
+
+
 class Agent(Strict):
     tone: str
     instructions: str
     suggestable_flags: list[Key] = []
     actions_needing_approval: list[Key] = []
+    unusual: Unusual = Unusual()
 
 
 class Reminders(Strict):

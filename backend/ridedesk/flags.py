@@ -1,20 +1,18 @@
 """Rule-based flags that tell the owner a booking needs a closer look.
 
-Plain code with thresholds from config. The AI may suggest other flags later
-(S-8), but these are always computed the same way.
+Plain code with thresholds from config. The AI may suggest other flags
+(`ridedesk/suggestions.py`), but those are only shown to the owner as
+suggestions. A booking's stored flags always come from these rules.
 """
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
-from typing import Literal
 
 from pydantic import BaseModel
 
-from ridedesk.config.schema import BusinessConfig
+from ridedesk.config.schema import BusinessConfig, FlagKey
 from ridedesk.pricing import in_window
-
-FlagKey = Literal["large_group", "last_minute", "long_distance", "after_hours", "missing_info"]
 
 
 class Flag(BaseModel):

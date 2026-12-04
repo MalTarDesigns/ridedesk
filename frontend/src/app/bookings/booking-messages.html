@@ -1,0 +1,27 @@
+@let s = state();
+@switch (s.status) {
+  @case ('loading') {
+    <p class="muted">Loading messages</p>
+  }
+  @case ('error') {
+    <p class="muted" role="alert">The messages could not be loaded.</p>
+  }
+  @case ('done') {
+    <ul class="messages" aria-label="Messages sent">
+      @for (row of rows(); track row.id) {
+        <li>
+          <span class="top">
+            <strong>{{ row.what }}</strong>
+            <span class="rd-tag" [attr.data-tone]="row.status === 'sent' ? 'success' : 'warning'">
+              {{ row.statusLabel }}
+            </span>
+          </span>
+          <span class="detail">{{ row.to }}</span>
+          <span class="detail">{{ row.when }}</span>
+        </li>
+      } @empty {
+        <li class="muted">Nothing sent yet.</li>
+      }
+    </ul>
+  }
+}
