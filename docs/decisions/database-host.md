@@ -99,4 +99,6 @@ What it costs us: a second vendor and account, a password-based connection strin
 
 ## Approval
 
-- [ ] Owner approves the recommendation, or picks Cloud SQL. Nothing is created until this box is ticked.
+- [x] Owner approves the recommendation, or picks Cloud SQL. Nothing is created until this box is ticked.
+
+Approved on December 4, 2026: Neon, starting on the Free plan, with the project in `aws-us-east-2` (AWS US East, Ohio). Neon has no Google Cloud regions, and Ohio is the closest to Cloud Run's `us-central1` (Iowa). The project runs Postgres 16, the version CI tests against, with a database and role named `ridedesk`. The project is created and both connection strings (pooled and direct) work. It holds no tables yet: the deploy's migration job creates them. Move to the Launch plan before the widget goes live.
