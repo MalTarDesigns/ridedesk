@@ -15,8 +15,7 @@ from ridedesk.adapters import registry
 from ridedesk.adapters.maps import ROUTES_URL, GoogleMaps, MapsError, Route
 from ridedesk.config.schema import BusinessConfig
 from ridedesk.quoting import TripDetails, quote_trip
-from ridedesk.settings import Settings
-from tests.factories import minimal_config
+from tests.factories import minimal_config, suite_settings
 
 ONE_ROUTE = {"routes": [{"distanceMeters": 16093, "duration": "1530s"}]}
 
@@ -147,9 +146,9 @@ def test_a_blank_address_is_rejected_before_any_request() -> None:
 @pytest.mark.parametrize("key", [None, SecretStr("")])
 def test_the_registry_needs_a_key(key: SecretStr | None) -> None:
     with pytest.raises(registry.ProviderNotConfiguredError, match="GOOGLE_MAPS_API_KEY"):
-        registry.MAPS["google"](Settings(google_maps_api_key=key))
+        registry.MAPS["google"](suite_settings(google_maps_api_key=key))
 
 
 def test_the_registry_builds_google_maps_with_a_key() -> None:
-    maps = registry.MAPS["google"](Settings(google_maps_api_key=SecretStr("k")))
+    maps = registry.MAPS["google"](suite_settings(google_maps_api_key=SecretStr("k")))
     assert isinstance(maps, GoogleMaps)

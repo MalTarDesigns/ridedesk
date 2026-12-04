@@ -11,8 +11,8 @@ from sqlalchemy.orm import Session
 from ridedesk.availability import calendar_id
 from ridedesk.main import create_app
 from ridedesk.models import Booking, BookingStatus
-from ridedesk.settings import Settings
 from tests.api_helpers import TIMEZONE, Api, api_config, local_noon
+from tests.factories import suite_settings
 
 FIELDS: dict[str, Any] = {
     "name": "Ada Lovelace",
@@ -176,7 +176,7 @@ def test_an_hourly_ride_holds_the_billed_hours(api: Api) -> None:
 
 
 def test_the_database_calendar_is_held_by_confirmed_bookings_only(api: Api) -> None:
-    settings = Settings(
+    settings = suite_settings(
         database_url=api.engine.url.render_as_string(hide_password=False),
         verticals_dir=api.verticals_dir,
         calendar_provider="database",

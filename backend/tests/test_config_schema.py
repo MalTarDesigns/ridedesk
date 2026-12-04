@@ -181,3 +181,57 @@ def test_the_car_service_defaults_are_valid_and_marked_placeholder() -> None:
 
     assert config.placeholder is True
     assert {v.key for v in config.vehicle_classes} == {"sedan", "suv", "sprinter"}
+
+
+def test_templates_may_use_form_fields_and_standard_variables() -> None:
+    data = minimal_config()
+    data["templates"]["confirmation"] = {
+        "subject": "{business_name}: ride {booking_number}",
+        "body": "From {pickup} at {pickup_time}. {notes} Total {quote_total}.",
+    }
+
+    validate_config(data, source="test")
+
+
+def test_a_template_asking_for_an_unknown_variable_is_rejected_by_its_path() -> None:
+    data = minimal_config()
+    data["templates"]["confirmation"] = {"subject": "Hi {customer}", "body": "{pickup}"}
+
+    with pytest.raises(ConfigError) as caught:
+        validate_config(data, source="test")
+
+    [problem] = caught.value.problems
+    assert problem.startswith("templates.confirmation.subject: unknown variable 'customer'")
+    assert "business_name" in problem  # the message lists what is available
+    assert "pickup" in problem
+
+
+def test_a_malformed_template_is_rejected_by_its_path() -> None:
+    data = minimal_config()
+    data["templates"]["confirmation"]["body"] = "Total {quote_total:>10}"
+
+    with pytest.raises(ConfigError) as caught:
+        validate_config(data, source="test")
+
+    assert caught.value.problems == [
+        "templates.confirmation.body: {quote_total:>10} is not a plain variable name"
+    ]
+
+
+@pytest.mark.parametrize("key", ["booking_number", "quote_total", "business_name"])
+def test_a_form_field_may_not_take_a_standard_template_variables_name(key: str) -> None:
+    # Its value would be silently replaced in every message.
+    data = minimal_config()
+    data["form_fields"].append({"key": key, "label": "Clash", "type": "text"})
+
+    with pytest.raises(ConfigError) as caught:
+        validate_config(data, source="test")
+
+    assert caught.value.problems == [
+        f"form_fields.3.key: {key!r} is a standard template variable; choose another key"
+    ]
+
+
+def test_pickup_at_is_both_a_form_field_and_a_standard_variable() -> None:
+    # Allowed on purpose: templates get the pickup time formatted in the business timezone.
+    validate_config(minimal_config(), source="test")

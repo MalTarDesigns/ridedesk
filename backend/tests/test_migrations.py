@@ -91,3 +91,57 @@ def test_bookings_only_store_known_sources_and_statuses(
             )
     finally:
         engine.dispose()
+
+
+def test_messages_have_one_index_for_a_booking(database_url: str) -> None:
+    # booking_id leads, so deleting a booking finds its messages by index for the
+    # cascade, and every read is still scoped to the business.
+    engine = create_engine(database_url)
+    try:
+        indexes = inspect(engine).get_indexes("messages")
+    finally:
+        engine.dispose()
+
+    assert [(index["name"], index["column_names"]) for index in indexes] == [
+        ("ix_messages_booking_id_business_id", ["booking_id", "business_id"])
+    ]
+
+
+@pytest.mark.parametrize(
+    ("column", "value"),
+    [("channel", "fax"), ("recipient_kind", "owner"), ("status", "queued")],
+)
+def test_messages_only_store_known_channels_kinds_and_statuses(
+    database_url: str, column: str, value: str
+) -> None:
+    engine = create_engine(database_url)
+    values = {"channel": "email", "recipient_kind": "customer", "status": "sent", column: value}
+    try:
+        with engine.connect() as conn, pytest.raises(IntegrityError, match=f"{column}_known"):
+            business = conn.execute(
+                text(
+                    "INSERT INTO businesses (id, slug, name, timezone, vertical) VALUES "
+                    "(gen_random_uuid(), 'ck-' || gen_random_uuid(), 'X', 'UTC', 'x') "
+                    "RETURNING id"
+                )
+            ).scalar_one()
+            booking = conn.execute(
+                text(
+                    "INSERT INTO bookings"
+                    " (id, business_id, source, status, pickup_at, ride_ends_at, fields, flags)"
+                    " VALUES (gen_random_uuid(), :business, 'online', 'requested', now(),"
+                    " now() + interval '1 hour', '{}', '[]')"
+                    " RETURNING id"
+                ),
+                {"business": business},
+            ).scalar_one()
+            conn.execute(
+                text(
+                    "INSERT INTO messages (id, business_id, booking_id, channel, recipient,"
+                    " recipient_kind, type, body, status) VALUES (gen_random_uuid(), :business,"
+                    " :booking, :channel, 'a@b.c', :recipient_kind, 'confirmation', 'x', :status)"
+                ),
+                {"business": business, "booking": booking, **values},
+            )
+    finally:
+        engine.dispose()

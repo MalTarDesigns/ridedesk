@@ -77,3 +77,14 @@ def test_every_problem_is_reported_at_once() -> None:
         "pickup_at",
         "extra",
     }
+
+
+def test_an_email_longer_than_an_address_can_be_is_rejected() -> None:
+    # RFC 5321 caps a forward path at 256 octets, so a usable address is at most 254.
+    longest = "a" * 64 + "@" + "b" * 185 + ".com"
+    assert len(longest) == 254
+
+    validate_fields(FORM, {**VALID, "email": longest})
+    assert problems({**VALID, "email": "a" + longest}) == {
+        "email": "keep an email address to 254 characters"
+    }

@@ -23,6 +23,13 @@ from pydantic import (
 )
 from pydantic_core import InitErrorDetails, PydanticCustomError
 
+from ridedesk.templates import (
+    FORM_FIELDS_SHADOWED,
+    STANDARD_VARIABLES,
+    TemplateError,
+    placeholders,
+)
+
 Percent = Annotated[Decimal, Field(ge=0, le=100)]
 Money = Annotated[Decimal, Field(ge=0, decimal_places=2)]
 Key = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]*$", max_length=64)]
@@ -252,5 +259,32 @@ def reference_problems(config: BusinessConfig) -> list[tuple[FieldPath, str]]:
     for index, hours in enumerate(config.profile.hours):
         if hours.day in days[:index]:
             problems.append((("profile", "hours", index, "day"), f"duplicate day {hours.day!r}"))
+
+    # A form field named like a standard variable would have its value silently
+    # replaced in every message, so only the deliberate overlaps are allowed.
+    for index, form_field in enumerate(config.form_fields):
+        if form_field.key in STANDARD_VARIABLES - FORM_FIELDS_SHADOWED:
+            problems.append(
+                (
+                    ("form_fields", index, "key"),
+                    f"{form_field.key!r} is a standard template variable; choose another key",
+                )
+            )
+
+    # A template may only ask for what a booking supplies, so a typo fails when
+    # the config is loaded or saved, not when a message is sent.
+    variables = STANDARD_VARIABLES | {f.key for f in config.form_fields}
+    for kind, template in config.templates.items():
+        for part, text in (("subject", template.subject), ("body", template.body)):
+            path = ("templates", kind, part)
+            try:
+                names = placeholders(text)
+            except TemplateError as error:
+                problems.append((path, str(error)))
+                continue
+            for name in dict.fromkeys(n for n in names if n not in variables):
+                problems.append(
+                    (path, f"unknown variable {name!r}; use one of {', '.join(sorted(variables))}")
+                )
 
     return problems

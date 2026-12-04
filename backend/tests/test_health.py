@@ -1,7 +1,7 @@
 from fastapi.testclient import TestClient
 
 from ridedesk.main import create_app
-from ridedesk.settings import Settings
+from tests.factories import suite_settings
 
 
 def test_health_reports_ok_when_database_is_reachable(client: TestClient) -> None:
@@ -13,7 +13,7 @@ def test_health_reports_ok_when_database_is_reachable(client: TestClient) -> Non
 
 def test_health_reports_503_when_database_is_unreachable() -> None:
     # Port 1 on localhost refuses connections, so the check fails fast.
-    settings = Settings(database_url="postgresql+psycopg://nobody@127.0.0.1:1/none")
+    settings = suite_settings(database_url="postgresql+psycopg://nobody@127.0.0.1:1/none")
 
     with TestClient(create_app(settings)) as client:
         response = client.get("/v1/health")

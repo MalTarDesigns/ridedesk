@@ -61,10 +61,24 @@ Every external service (maps, calendar, email, SMS, payments, the LLM) sits behi
 |---|---|---|
 | Maps (`RIDEDESK_MAPS_PROVIDER`) | `mock`: made-up but stable distances. `google`: driving distance and time from the Google Routes API (`computeRoutes`, without live traffic), keyed by `RIDEDESK_GOOGLE_MAPS_API_KEY`. | `google` |
 | Calendar (`RIDEDESK_CALENDAR_PROVIDER`) | `database` (the default): availability comes from the bookings table, so nothing is lost on restart and no external calendar is needed. `mock`: in memory, for tests. | `database` |
+| Email (`RIDEDESK_EMAIL_PROVIDER`) | `mock`: keeps an outbox in memory. `resend`: Resend's HTTP API, keyed by `RIDEDESK_RESEND_API_KEY` and sent from `RIDEDESK_EMAIL_FROM`. `disabled`: the channel is off and every send is refused. | `resend` |
+| SMS (`RIDEDESK_SMS_PROVIDER`) | `mock`: keeps an outbox in memory. `disabled`: the channel is off and every send is refused. No real SMS provider yet. | `disabled` |
 
 - **Calendar.** A business is busy when one of its bookings in a holding status overlaps the ride window (pickup to `ride_ends_at`). Only `confirmed` holds time today: a request waiting for the owner does not, and declining or cancelling frees it. The set is `HOLDS_CALENDAR` in `backend/ridedesk/models/booking.py`. Code that creates or confirms a booking, or moves its pickup, sets the hold with `availability.hold_window(booking, window)` from the window it just checked. Checks see committed bookings only. The database calendar cannot block time that has no booking (an owner's day off, say).
 - **Maps failures.** When there is no route, or the maps service errors or times out (3 seconds to connect, 10 to answer), the request is not lost. An hourly or airport flat-rate trip is priced as usual. A distance trip has no per-mile price: the quote endpoint answers 422 naming `distance` with a plain message for the customer ("We could not work out the distance. You can still send your request."), and a booking is saved without a quote and with a `missing_info` flag (`cannot quote without: distance`) for the owner to follow up. The reason goes to the log only: at ERROR for a refused key or spent quota (HTTP 401, 403, 429), at WARNING otherwise.
 - **Keys.** A real provider whose key is missing stops the app at startup, and its live contract test is skipped. No test needs a key: the Google adapter's unit tests use a fake HTTP transport.
+
+Email has one real provider, [Resend](https://resend.com/docs/api-reference/emails/send-email), called over plain HTTP with `httpx`. Set `RIDEDESK_EMAIL_PROVIDER=resend`, `RIDEDESK_RESEND_API_KEY` and `RIDEDESK_EMAIL_FROM` (a sender on a domain verified in Resend). Without the key the email contract tests skip Resend; with it they send to Resend's test inbox only. `RIDEDESK_ENV=production` refuses to start while email or SMS is still `mock`, so a customer never gets a confirmation that silently went nowhere. A channel with no real provider yet (SMS, for now) is set to `disabled` instead: production accepts it, and a send through it raises `MessageError` before anything is stored, the same as a missing recipient, so the owner is told and the dashboard can hide that channel.
+
+## Messages
+
+Confirmations and driver notifications are built from the business's config `templates` section: a subject and a body per message type, with `{name}` placeholders.
+
+- A template may use any form field key (`{pickup}`, `{notes}`) and the standard variables: `business_name`, `business_phone`, `business_email`, `booking_number`, `pickup_at` and `pickup_time` (in the business timezone), `vehicle_label`, `quote_total` and `payment_instructions`. An optional field the customer left out is empty.
+- An unknown variable is a config error, reported by path (`templates.confirmation.subject: unknown variable 'customer'`) when the vertical loads or an override is saved. Placeholders must be plain names: `{a.b}`, `{a[0]}` and format specs are refused.
+- `backend/ridedesk/messages.py` renders, sends through the email or SMS adapter and stores every attempt in `messages` (channel, recipient, type, subject, body, `sent` or `failed`, the provider's id, `sent_at` and the error). A provider failure is stored and logged, never raised, because the booking change that asked for the message has already happened. The row is written in a session of its own, so the send functions never commit the caller's session and the record survives the caller's rollback. Each email carries its message id as Resend's `Idempotency-Key`, and a subject is always one line (whitespace and line breaks collapse to a space). A form field may not be named after a standard variable, except `pickup_at`.
+
+The owner reads them with `GET /v1/businesses/{id}/bookings/{booking_id}/messages` (see the API table). Wiring approval, phone bookings and driver assignment to these sends is listed in `specs/ridedesk/S-11-messages/plan.md`.
 
 ## API
 
@@ -78,6 +92,7 @@ Every endpoint lives under a version prefix, and each business's resources sit u
 | `POST /v1/auth/login`, `POST /v1/auth/logout`, `GET /v1/auth/me` | The owner's session. Login answers 204 and sets an `HttpOnly`, `SameSite=Lax` cookie, or 401 with one message whatever was wrong. |
 | `GET /v1/businesses/{id}/bookings` | The owner's bookings by pickup time, optionally within `start` and `end`. Owner only. |
 | `GET /v1/businesses/{id}/bookings/{booking_id}` | One booking with its fields, quote, flags and timestamps. Owner only. |
+| `GET /v1/businesses/{id}/bookings/{booking_id}/messages` | Every email and SMS sent about the booking, newest first: channel, recipient, type, subject, body, `sent` or `failed`, the provider's id, `sent_at` and the error. Owner only. |
 
 Owner-only routes answer 401 without a session, and 404 for another business's id, so other tenants' ids are not confirmed to exist. The session is a random token in an `HttpOnly` cookie, and only its SHA-256 is stored, and logging in again ends the session the browser held before. Trade-off: unlike a JWT in `localStorage`, a script cannot read it, so an XSS bug cannot steal the session, and logout really ends it; the cost is one database read per request.
 

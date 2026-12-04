@@ -1,8 +1,12 @@
 from ridedesk.adapters.messages import EmailMessage, EmailSender, SmsMessage, SmsSender
 
+# Resend's test inbox: accepts mail and delivers it nowhere, so a live run with a
+# real key never emails a stranger or hurts the sender's reputation.
+TEST_INBOX = "delivered@resend.dev"
+
 
 def test_each_email_gets_its_own_provider_id(email: EmailSender) -> None:
-    message = EmailMessage(to="rider@example.com", subject="Booked", body="See you soon.")
+    message = EmailMessage(to=TEST_INBOX, subject="Booked", body="See you soon.")
 
     first = email.send(message)
     second = email.send(message)

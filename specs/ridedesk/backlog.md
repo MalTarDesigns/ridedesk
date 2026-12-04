@@ -191,7 +191,7 @@ Subtasks:
 - [ ] Document the embed snippet
 
 ### S-11: Confirmations, notifications and templates
-Tier: Standard · Depends on: S-8 · Status: todo · Ticket: [Notion](https://app.notion.com/p/421cb0375bc8810988aede05fbb3b35a) · PR: none
+Tier: Standard · Depends on: S-8 · Status: in progress (PR open for the backend core and the owner-only messages endpoint, wiring waits for S-6, S-7 and S-8, see the plan) · Ticket: [Notion](https://app.notion.com/p/421cb0375bc8810988aede05fbb3b35a) · PR: https://github.com/MalTarDesigns/ridedesk/pull/6
 Outcome: On approval the customer gets a confirmation built from a template, and the owner can send ride details to the assigned driver.
 
 Acceptance criteria:
@@ -201,10 +201,10 @@ Acceptance criteria:
 - S-11.AC-4: Every sent message is stored, so the dashboard shows what went out and when.
 
 Subtasks:
-- [ ] Add the template renderer and the `messages` table
+- [x] Add the template renderer and the `messages` table
 - [ ] Add the confirmation send on approval and on phone booking (when chosen in S-6)
 - [ ] Add the driver notification with its toggle
-- [ ] Add a real email provider adapter behind an env flag, passing the contract tests
+- [x] Add a real email provider adapter behind an env flag, passing the contract tests
 - [ ] Add tests
 
 ### S-12: Manual payments and payment tracking

@@ -16,10 +16,11 @@ def owner_routes(business_id: uuid.UUID) -> list[str]:
         "/v1/auth/me",
         f"/v1/businesses/{business_id}/bookings",
         f"/v1/businesses/{business_id}/bookings/{uuid.uuid4()}",
+        f"/v1/businesses/{business_id}/bookings/{uuid.uuid4()}/messages",
     ]
 
 
-@pytest.mark.parametrize("route_index", [0, 1, 2])
+@pytest.mark.parametrize("route_index", [0, 1, 2, 3])
 def test_every_dashboard_route_rejects_a_request_that_is_not_logged_in(
     api: Api, route_index: int
 ) -> None:

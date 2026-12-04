@@ -15,6 +15,7 @@ from pydantic import BaseModel, SecretStr
 from ridedesk.adapters.llm import AnthropicLlm, LlmError, MockLlm
 from ridedesk.adapters.registry import ProviderNotConfiguredError, anthropic_llm
 from ridedesk.settings import Settings
+from tests.factories import suite_settings
 
 
 class Pickup(BaseModel):
@@ -181,17 +182,19 @@ def test_anthropic_reports_a_connection_failure_as_an_error() -> None:
 @pytest.mark.parametrize("key", [None, SecretStr("")], ids=["unset", "empty"])
 def test_the_anthropic_provider_needs_a_key(key: SecretStr | None) -> None:
     with pytest.raises(ProviderNotConfiguredError):
-        anthropic_llm(Settings(anthropic_api_key=key))
+        anthropic_llm(suite_settings(anthropic_api_key=key))
 
 
 def test_the_anthropic_provider_uses_the_model_from_settings() -> None:
-    llm = anthropic_llm(Settings(anthropic_api_key=SecretStr("test-key"), llm_model="claude-x"))
+    llm = anthropic_llm(
+        suite_settings(anthropic_api_key=SecretStr("test-key"), llm_model="claude-x")
+    )
 
     assert llm.model == "claude-x"
 
 
 def test_the_sdk_does_not_retry_so_each_logged_call_is_one_request() -> None:
-    llm = anthropic_llm(Settings(anthropic_api_key=SecretStr("test-key")))
+    llm = anthropic_llm(suite_settings(anthropic_api_key=SecretStr("test-key")))
 
     assert llm.client.max_retries == 0
 

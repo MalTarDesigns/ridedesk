@@ -3,6 +3,8 @@
 import copy
 from typing import Any
 
+from ridedesk.settings import Settings
+
 _MINIMAL: dict[str, Any] = {
     "placeholder": True,
     "profile": {
@@ -55,3 +57,22 @@ _MINIMAL: dict[str, Any] = {
 
 def minimal_config() -> dict[str, Any]:
     return copy.deepcopy(_MINIMAL)
+
+
+def suite_settings(**overrides: Any) -> Settings:
+    """Settings for the test suite, whatever the developer's shell or .env holds.
+
+    No .env file, the development environment, and every provider that could
+    reach the outside world pinned to its mock. Arguments beat environment
+    variables in pydantic-settings, so real keys in the shell are never used.
+    """
+    values: dict[str, Any] = {
+        "env": "development",
+        "maps_provider": "mock",
+        "email_provider": "mock",
+        "sms_provider": "mock",
+        "payments_provider": "mock",
+        "llm_provider": "mock",
+        **overrides,
+    }
+    return Settings(_env_file=None, **values)

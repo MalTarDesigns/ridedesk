@@ -1,0 +1,254 @@
+"""Customer and driver messages: render a template, send it, store the outcome.
+
+The approval inbox (S-8), phone bookings (S-6) and driver assignment (S-7) each
+call one function here. Every attempt is stored in `messages`, sent or failed,
+so the owner can see what went out and when.
+
+The send functions never commit the caller's session. Each message row is
+written in its own short-lived session on the same database, so the record of
+what went out survives even if the caller later rolls back, and the caller's
+pending changes stay the caller's to commit. The booking itself must already be
+committed, because the message row refers to it.
+"""
+
+import logging
+import uuid
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any
+from zoneinfo import ZoneInfo
+
+from sqlalchemy.orm import Session
+
+from ridedesk.adapters.messages import Disabled, EmailMessage, SendResult, SmsMessage
+from ridedesk.adapters.registry import Adapters
+from ridedesk.booking_form import MAX_EMAIL
+from ridedesk.config.schema import BusinessConfig
+from ridedesk.models import (
+    Booking,
+    Business,
+    Channel,
+    Message,
+    MessageStatus,
+    RecipientKind,
+)
+from ridedesk.templates import TemplateError, render_text
+
+logger = logging.getLogger(__name__)
+
+# Template keys the core sends. Each vertical's config supplies the text.
+CONFIRMATION = "confirmation"
+DRIVER_ASSIGNMENT = "driver_assignment"
+
+# Form-field keys the core reads, fixed in the same way as the pricing keys.
+CUSTOMER_EMAIL = "email"
+VEHICLE_CLASS = "vehicle_class"
+
+
+class MessageError(ValueError):
+    """The message has nowhere to go: no recipient, or its channel is turned off.
+
+    Raised before anything is sent or stored, so the caller can tell the owner.
+    """
+
+
+@dataclass(frozen=True)
+class DriverContact:
+    """Who drives the ride. A plain contact, so sending needs no drivers table."""
+
+    name: str
+    phone: str | None = None
+    email: str | None = None
+
+
+def booking_number(booking: Booking) -> str:
+    """A short reference for the customer to quote, from the booking id."""
+    return booking.id.hex[:8].upper()
+
+
+def _text(value: Any) -> str:
+    return "" if value is None else str(value)
+
+
+def _clock(moment: datetime) -> str:
+    return f"{moment.hour % 12 or 12}:{moment:%M} {'AM' if moment.hour < 12 else 'PM'}"
+
+
+def _day_and_time(moment: datetime) -> str:
+    return f"{moment:%a} {moment.day} {moment:%b %Y}, {_clock(moment)}"
+
+
+def payment_instructions(config: BusinessConfig) -> str:
+    """One line per enabled manual method. Online payment links arrive in S-13."""
+    lines = []
+    for method in config.payment_methods:
+        if method.enabled and method.kind == "manual":
+            handle = f" ({method.handle})" if method.handle else ""
+            lines.append(f"{method.display_name}: {method.instructions}{handle}")
+    return "\n".join(lines)
+
+
+def booking_variables(
+    config: BusinessConfig, business: Business, booking: Booking
+) -> dict[str, str]:
+    """Every variable a template may use: the form fields, then the standard ones.
+
+    An optional field the customer left out is empty. The standard names are
+    `ridedesk.templates.STANDARD_VARIABLES`, and a test holds the two in step.
+    """
+    local = booking.pickup_at.astimezone(ZoneInfo(business.timezone))
+    labels = {vehicle.key: vehicle.label for vehicle in config.vehicle_classes}
+    total = (
+        f"{booking.quote['currency']} {booking.quote_total}"
+        if booking.quote is not None and booking.quote_total is not None
+        else "to be confirmed"
+    )
+    variables = {field.key: _text(booking.fields.get(field.key)) for field in config.form_fields}
+    variables.update(
+        business_name=config.profile.name,
+        business_phone=config.profile.contact.phone,
+        business_email=config.profile.contact.email,
+        booking_number=booking_number(booking),
+        pickup_at=_day_and_time(local),
+        pickup_time=_clock(local),
+        vehicle_label=labels.get(_text(booking.fields.get(VEHICLE_CLASS)), ""),
+        quote_total=total,
+        payment_instructions=payment_instructions(config),
+    )
+    return variables
+
+
+def render_message(
+    config: BusinessConfig, business: Business, booking: Booking, kind: str
+) -> tuple[str, str]:
+    """The subject and body of one message type for a booking."""
+    template = config.templates.get(kind)
+    if template is None:
+        raise TemplateError(f"the config has no {kind!r} template")
+    variables = booking_variables(config, business, booking)
+    # A subject is one line: collapse every run of whitespace, CR and LF included,
+    # so a customer's text can never start a new email header.
+    subject = " ".join(render_text(template.subject, variables).split())
+    return subject, render_text(template.body, variables).strip()
+
+
+def send_booking_confirmation(
+    session: Session, adapters: Adapters, config: BusinessConfig, booking: Booking
+) -> Message:
+    """Email the customer their confirmation and return the stored message.
+
+    Call it once the booking is saved. It does not commit `session`.
+    """
+    recipient = _text(booking.fields.get(CUSTOMER_EMAIL)).strip()
+    if not recipient:
+        raise MessageError("the booking has no customer email")
+    return _send(
+        session,
+        adapters,
+        config,
+        booking,
+        kind=CONFIRMATION,
+        channel=Channel.EMAIL,
+        recipient=recipient,
+        recipient_kind=RecipientKind.CUSTOMER,
+    )
+
+
+def send_driver_details(
+    session: Session,
+    adapters: Adapters,
+    config: BusinessConfig,
+    booking: Booking,
+    driver: DriverContact,
+    channel: Channel,
+) -> Message:
+    """Send the ride details to the driver by SMS or email; return the stored message.
+
+    It does not commit `session`.
+    """
+    recipient = (driver.phone if channel == Channel.SMS else driver.email) or ""
+    if not recipient.strip():
+        wanted = "phone number" if channel == Channel.SMS else "email"
+        raise MessageError(f"the driver has no {wanted}")
+    return _send(
+        session,
+        adapters,
+        config,
+        booking,
+        kind=DRIVER_ASSIGNMENT,
+        channel=channel,
+        recipient=recipient.strip(),
+        recipient_kind=RecipientKind.DRIVER,
+    )
+
+
+def _send(
+    session: Session,
+    adapters: Adapters,
+    config: BusinessConfig,
+    booking: Booking,
+    *,
+    kind: str,
+    channel: Channel,
+    recipient: str,
+    recipient_kind: RecipientKind,
+) -> Message:
+    """Render, send and store one message in a session of its own.
+
+    A render or provider failure is stored as `failed` with the reason and
+    logged, not raised: the booking change that asked for the message has
+    already happened, and the owner sees the failure beside the booking.
+    """
+    if len(recipient) > MAX_EMAIL:
+        # No real address or number is this long; refuse rather than truncate.
+        raise MessageError(f"the recipient is longer than {MAX_EMAIL} characters")
+    sender = adapters.email if channel == Channel.EMAIL else adapters.sms
+    if isinstance(sender, Disabled):
+        raise MessageError(f"{channel} is turned off for this deployment")
+    business = session.get_one(Business, booking.business_id)
+    message = Message(
+        # Set now, not on insert, so the email can carry it as its idempotency key.
+        id=uuid.uuid4(),
+        business_id=booking.business_id,
+        booking_id=booking.id,
+        channel=channel,
+        recipient=recipient,
+        recipient_kind=recipient_kind,
+        type=kind,
+        body="",
+    )
+    try:
+        subject, body = render_message(config, business, booking, kind)
+        result: SendResult
+        if channel == Channel.EMAIL:
+            message.subject, message.body = subject, body
+            result = adapters.email.send(
+                EmailMessage(
+                    to=recipient,
+                    subject=subject,
+                    body=body,
+                    reply_to=config.profile.contact.email,
+                    idempotency_key=str(message.id),
+                )
+            )
+        else:
+            message.body = f"{subject}\n{body}"
+            result = adapters.sms.send(SmsMessage(to=recipient, body=message.body))
+    except Exception as error:
+        # Logged without the recipient or the text, which are customer data.
+        logger.warning(
+            "%s %s for booking %s failed: %s", channel, kind, booking.id, type(error).__name__
+        )
+        message.status = MessageStatus.FAILED
+        message.error = str(error) or type(error).__name__
+    else:
+        message.status = MessageStatus.SENT
+        message.provider_message_id = result.provider_message_id
+        message.sent_at = datetime.now(UTC)
+    # Not the caller's session: committing it would commit their pending
+    # changes, and their rollback would erase the record of a message that left.
+    with Session(session.get_bind(), expire_on_commit=False) as own:
+        own.add(message)
+        own.commit()
+        own.refresh(message)
+    return message

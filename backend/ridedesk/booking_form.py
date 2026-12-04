@@ -8,6 +8,9 @@ from typing import Any
 from ridedesk.config.schema import FormField
 
 MAX_TEXT = 2000
+# The longest usable address: RFC 5321 caps a forward path at 256 octets,
+# including the angle brackets. Messages refuse anything longer too.
+MAX_EMAIL = 254
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
@@ -38,8 +41,11 @@ def _check(field: FormField, value: Any) -> str | None:
         return "enter text"
     if len(value) > MAX_TEXT:
         return f"keep this under {MAX_TEXT} characters"
-    if field.type == "email" and not EMAIL.match(value.strip()):
-        return "enter a valid email address"
+    if field.type == "email":
+        if len(value.strip()) > MAX_EMAIL:
+            return f"keep an email address to {MAX_EMAIL} characters"
+        if not EMAIL.match(value.strip()):
+            return "enter a valid email address"
     if field.type == "select" and value not in field.options:
         return "choose one of: " + ", ".join(field.options)
     if field.type == "datetime":

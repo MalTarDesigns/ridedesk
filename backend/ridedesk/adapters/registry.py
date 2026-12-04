@@ -14,7 +14,15 @@ from sqlalchemy import create_engine
 from ridedesk.adapters.calendar import CalendarProvider, DatabaseCalendar, MockCalendar
 from ridedesk.adapters.llm import AnthropicLlm, LlmClient, MockLlm
 from ridedesk.adapters.maps import GoogleMaps, MapsProvider, MockMaps
-from ridedesk.adapters.messages import EmailSender, MockEmail, MockSms, SmsSender
+from ridedesk.adapters.messages import (
+    DisabledEmail,
+    DisabledSms,
+    EmailSender,
+    MockEmail,
+    MockSms,
+    ResendEmail,
+    SmsSender,
+)
 from ridedesk.adapters.payments import MockPayments, PaymentProvider
 from ridedesk.settings import Settings
 
@@ -56,8 +64,25 @@ CALENDAR: dict[str, Callable[[Settings], CalendarProvider]] = {
     "mock": lambda _: MockCalendar(),
     "database": database_calendar,
 }
-EMAIL: dict[str, Callable[[Settings], EmailSender]] = {"mock": lambda _: MockEmail()}
-SMS: dict[str, Callable[[Settings], SmsSender]] = {"mock": lambda _: MockSms()}
+
+
+def _resend(settings: Settings) -> EmailSender:
+    # An empty value (a copied .env.example) counts as missing.
+    key = settings.resend_api_key.get_secret_value() if settings.resend_api_key else ""
+    if not key or not settings.email_from:
+        raise ProviderNotConfiguredError("set RIDEDESK_RESEND_API_KEY and RIDEDESK_EMAIL_FROM")
+    return ResendEmail(key, settings.email_from)
+
+
+EMAIL: dict[str, Callable[[Settings], EmailSender]] = {
+    "mock": lambda _: MockEmail(),
+    "disabled": lambda _: DisabledEmail(),
+    "resend": _resend,
+}
+SMS: dict[str, Callable[[Settings], SmsSender]] = {
+    "mock": lambda _: MockSms(),
+    "disabled": lambda _: DisabledSms(),
+}
 PAYMENTS: dict[str, Callable[[Settings], PaymentProvider]] = {"mock": lambda _: MockPayments()}
 
 
