@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session
 
 from ridedesk.db import get_session
 from ridedesk.models import Business, Owner, OwnerSession
+from ridedesk.settings import normalize_origin
 
 # Owner responses: never stored by the browser cache or a shared cache.
 NO_STORE = "private, no-store"
@@ -154,7 +155,8 @@ def check_same_origin(request: Request) -> None:
     Backs up SameSite=Lax, which already stops other sites sending the session
     cookie on a POST. A browser always sends Origin on a cross-site POST, and
     the dashboard is served from the API's own host (the dev server proxies
-    /v1 and keeps the Host header), so a mismatch means another site. Requests
+    /v1 and keeps the Host header) or from a listed owner origin (production's
+    reverse proxy), so anything else means another site. Requests
     without Origin are not from a browser page and pass. Bodies must also be
     JSON, which FastAPI enforces and a plain HTML form cannot send.
     """
@@ -167,10 +169,14 @@ def check_same_origin(request: Request) -> None:
 def is_same_origin(request: Request) -> bool:
     """Whether a browser says this request came from the API's own site.
 
-    No Origin means not a browser page, which counts as the same site.
+    No Origin means not a browser page, which counts as the same site. Behind
+    a reverse proxy the API sees the proxy's Host, so the dashboard's public
+    origin is listed in settings (RIDEDESK_OWNER_ORIGINS) instead.
     """
     origin = request.headers.get("origin")
-    return origin is None or urlsplit(origin).netloc == request.headers.get("host")
+    if origin is None or urlsplit(origin).netloc == request.headers.get("host"):
+        return True
+    return normalize_origin(origin) in request.app.state.settings.owner_origins
 
 
 def get_current_owner(request: Request, owner: MaybeOwnerDep) -> Owner:

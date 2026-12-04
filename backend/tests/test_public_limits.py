@@ -86,6 +86,31 @@ def test_quotes_are_limited_per_address(api: Api) -> None:
     assert int(responses[2].headers["retry-after"]) > 0
 
 
+def test_behind_a_proxy_the_real_client_is_limited_and_spoofed_entries_are_ignored(
+    api: Api,
+) -> None:
+    # As on Cloud Run: one front end appends the address it saw. Every request
+    # comes from the same proxy peer, with a different made-up first entry.
+    api.app.state.settings = api.app.state.settings.model_copy(update={"trusted_proxy_hops": 1})
+    business = api.business()
+    api.app.state.public_limits = PublicLimits(quotes=SlidingWindow(2, timedelta(minutes=1)))
+
+    def quote_from(forwarded: str) -> int:
+        response = api.client.post(
+            f"/v1/businesses/{business}/quotes",
+            json=quote_body(),
+            headers={"X-Forwarded-For": forwarded},
+        )
+        return int(response.status_code)
+
+    same_client = [quote_from(f"10.9.9.{i}, 203.0.113.7") for i in range(3)]
+    other_client = quote_from("203.0.113.8")
+
+    assert same_client == [200, 200, 429]
+    # The proxy's own address is not what is counted, so another client is unaffected.
+    assert other_client == 200
+
+
 def test_customer_bookings_are_limited_per_address(api: Api) -> None:
     business = api.business()
     api.app.state.public_limits = PublicLimits(bookings=SlidingWindow(2, timedelta(minutes=10)))

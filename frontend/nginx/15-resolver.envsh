@@ -1,0 +1,18 @@
+#!/bin/sh
+# Sourced by the nginx image's entrypoint before the templates are rendered.
+# Refuses to start without the settings the /v1 proxy needs, and exports the
+# container's DNS server for nginx's resolver directive.
+
+for name in API_UPSTREAM PROXY_SECRET; do
+    eval "value=\${$name:-}"
+    if [ -z "$value" ]; then
+        echo "$name is not set; the /v1 proxy cannot work without it" >&2
+        exit 1
+    fi
+done
+
+NGINX_RESOLVER=$(awk '/^nameserver/ { print $2; exit }' /etc/resolv.conf)
+case "$NGINX_RESOLVER" in
+    *:*) NGINX_RESOLVER="[$NGINX_RESOLVER]" ;;
+esac
+export NGINX_RESOLVER

@@ -1,0 +1,77 @@
+# Rendered when the container starts. PORT, API_UPSTREAM (the API service's
+# URL, for example https://ridedesk-api-123456789.us-central1.run.app),
+# PROXY_SECRET and NGINX_RESOLVER (from 15-resolver.envsh) come from the
+# environment; nothing else is substituted.
+server {
+    listen ${PORT};
+    server_name _;
+    root /usr/share/nginx/html;
+    server_tokens off;
+    # Cloud Run's front end terminates TLS, so keep redirects relative.
+    absolute_redirect off;
+
+    include /etc/nginx/ridedesk/security-headers.conf;
+
+    # The API. Never served from disk or by the dashboard fallback: proxied, so
+    # the browser sees one origin. The session cookie stays first-party, the
+    # dashboard needs no CORS, and the widget calls /v1 on the origin it was
+    # loaded from. Host becomes the API's own host, which Cloud Run routes on,
+    # so the API lists this site's origin in RIDEDESK_OWNER_ORIGINS.
+    # Re-resolve the API's address while running, instead of once at start:
+    # Google's front-end addresses can change over a long-lived instance.
+    resolver ${NGINX_RESOLVER} valid=60s ipv6=off;
+
+    # The API. ^~ so no regex location (the hashed-file one below) can take a
+    # /v1 path. Never served from disk or by the dashboard fallback: proxied, so
+    # the browser sees one origin. The session cookie stays first-party, the
+    # dashboard needs no CORS, and the widget calls /v1 on the origin it was
+    # loaded from. Host becomes the API's own host, which Cloud Run routes on,
+    # so the API lists this site's origin in RIDEDESK_OWNER_ORIGINS.
+    location ^~ /v1/ {
+        # A variable makes nginx resolve the name per request (through the
+        # resolver above); with no URI part, the request path passes unchanged.
+        set $api_upstream "${API_UPSTREAM}";
+        proxy_pass $api_upstream;
+        proxy_set_header Host $proxy_host;
+        # Verify the API's certificate, by name, against the system CA bundle.
+        proxy_ssl_server_name on;
+        proxy_ssl_verify on;
+        proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
+        proxy_ssl_verify_depth 3;
+        # Passed on as received. The API's front end then appends this proxy's
+        # address, so the client is the second entry from the right
+        # (RIDEDESK_TRUSTED_PROXY_HOPS=2).
+        proxy_set_header X-Forwarded-For $http_x_forwarded_for;
+        # Tells the API this request came through here, so it trusts every hop.
+        # Replaces any value the client sent.
+        proxy_set_header X-RideDesk-Proxy "${PROXY_SECRET}";
+        proxy_http_version 1.1;
+        proxy_read_timeout 60s;
+        client_max_body_size 1m;
+    }
+
+    # The booking widget, loaded by businesses' websites as an ES module, which
+    # browsers fetch in CORS mode. A short cache so a new release reaches every
+    # site within minutes.
+    location = /ridedesk-widget.js {
+        include /etc/nginx/ridedesk/security-headers.conf;
+        add_header Access-Control-Allow-Origin "*" always;
+        add_header Cross-Origin-Resource-Policy "cross-origin" always;
+        add_header Cache-Control "public, max-age=300" always;
+    }
+
+    # Build files with a content hash in the name never change.
+    location ~ "-[A-Za-z0-9_-]{8}\.(?:js|css)$" {
+        include /etc/nginx/ridedesk/security-headers.conf;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+        try_files $uri =404;
+    }
+
+    # The dashboard: any other path is a client-side route, so it gets
+    # index.html, which is never cached so a release shows up on next load.
+    location / {
+        include /etc/nginx/ridedesk/security-headers.conf;
+        add_header Cache-Control "no-cache" always;
+        try_files $uri $uri/ /index.html;
+    }
+}

@@ -302,7 +302,7 @@ Subtasks:
 - [ ] Put the first results table in the README
 
 ### S-18: Production deploy
-Tier: Standard · Depends on: S-10, S-13, S-14 · Status: todo · Ticket: [Notion](https://app.notion.com/p/421cb0375bc881798d7ce875f54a3249) · PR: none
+Tier: Standard · Depends on: S-10, S-13, S-14 · Status: deploy-ready, PR open; live deploy waits on owner approval of the database host and a GCP project · Ticket: [Notion](https://app.notion.com/p/421cb0375bc881798d7ce875f54a3249) · PR: https://github.com/MalTarDesigns/ridedesk/pull/19
 Outcome: The API, dashboard and widget run in production, deployed by GitHub Actions, and every step is documented.
 
 Acceptance criteria:
@@ -313,11 +313,11 @@ Acceptance criteria:
 - S-18.AC-5: The Cloud Scheduler job for reminders is set up and has called the reminder endpoint once.
 
 Subtasks:
-- [ ] Write production Dockerfiles for the backend and the frontend
-- [ ] Decide the database host and get approval
-- [ ] Add the deploy workflow with secrets from GitHub environments
+- [x] Write production Dockerfiles for the backend and the frontend
+- [ ] Decide the database host and get approval (recommendation written in `docs/decisions/database-host.md`, awaiting approval)
+- [x] Add the deploy workflow with secrets from GitHub environments (switched off until `DEPLOY_ENABLED` is set)
 - [ ] Set up Cloud Run, the database, the scheduler and secrets (each behind approve-action)
-- [ ] Write `docs/deploy.md`
+- [x] Write `docs/deploy.md`
 
 ### S-19: Live embed on Justified Transport's site
 Tier: Standard · Depends on: S-18 · Status: blocked, waiting on Justin for the website URL and platform · Ticket: [Notion](https://app.notion.com/p/421cb0375bc8818e8b8ef81647f1e414) · PR: none

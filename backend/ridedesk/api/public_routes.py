@@ -26,6 +26,7 @@ from fastapi import FastAPI, Request, Response, status
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
+from ridedesk.client_ip import client_address
 from ridedesk.config.loader import resolve_config
 from ridedesk.models import Business
 from ridedesk.rate_limit import PublicLimits
@@ -69,11 +70,6 @@ class OriginCache:
         with self._lock:
             self._entries[business_id] = (now + self.ttl, origins)
         return origins
-
-
-def client_address(request: Request) -> str:
-    """The caller's address. Behind a proxy this is the proxy's (S-18 sets that up)."""
-    return request.client.host if request.client else "unknown"
 
 
 def _load_origins(app: FastAPI) -> Callable[[str], frozenset[str]]:

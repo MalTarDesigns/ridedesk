@@ -1,0 +1,134 @@
+name: Deploy
+
+# Deploys the API, then the dashboard and widget, to Cloud Run on every merge to
+# main. Setup is in docs/deploy.md.
+#
+# Switched off until production is configured: the job runs only when the
+# repository variable DEPLOY_ENABLED is "true", so merges before then show the
+# deploy as skipped instead of failed. It is a repository variable because
+# environment variables cannot be read in a job-level `if`. Every other id comes
+# from the `production` environment's variables. App secrets live in Secret
+# Manager and are attached to the service once, so this workflow never sees one.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  backend:
+    if: vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    permissions:
+      contents: read
+      id-token: write  # Workload Identity Federation, no service account keys
+    env:
+      REGION: ${{ vars.GCP_REGION }}
+      SERVICE: ${{ vars.CLOUD_RUN_SERVICE }}
+      MIGRATE_JOB: ${{ vars.MIGRATE_JOB }}
+      RELEASE_COMMAND: alembic upgrade head && python -m ridedesk.cli check-configs
+      IMAGE: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.GCP_ARTIFACT_REPO }}/backend:${{ github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093  # v3.0.0
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db  # v3.0.1
+
+      - name: Build and push the image
+        run: |
+          gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
+          docker build -f backend/Dockerfile.prod -t "$IMAGE" backend
+          docker push "$IMAGE"
+
+      # The old revision keeps serving while this runs, so migrations must stay
+      # backward compatible with it (add first, remove in a later release).
+      # check-configs then validates every business's stored config against this
+      # release's schema and exits 1 if any fails, which fails the job and stops
+      # the deploy before the new API takes traffic.
+      - name: Run the migrations and check every business config
+        run: |
+          gcloud run jobs update "$MIGRATE_JOB" --image "$IMAGE" --region "$REGION" \
+            --command sh --args="-c,$RELEASE_COMMAND" --quiet
+          gcloud run jobs execute "$MIGRATE_JOB" --region "$REGION" --wait
+
+      # The new revision gets no traffic until its health check passes on the
+      # tagged URL; then all traffic moves to it. A failure leaves the old one serving.
+      - name: Deploy the API without traffic
+        run: |
+          gcloud run deploy "$SERVICE" --image "$IMAGE" --region "$REGION" \
+            --no-traffic --tag candidate --quiet
+
+      - name: Check the new revision's health endpoint
+        run: |
+          url=$(gcloud run services describe "$SERVICE" --region "$REGION" --format json \
+            | jq -r '.status.traffic[] | select(.tag == "candidate") | .url')
+          curl --fail --silent --show-error --retry 5 --retry-delay 3 --retry-all-errors "$url/v1/health"
+
+      - name: Send all traffic to the new revision
+        run: gcloud run services update-traffic "$SERVICE" --region "$REGION" --to-latest --quiet
+
+  # The dashboard and the widget. After the API, so the /v1 it proxies to
+  # already has this commit's routes.
+  web:
+    needs: backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      REGION: ${{ vars.GCP_REGION }}
+      SERVICE: ${{ vars.CLOUD_RUN_WEB_SERVICE }}
+      WEB_SA: ${{ vars.CLOUD_RUN_WEB_SA }}
+      IMAGE: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.GCP_ARTIFACT_REPO }}/web:${{ github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093  # v3.0.0
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db  # v3.0.1
+
+      - name: Build and push the image
+        run: |
+          gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
+          docker build -f frontend/Dockerfile.prod -t "$IMAGE" frontend
+          docker push "$IMAGE"
+
+      # Runs as its own service account, which has no roles: nginx needs none.
+      - name: Deploy the dashboard and widget without traffic
+        run: |
+          gcloud run deploy "$SERVICE" --image "$IMAGE" --region "$REGION" \
+            --service-account "$WEB_SA" --no-traffic --tag candidate --quiet
+
+      - name: Check the new revision's dashboard and /v1 proxy
+        run: |
+          url=$(gcloud run services describe "$SERVICE" --region "$REGION" --format json \
+            | jq -r '.status.traffic[] | select(.tag == "candidate") | .url')
+          curl --fail --silent --show-error --retry 5 --retry-delay 3 --retry-all-errors -o /dev/null "$url/"
+          curl --fail --silent --show-error "$url/v1/health"
+
+      - name: Send all traffic to the new revision
+        run: gcloud run services update-traffic "$SERVICE" --region "$REGION" --to-latest --quiet

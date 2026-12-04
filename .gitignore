@@ -18,3 +18,6 @@ tmp/
 .vscode/
 .idea/
 .DS_Store
+
+# Agent runtime memory
+.claude/agent-memory/

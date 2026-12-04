@@ -1,5 +1,5 @@
 # Development image: the Angular dev server, which proxies /v1 to the backend.
-# A production image (static files behind a web server) comes with S-18.
+# Production uses Dockerfile.prod (static files behind nginx, S-18).
 FROM node:24-slim
 
 ENV NG_CLI_ANALYTICS=false
