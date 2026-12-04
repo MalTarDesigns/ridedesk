@@ -4,8 +4,7 @@ For a Loom recording. Record the dashboard in a phone-sized window (375px wide) 
 
 ## Before you record
 
-- Run the app locally (README, "Run it locally") and seed the demo business with `seed-demo`.
-- Have three things ready: one online request waiting in the inbox (book it through the widget beforehand), one confirmed ride with no driver, picking up within the next 24 hours (so the "Needs a driver" badge shows), and one driver added in Settings.
+- Run the app locally (README, "Run it locally") and seed the demo business with `seed-demo --sample-data`. That provides what the script needs: online requests waiting in the inbox, a confirmed ride with no driver picking up within the next 24 hours (so the "Needs a driver" badge shows), drivers in Settings, and last week's rides for the report. [`testing-guide.md`](testing-guide.md) lists everything it adds. Seed shortly before recording, because the no-driver ride is placed about 20 hours ahead of the seed. Set the Anthropic variables (the `RIDEDESK_LLM_PROVIDER` point below) before seeding, so the inbox drafts are real Claude output. Drafts seeded with the default stand-in model are canned text: never present them as Claude's work.
 - Have this note ready to paste or dictate: `Mr. Smith, JFK pickup Fri 9pm, 4 people, Escalade`.
 - Set `RIDEDESK_LLM_PROVIDER=anthropic` and `RIDEDESK_ANTHROPIC_API_KEY` on the backend. With the default mock, quick-add takes the fallback path and the AI log shows only failed calls.
 - Turn off notifications. Close other tabs.
