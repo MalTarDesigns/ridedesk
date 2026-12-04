@@ -11,5 +11,10 @@ import { SETTINGS_SECTIONS } from './settings-sections';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class SettingsShell {
-  protected readonly sections = [...SETTINGS_SECTIONS, { path: 'drivers', label: 'Drivers' }];
+  protected readonly sections = [
+    ...SETTINGS_SECTIONS,
+    { path: 'drivers', label: 'Drivers' },
+    // An owner tool rather than a setting, kept here so the top bar stays at five tabs.
+    { path: 'ai-log', label: 'AI log' },
+  ];
 }

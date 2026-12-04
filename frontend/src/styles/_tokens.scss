@@ -59,6 +59,7 @@ $breakpoint-lg: 64rem;
 
   // Type
   --rd-font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --rd-font-family-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   --rd-font-size-xs: #{0.75 * $unit};
   --rd-font-size-sm: #{0.875 * $unit};
   --rd-font-size-md: #{1 * $unit};
@@ -77,4 +78,5 @@ $breakpoint-lg: 64rem;
   --rd-touch-target: #{2.75 * $unit}; // 44px, the smallest comfortable tap area
   --rd-content-max-width: #{60 * $unit};
   --rd-form-max-width: #{24 * $unit};
+  --rd-code-max-height: #{20 * $unit}; // long prompts scroll inside their block
 }

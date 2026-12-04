@@ -1,0 +1,60 @@
+<!-- The list's filters and page came along in the query string; keep them. -->
+<a mat-button routerLink="/settings/ai-log" queryParamsHandling="preserve" class="back">
+  Back to the AI log
+</a>
+
+@let s = state();
+@switch (s.status) {
+  @case ('loading') {
+    <mat-spinner class="rd-spinner" diameter="40" aria-label="Loading the AI call" />
+  }
+  @case ('error') {
+    <div class="rd-notice" role="alert">
+      <p>This AI call could not be loaded. It may not exist, or the connection dropped.</p>
+    </div>
+  }
+  @case ('done') {
+    @if (view(); as v) {
+      <article>
+        <header>
+          <h2>{{ v.purpose }}</h2>
+          <p class="when">{{ v.when }}</p>
+          <span class="rd-tag" [attr.data-tone]="v.ok ? 'success' : 'warning'">{{ v.status }}</span>
+        </header>
+
+        <section aria-labelledby="facts-title">
+          <h3 id="facts-title">Usage</h3>
+          <dl class="rows">
+            @for (fact of v.facts; track fact.label) {
+              <div>
+                <dt>{{ fact.label }}</dt>
+                <dd>{{ fact.value }}</dd>
+              </div>
+            }
+          </dl>
+          @if (v.error) {
+            <p class="error">{{ v.error }}</p>
+          }
+        </section>
+
+        <section aria-labelledby="request-title">
+          <h3 id="request-title">Request</h3>
+          <p class="note">Holds customer details. Only you can see it.</p>
+          <h4>User prompt</h4>
+          <pre role="region" tabindex="0" aria-label="User prompt">{{ v.user }}</pre>
+          <h4>System prompt</h4>
+          <pre role="region" tabindex="0" aria-label="System prompt">{{ v.system }}</pre>
+        </section>
+
+        <section aria-labelledby="reply-title">
+          <h3 id="reply-title">Reply</h3>
+          @if (v.output !== null) {
+            <pre role="region" tabindex="0" aria-label="Reply">{{ v.output }}</pre>
+          } @else {
+            <p class="note">No reply came back.</p>
+          }
+        </section>
+      </article>
+    }
+  }
+}

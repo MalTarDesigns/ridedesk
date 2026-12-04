@@ -91,6 +91,10 @@ test('the owner logs in and sees his bookings in the list, the calendar and the 
     month: 'long',
     timeZone: 'UTC',
   });
+  // Wait for the calendar itself: right after the tab click the list's own
+  // heading can still be on screen, and reading it would wrongly page ahead.
+  await expect(page).toHaveURL(/\/calendar$/);
+  await expect(page.getByRole('button', { name: 'Next month' })).toBeVisible();
   // Bookings near the end of the month can fall in the next one.
   const title = page.getByRole('heading', { level: 1 });
   if (!(await title.textContent())?.includes(monthName)) {

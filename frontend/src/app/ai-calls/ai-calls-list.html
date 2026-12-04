@@ -1,0 +1,102 @@
+<h2>AI log</h2>
+<p class="intro">Every request RideDesk sent to the AI, newest first, with what it cost.</p>
+
+<div class="filters">
+  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-label>Purpose</mat-label>
+    <mat-select [value]="purpose() ?? ''" (selectionChange)="filter('purpose', $event.value)">
+      <mat-option value="">All</mat-option>
+      @for (option of purposes; track option.key) {
+        <mat-option [value]="option.key">{{ option.label }}</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-label>Status</mat-label>
+    <mat-select [value]="status() ?? ''" (selectionChange)="filter('status', $event.value)">
+      <mat-option value="">All</mat-option>
+      @for (option of statuses; track option.key) {
+        <mat-option [value]="option.key">{{ option.label }}</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+</div>
+
+@let s = state();
+@switch (s.status) {
+  @case ('loading') {
+    <mat-spinner class="rd-spinner" diameter="40" aria-label="Loading AI calls" />
+  }
+  @case ('error') {
+    <div class="rd-notice" role="alert">
+      <p>Could not load the AI calls. Try again.</p>
+      <button mat-stroked-button type="button" (click)="retry()">Try again</button>
+    </div>
+  }
+  @case ('done') {
+    @if (view(); as v) {
+      @if (v.total) {
+        <p class="range" role="status">{{ v.from }} to {{ v.to }} of {{ v.total }}</p>
+      }
+      <ul class="list" aria-label="AI calls">
+        @for (call of v.calls; track call.id) {
+          <li>
+            <a
+              class="card"
+              [routerLink]="['/settings/ai-log', call.id]"
+              queryParamsHandling="preserve"
+            >
+              <span class="top">
+                <span class="purpose">{{ call.purpose }}</span>
+                <span class="rd-tag" [attr.data-tone]="call.ok ? 'success' : 'warning'">
+                  {{ call.status }}
+                </span>
+              </span>
+              <span class="when">{{ call.when }}</span>
+              <dl class="facts">
+                <div>
+                  <dt>Model</dt>
+                  <dd>{{ call.model }}</dd>
+                </div>
+                <div>
+                  <dt>Tokens</dt>
+                  <dd>{{ call.tokens }}</dd>
+                </div>
+                <div>
+                  <dt>Latency</dt>
+                  <dd>{{ call.latency }}</dd>
+                </div>
+                <div>
+                  <dt>Cost</dt>
+                  <dd>{{ call.cost }}</dd>
+                </div>
+              </dl>
+            </a>
+          </li>
+        } @empty {
+          <li class="rd-notice">No AI calls match. Each request the AI reads shows up here.</li>
+        }
+      </ul>
+      @if (v.newer !== null || v.older !== null) {
+        <nav class="pages" aria-label="Pages of AI calls">
+          <button
+            mat-stroked-button
+            type="button"
+            [disabled]="v.newer === null"
+            (click)="goTo(v.newer ?? 0)"
+          >
+            Newer
+          </button>
+          <button
+            mat-stroked-button
+            type="button"
+            [disabled]="v.older === null"
+            (click)="goTo(v.older ?? 0)"
+          >
+            Older
+          </button>
+        </nav>
+      }
+    }
+  }
+}

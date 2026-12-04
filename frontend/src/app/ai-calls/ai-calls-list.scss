@@ -1,0 +1,116 @@
+@use 'tokens';
+
+h2 {
+  font-size: var(--rd-font-size-lg);
+}
+
+.intro {
+  margin: var(--rd-space-1) 0 var(--rd-space-4);
+  color: var(--rd-color-text-muted);
+  font-size: var(--rd-font-size-sm);
+}
+
+.filters {
+  display: grid;
+  gap: var(--rd-space-3);
+  margin-bottom: var(--rd-space-4);
+}
+
+.range {
+  margin: 0 0 var(--rd-space-2);
+  color: var(--rd-color-text-muted);
+  font-size: var(--rd-font-size-sm);
+}
+
+.list {
+  display: grid;
+  gap: var(--rd-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  display: grid;
+  gap: var(--rd-space-1);
+  min-height: var(--rd-touch-target);
+  padding: var(--rd-space-3) var(--rd-space-4);
+  border: var(--rd-border-width) solid var(--rd-color-border);
+  border-radius: var(--rd-radius-md);
+  background: var(--rd-color-surface);
+  color: inherit;
+  text-decoration: none;
+
+  &:hover {
+    box-shadow: var(--rd-shadow-1);
+  }
+
+  &:focus-visible {
+    outline: calc(var(--rd-border-width) * 2) solid var(--rd-color-primary);
+    outline-offset: calc(var(--rd-border-width) * 2);
+  }
+}
+
+.top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--rd-space-2);
+}
+
+.purpose {
+  font-weight: var(--rd-font-weight-bold);
+}
+
+.when {
+  font-size: var(--rd-font-size-sm);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--rd-space-1) var(--rd-space-3);
+  margin: var(--rd-space-1) 0 0;
+  font-size: var(--rd-font-size-sm);
+
+  dt {
+    color: var(--rd-color-text-muted);
+    font-size: var(--rd-font-size-xs);
+  }
+
+  dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+.pages {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--rd-space-3);
+  margin-top: var(--rd-space-4);
+
+  button {
+    min-height: var(--rd-touch-target);
+  }
+}
+
+@media (min-width: tokens.$breakpoint-md) {
+  .filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .facts {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: tokens.$breakpoint-lg) {
+  .list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

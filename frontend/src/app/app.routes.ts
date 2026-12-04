@@ -68,6 +68,16 @@ export const routes: Routes = [
             loadComponent: () =>
               import('./drivers/drivers-settings').then((m) => m.DriversSettings),
           },
+          {
+            path: 'ai-log',
+            title: 'AI log | Settings | RideDesk',
+            loadComponent: () => import('./ai-calls/ai-calls-list').then((m) => m.AiCallsList),
+          },
+          {
+            path: 'ai-log/:id',
+            title: 'AI call | Settings | RideDesk',
+            loadComponent: () => import('./ai-calls/ai-call-detail').then((m) => m.AiCallDetail),
+          },
         ],
       },
     ],

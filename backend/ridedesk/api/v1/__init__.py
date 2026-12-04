@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 
 from ridedesk.api.v1 import (
+    ai_calls,
     auth,
     bookings,
     drivers,
@@ -34,3 +35,4 @@ router.include_router(webhooks.router)
 router.include_router(reminders.router)
 router.include_router(jobs.router)
 router.include_router(reports.router)
+router.include_router(ai_calls.router)
