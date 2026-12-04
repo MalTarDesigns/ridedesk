@@ -241,7 +241,7 @@ Subtasks:
 - [x] Document the Stripe test-mode setup in the README
 
 ### S-14: Day-before reminders
-Tier: Standard · Depends on: S-11 · Status: todo · Ticket: [Notion](https://app.notion.com/p/421cb0375bc88170a085fc34f153d75a) · PR: none
+Tier: Standard · Depends on: S-11 · Status: in progress (PR open) · Ticket: [Notion](https://app.notion.com/p/421cb0375bc88170a085fc34f153d75a) · PR: https://github.com/MalTarDesigns/ridedesk/pull/15
 Outcome: Customers get a reminder the day before their ride, approved by the owner at first and automatic once he turns that on.
 
 Acceptance criteria:
@@ -251,10 +251,10 @@ Acceptance criteria:
 - S-14.AC-4: The job runs from an HTTP endpoint guarded by a secret, so Cloud Scheduler can call it in production.
 
 Subtasks:
-- [ ] Add the reminder job and its endpoint
-- [ ] Add the approval or auto-send setting
-- [ ] Add idempotency on reminders
-- [ ] Add tests
+- [x] Add the reminder job and its endpoint
+- [x] Add the approval or auto-send setting
+- [x] Add idempotency on reminders
+- [x] Add tests
 
 ### S-15: Weekly report
 Tier: Standard · Depends on: S-12 · Status: todo · Ticket: [Notion](https://app.notion.com/p/421cb0375bc88189bc84db360c4213df) · PR: none

@@ -16,6 +16,7 @@ import { ViewState, customerName } from '../bookings/booking';
 import { toViewState } from '../bookings/load-state';
 import { AuthService } from '../core/auth.service';
 import { InboxApi, InboxItem } from './inbox-api';
+import { ReminderQueue } from '../reminders/reminder-queue';
 import { RequestCard } from './request-card';
 import { Outcome, outcomeMessage } from './request-actions';
 
@@ -25,10 +26,10 @@ interface Inbox {
   form: FormField[] | null;
 }
 
-/** Online requests waiting for the owner, soonest pickup first. */
+/** Online requests waiting for the owner, soonest pickup first, then the reminders to approve. */
 @Component({
   selector: 'app-inbox-page',
-  imports: [RequestCard, MatButtonModule, MatProgressSpinnerModule],
+  imports: [RequestCard, ReminderQueue, MatButtonModule, MatProgressSpinnerModule],
   templateUrl: './inbox-page.html',
   styleUrl: './inbox-page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

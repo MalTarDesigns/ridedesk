@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import DateTime, ForeignKey, Index, String, Text
+from sqlalchemy import DateTime, ForeignKey, Index, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ridedesk.db import Base, TenantMixin, TimestampMixin, one_of
@@ -19,8 +19,10 @@ class RecipientKind(StrEnum):
 
 
 class MessageStatus(StrEnum):
+    PENDING = "pending"  # written, waiting for the owner to approve it (reminders)
     SENT = "sent"
     FAILED = "failed"
+    SKIPPED = "skipped"  # the owner chose not to send it
 
 
 class Message(TenantMixin, TimestampMixin, Base):
@@ -35,6 +37,14 @@ class Message(TenantMixin, TimestampMixin, Base):
         # inside one business, so one composite index replaces the mixin's.
         # booking_id leads so the cascade from a deleted booking uses it too.
         Index("ix_messages_booking_id_business_id", "booking_id", "business_id"),
+        # A ride gets one reminder at most, however often or concurrently the
+        # reminder job runs.
+        Index(
+            "uq_messages_one_reminder_per_booking",
+            "booking_id",
+            unique=True,
+            postgresql_where=text("type = 'reminder'"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)

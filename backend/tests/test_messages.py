@@ -24,7 +24,14 @@ from ridedesk.messages import (
     send_booking_confirmation,
     send_driver_details,
 )
-from ridedesk.models import Booking, BookingStatus, Business, Channel, Message
+from ridedesk.models import (
+    Booking,
+    BookingStatus,
+    Business,
+    Channel,
+    Message,
+    OnlinePaymentLink,
+)
 from ridedesk.payments import booking_number
 from ridedesk.templates import STANDARD_VARIABLES
 from tests.factories import minimal_config, suite_settings
@@ -492,3 +499,10 @@ def test_only_a_sent_confirmation_creates_a_payment_link(
     assert "https://pay.example.test/mock-pay-" in confirmation.body
     assert "Card: a payment link is added when sent." in preview
     assert "pay.example.test" not in preview
+    # The link row names the message that carried it (S-14), so a message's own
+    # links can be turned off without touching the booking's other links.
+    session.expire_all()
+    [link] = session.scalars(
+        select(OnlinePaymentLink).where(OnlinePaymentLink.booking_id == booking.id)
+    )
+    assert link.message_id == confirmation.id

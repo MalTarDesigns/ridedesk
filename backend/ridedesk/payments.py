@@ -322,8 +322,9 @@ def deactivate_links(
     business_id: uuid.UUID,
     booking_id: uuid.UUID | None = None,
     method: str | None = None,
+    message_id: uuid.UUID | None = None,
 ) -> None:
-    """Turn off the business's active links, for one booking or one method. The caller commits.
+    """Turn off the business's active links, for one booking, method or message. The caller commits.
 
     A link the provider could not turn off stays active and is logged, so a
     later call tries it again.
@@ -335,6 +336,8 @@ def deactivate_links(
         query = query.where(OnlinePaymentLink.booking_id == booking_id)
     if method is not None:
         query = query.where(OnlinePaymentLink.method == method)
+    if message_id is not None:
+        query = query.where(OnlinePaymentLink.message_id == message_id)
     for link in session.scalars(query):
         try:
             payments.deactivate_link(link.provider_reference)

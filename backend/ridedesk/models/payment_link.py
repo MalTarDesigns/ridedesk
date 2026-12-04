@@ -36,3 +36,9 @@ class OnlinePaymentLink(TenantMixin, TimestampMixin, Base):
     # The provider's id for the payment made through the link (Stripe's pi_...),
     # set when it is paid. Refunds and disputes name it.
     provider_payment_id: Mapped[str | None] = mapped_column(String(255), index=True)
+    # The message whose text carries the link (S-14), so that message's links can
+    # be turned off alone, for example when the owner skips a reminder. Null for
+    # a link whose message was never stored.
+    message_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("messages.id", ondelete="SET NULL"), index=True
+    )

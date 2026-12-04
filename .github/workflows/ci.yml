@@ -103,6 +103,9 @@ jobs:
       RIDEDESK_CORS_DEV_ORIGINS: '["http://127.0.0.1:4300"]'
       # Test-only password for the seeded demo owner, not a secret.
       E2E_OWNER_PASSWORD: e2e-demo-password
+      # Test-only job secret: the backend checks it and the reminders test sends it.
+      RIDEDESK_JOB_SECRET: e2e-job-secret
+      E2E_JOB_SECRET: e2e-job-secret
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0

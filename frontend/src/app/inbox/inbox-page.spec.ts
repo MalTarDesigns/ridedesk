@@ -9,13 +9,15 @@ import { InboxPage } from './inbox-page';
 describe('InboxPage', () => {
   let http: HttpTestingController;
 
-  async function render() {
+  async function render(reminders: unknown[] = []) {
     TestBed.configureTestingModule({
       providers: [...dashboardProviders(), { provide: Clipboard, useValue: { copy: () => true } }],
     });
     http = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(InboxPage);
     await fixture.whenStable();
+    // The reminders section loads on its own; its own spec covers it.
+    http.expectOne('/v1/businesses/b-1/reminders').flush(reminders);
     return fixture;
   }
 
@@ -56,6 +58,27 @@ describe('InboxPage', () => {
       'Ada Lovelace: request approved. Confirmation sent.',
     );
     expect(document.activeElement).toBe(fixture.nativeElement.querySelector('h1'));
+  });
+
+  it('shows the reminders to approve below the requests', async () => {
+    const fixture = await render([
+      {
+        id: 'r-1',
+        booking_id: 'k-9',
+        pickup_at: '2026-12-05T15:00:00Z',
+        recipient: 'ada@example.com',
+        subject: 'Reminder: your ride on Sat 5 Dec 2026, 10:00 AM',
+        body: 'Hi Ada.',
+        created_at: '2026-12-04T15:00:00Z',
+      },
+    ]);
+    load([]);
+    await fixture.whenStable();
+
+    const section: HTMLElement = fixture.nativeElement.querySelector('app-reminder-queue section');
+    expect(section.querySelector('h2')!.textContent).toBe('Reminders to approve');
+    expect(section.textContent).toContain('To ada@example.com');
+    expect(fixture.nativeElement.textContent).toContain('No requests waiting');
   });
 
   it('offers a retry when the inbox cannot be loaded', async () => {

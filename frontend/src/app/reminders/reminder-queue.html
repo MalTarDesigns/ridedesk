@@ -1,0 +1,65 @@
+<section aria-labelledby="reminders-title">
+  <h2 #heading id="reminders-title" tabindex="-1">Reminders to approve</h2>
+  <p class="intro">Reminders for upcoming rides wait here until you send or skip them.</p>
+
+  <p class="notice" role="status">{{ notice() }}</p>
+
+  @let s = state();
+  @switch (s.status) {
+    @case ('loading') {
+      <mat-spinner class="rd-spinner" diameter="40" aria-label="Loading reminders" />
+    }
+    @case ('error') {
+      <div class="rd-notice" role="alert">
+        <p>{{ s.message }}</p>
+        <button mat-stroked-button type="button" (click)="retry()">Try again</button>
+      </div>
+    }
+    @case ('done') {
+      <ul class="list" aria-label="Reminders to approve">
+        @for (reminder of reminders(); track reminder.id) {
+          <li
+            class="card"
+            tabindex="-1"
+            [id]="'reminder-card-' + reminder.id"
+            [attr.aria-labelledby]="'reminder-' + reminder.id"
+          >
+            <p class="when" [id]="'reminder-' + reminder.id">Ride {{ reminder.when }}</p>
+            <p class="to">To {{ reminder.recipient }}</p>
+            <div class="message">
+              @if (reminder.subject) {
+                <p class="subject">{{ reminder.subject }}</p>
+              }
+              <p class="body">{{ reminder.body }}</p>
+            </div>
+            @if (cardErrors()[reminder.id]; as error) {
+              <p class="error" role="alert">{{ error }}</p>
+            }
+            <div class="actions">
+              <button
+                mat-flat-button
+                type="button"
+                [disabled]="busy().has(reminder.id)"
+                (click)="act(reminder, 'approve')"
+              >
+                Send
+              </button>
+              <button
+                mat-stroked-button
+                type="button"
+                [disabled]="busy().has(reminder.id)"
+                (click)="act(reminder, 'skip')"
+              >
+                Skip
+              </button>
+            </div>
+          </li>
+        } @empty {
+          <li class="rd-notice">
+            No reminders waiting. Reminders for upcoming rides show up here.
+          </li>
+        }
+      </ul>
+    }
+  }
+</section>
