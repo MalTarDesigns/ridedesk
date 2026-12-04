@@ -1,4 +1,5 @@
 import { Page, expect, test } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 
 // The seed-demo owner, the same one login-and-list.spec.ts uses.
 const EMAIL = process.env['E2E_OWNER_EMAIL'] ?? 'owner@example.com';
@@ -123,6 +124,15 @@ test('the owner reads a week, moves between weeks, and the report survives a fai
   await expect(page.getByRole('region', { name: 'Collected' })).toBeVisible();
   await snap(page, 'report');
 
+  // The PDF export is the same week, downloaded with the owner's cookie.
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('link', { name: 'Download PDF' }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe(`weekly-report-${WEEK}.pdf`);
+  const pdf = await readFile(await download.path());
+  expect(pdf.subarray(0, 4).toString()).toBe('%PDF');
+
   // The mock adapter has no reply queued, so the AI call fails: the report stays.
   await page.getByRole('button', { name: 'Write a summary' }).click();
   const summary = page.getByRole('region', { name: 'Summary' });
@@ -145,7 +155,7 @@ test('the owner reads a week, moves between weeks, and the report survives a fai
   await snap(page, 'this-week');
 
   // Every control is a comfortable tap, and nothing is wider than the phone.
-  for (const name of ['Previous week', 'Next week']) {
+  for (const name of ['Previous week', 'Next week', 'Download PDF']) {
     const box = await page.getByRole('link', { name }).boundingBox();
     expect(box!.height).toBeGreaterThanOrEqual(44);
   }

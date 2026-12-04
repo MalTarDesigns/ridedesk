@@ -20,6 +20,10 @@ h1 {
   }
 }
 
+.export {
+  min-height: var(--rd-touch-target);
+}
+
 .range {
   margin: 0;
   font-weight: var(--rd-font-weight-medium);

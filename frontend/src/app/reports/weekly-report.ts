@@ -62,6 +62,8 @@ export class WeeklyReportPage {
     const report = this.shown();
     if (!report) return null;
     return {
+      // The shown week, like the range beside it, even while the next one loads.
+      pdfUrl: this.api.pdfUrl(this.owner()!.business_id, report.week),
       previousWeek: report.previous_week,
       nextWeek: report.next_week,
       range: `${formatDay(report.starts_on, { month: 'short', day: 'numeric' })} to ${formatDay(

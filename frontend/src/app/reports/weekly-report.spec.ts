@@ -123,6 +123,18 @@ describe('WeeklyReportPage', () => {
     expect(el().querySelector('.range')!.textContent).toContain('Dec 7 to Dec 13, 2026');
   });
 
+  it('offers the shown week as a PDF download, just below the week bar', async () => {
+    await render(aWeeklyReport(), '2026-W49');
+
+    const download = [...el().querySelectorAll<HTMLAnchorElement>('a')].find(
+      (a) => a.textContent?.trim() === 'Download PDF',
+    )!;
+    expect(download.getAttribute('href')).toBe(`${URL}/pdf?week=2026-W49`);
+    expect(download.hasAttribute('download')).toBe(true);
+    expect(download.closest('nav')).toBeNull();
+    expect(el().querySelector('nav.week')!.nextElementSibling).toBe(download);
+  });
+
   it('shows only the sections the business config lists', async () => {
     await render(aWeeklyReport({ metrics: ['bookings', 'revenue'] }));
 

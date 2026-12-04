@@ -14,16 +14,20 @@ import hmac
 import secrets
 import threading
 import uuid
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
 from urllib.parse import urlsplit
 
-from fastapi import Cookie, Depends, HTTPException, Request, status
+from fastapi import Cookie, Depends, HTTPException, Request, Response, status
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from ridedesk.db import get_session
 from ridedesk.models import Business, Owner, OwnerSession
+
+# Owner responses: never stored by the browser cache or a shared cache.
+NO_STORE = "private, no-store"
 
 SESSION_COOKIE = "rd_session"
 # Long, because the owner runs the business from his phone and should not have
@@ -171,6 +175,8 @@ def is_same_origin(request: Request) -> bool:
 
 def get_current_owner(request: Request, owner: MaybeOwnerDep) -> Owner:
     """The logged-in owner, or 401. Every dashboard route depends on this."""
+    # Marked before any refusal, so a 401 or 404 is not stored either.
+    request.state.owner_route = True
     if owner is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not logged in")
     check_same_origin(request)
@@ -193,3 +199,19 @@ def get_owned_business_id(business_id: uuid.UUID, owner: OwnerDep) -> uuid.UUID:
 
 
 OwnedBusinessIdDep = Annotated[uuid.UUID, Depends(get_owned_business_id)]
+
+
+async def no_store_for_owners(
+    request: Request, call_next: Callable[[Request], Awaitable[Response]]
+) -> Response:
+    """`Cache-Control: private, no-store` on every response from an owner route.
+
+    Owner data must never sit in a browser cache or a CDN in front of the API
+    (Cloudflare caches a `.pdf` path by default, for one). The route is known
+    by its use of `get_current_owner`, so a new owner route is covered with no
+    list to keep up to date.
+    """
+    response = await call_next(request)
+    if getattr(request.state, "owner_route", False):
+        response.headers["Cache-Control"] = NO_STORE
+    return response
