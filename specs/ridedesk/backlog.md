@@ -257,7 +257,7 @@ Subtasks:
 - [x] Add tests
 
 ### S-15: Weekly report
-Tier: Standard · Depends on: S-12 · Status: todo · Ticket: [Notion](https://app.notion.com/p/421cb0375bc88189bc84db360c4213df) · PR: none
+Tier: Standard · Depends on: S-12 · Status: in review · Ticket: [Notion](https://app.notion.com/p/421cb0375bc88189bc84db360c4213df) · PR: [#16](https://github.com/MalTarDesigns/ridedesk/pull/16)
 Outcome: The owner sees each week's bookings, revenue and response time in the dashboard, which also gives the case study its numbers.
 
 Acceptance criteria:
@@ -266,10 +266,10 @@ Acceptance criteria:
 - S-15.AC-3: An optional plain-English summary from Claude sits at the top, and the report still renders when the AI call fails.
 
 Subtasks:
-- [ ] Add the report queries and endpoint
-- [ ] Build the report screen, mobile first
-- [ ] Add the optional AI summary behind the LLM adapter
-- [ ] Add seeded-data tests
+- [x] Add the report queries and endpoint
+- [x] Build the report screen, mobile first
+- [x] Add the optional AI summary behind the LLM adapter
+- [x] Add seeded-data tests
 
 ### S-16: Weekly report PDF export
 Tier: Fix · Depends on: S-15 · Status: todo · Ticket: [Notion](https://app.notion.com/p/421cb0375bc8810e8fe8d97240260c6c) · PR: none

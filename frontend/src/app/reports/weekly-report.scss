@@ -1,0 +1,151 @@
+@use 'tokens';
+
+:host {
+  display: grid;
+  gap: var(--rd-space-4);
+}
+
+h1 {
+  font-size: var(--rd-font-size-xl);
+}
+
+.week {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--rd-space-2);
+
+  a {
+    min-height: var(--rd-touch-target);
+  }
+}
+
+.range {
+  margin: 0;
+  font-weight: var(--rd-font-weight-medium);
+  text-align: center;
+}
+
+.this-week {
+  justify-self: center;
+  min-height: var(--rd-touch-target);
+}
+
+.grid {
+  display: grid;
+  gap: var(--rd-space-4);
+}
+
+.card {
+  display: grid;
+  align-content: start;
+  gap: var(--rd-space-2);
+  padding: var(--rd-space-4);
+  border: var(--rd-border-width) solid var(--rd-color-border);
+  border-radius: var(--rd-radius-md);
+  background: var(--rd-color-surface);
+
+  h2 {
+    font-size: var(--rd-font-size-md);
+  }
+
+  p {
+    margin: 0;
+  }
+}
+
+.summary {
+  background: var(--rd-color-primary-container);
+  color: var(--rd-color-on-primary-container);
+
+  button {
+    justify-self: start;
+    min-height: var(--rd-touch-target);
+  }
+
+  .muted {
+    color: inherit;
+  }
+}
+
+.figure {
+  font-size: var(--rd-font-size-xl);
+  font-weight: var(--rd-font-weight-bold);
+}
+
+.muted {
+  color: var(--rd-color-text-muted);
+  font-size: var(--rd-font-size-sm);
+}
+
+.rows {
+  display: grid;
+  gap: var(--rd-space-1);
+  margin: 0;
+
+  div {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--rd-space-4);
+  }
+
+  dt {
+    color: var(--rd-color-text-muted);
+  }
+
+  dd {
+    margin: 0;
+    text-align: right;
+  }
+}
+
+.days {
+  // Day, bar, count: the rows share the list's columns, so the bars line up.
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  gap: var(--rd-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: center;
+    font-size: var(--rd-font-size-sm);
+  }
+
+  .busiest {
+    font-weight: var(--rd-font-weight-bold);
+  }
+
+  .count {
+    display: flex;
+    align-items: center;
+    gap: var(--rd-space-1);
+  }
+}
+
+.bar {
+  block-size: var(--rd-space-2);
+  border-radius: var(--rd-radius-pill);
+  background: var(--rd-color-surface-muted);
+
+  span {
+    display: block;
+    block-size: 100%;
+    border-radius: inherit;
+    background: var(--rd-color-primary);
+  }
+}
+
+@media (min-width: tokens.$breakpoint-md) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .wide {
+    grid-column: 1 / -1;
+  }
+}

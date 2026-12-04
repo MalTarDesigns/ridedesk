@@ -29,6 +29,13 @@ header {
   white-space: nowrap;
 }
 
+// Five tabs fit a 375px phone only without Material's wide side padding, so
+// they start compact and get it back where there is room.
+.mat-mdc-tab-link {
+  min-width: var(--rd-touch-target);
+  padding-inline: var(--rd-space-2);
+}
+
 .content {
   max-width: var(--rd-content-max-width);
   margin-inline: auto;
@@ -36,6 +43,10 @@ header {
 }
 
 @media (min-width: tokens.$breakpoint-md) {
+  .mat-mdc-tab-link {
+    padding-inline: var(--rd-space-5);
+  }
+
   .content {
     padding: var(--rd-space-6);
   }

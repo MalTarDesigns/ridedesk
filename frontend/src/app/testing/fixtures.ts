@@ -3,6 +3,7 @@ import { Booking, Quote } from '../bookings/booking';
 import { PaymentSummary } from '../bookings/payment';
 import { Owner } from '../core/auth.service';
 import { Driver } from '../drivers/driver';
+import { WeeklyReport } from '../reports/report';
 
 export const OWNER: Owner = {
   email: 'owner@example.com',
@@ -99,6 +100,62 @@ export function aPaymentSummary(overrides: Partial<PaymentSummary> = {}): Paymen
       { key: 'zelle', display_name: 'Zelle', kind: 'manual', enabled: true, instant: true },
       { key: 'cash', display_name: 'Cash', kind: 'manual', enabled: true, instant: false },
       { key: 'check', display_name: 'Check', kind: 'manual', enabled: false, instant: false },
+    ],
+    ...overrides,
+  };
+}
+
+export function aWeeklyReport(overrides: Partial<WeeklyReport> = {}): WeeklyReport {
+  return {
+    week: '2026-W49',
+    previous_week: '2026-W48',
+    next_week: '2026-W50',
+    starts_on: '2026-11-30',
+    ends_on: '2026-12-06',
+    timezone: OWNER.timezone,
+    currency: 'USD',
+    metrics: [
+      'bookings',
+      'revenue',
+      'by_trip_type',
+      'by_payment_method',
+      'busiest_days',
+      'response_time',
+      'rides_per_driver',
+    ],
+    bookings: {
+      total: 5,
+      by_source: [
+        { source: 'online', bookings: 3 },
+        { source: 'phone', bookings: 2 },
+      ],
+    },
+    revenue: { estimated: '595.50', unpriced_bookings: 1 },
+    collected: {
+      total: '465.50',
+      by_method: [
+        { method: 'cash', name: 'Cash', amount: '295.50', refunded: '0.00' },
+        { method: 'zelle', name: 'Zelle', amount: '220.00', refunded: '0.00' },
+        { method: 'venmo', name: 'Venmo', amount: '-50.00', refunded: '50.00' },
+      ],
+    },
+    by_trip_type: [
+      { key: 'airport', label: 'Airport transfer', bookings: 2 },
+      { key: null, label: 'Not set', bookings: 3 },
+    ],
+    by_day: [
+      { date: '2026-11-30', bookings: 0 },
+      { date: '2026-12-01', bookings: 3 },
+      { date: '2026-12-02', bookings: 0 },
+      { date: '2026-12-03', bookings: 0 },
+      { date: '2026-12-04', bookings: 1 },
+      { date: '2026-12-05', bookings: 1 },
+      { date: '2026-12-06', bookings: 0 },
+    ],
+    response_time: { average_seconds: 3900, answered: 3, unanswered: 1 },
+    rides_per_driver: [
+      { driver_id: 'd1a2b3c4-0000-0000-0000-000000000001', name: 'Ali Khan', rides: 2 },
+      { driver_id: null, name: null, rides: 3 },
     ],
     ...overrides,
   };
