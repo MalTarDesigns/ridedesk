@@ -78,6 +78,35 @@ def test_a_trip_that_cannot_be_priced_names_what_is_missing(api: Api) -> None:
     ]
 
 
+def test_without_a_route_a_distance_trip_names_the_distance(api: Api) -> None:
+    api.without_routes()
+
+    response = quote(api, api.business(), dropoff=DROPOFF)
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == [
+        {
+            "loc": ["body", "distance"],
+            "msg": "We could not work out the distance. You can still send your request.",
+            "type": "value_error",
+        }
+    ]
+    # What went wrong upstream is for the log, not the customer.
+    assert "HTTP" not in response.text
+    assert "403" not in response.text
+    assert "maps service" not in response.text
+
+
+def test_without_a_route_an_hourly_trip_is_still_quoted(api: Api) -> None:
+    api.without_routes()
+
+    response = quote(api, api.business(), dropoff=DROPOFF, hours="3")
+
+    assert response.status_code == 200
+    assert rules(response) == ["hourly", "gratuity"]
+    assert response.json()["miles"] is None
+
+
 def test_an_unknown_vehicle_class_is_rejected(api: Api) -> None:
     response = quote(api, api.business(), vehicle_class="limo", dropoff=DROPOFF)
 

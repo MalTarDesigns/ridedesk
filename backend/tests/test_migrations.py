@@ -5,6 +5,7 @@ from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.exc import IntegrityError
 
 from ridedesk.db import Base
+from ridedesk.models import HOLDS_CALENDAR, BookingStatus
 
 
 def test_migrations_create_businesses(database_url: str) -> None:
@@ -31,16 +32,37 @@ def test_models_match_migrations(database_url: str) -> None:
 
 def test_bookings_have_one_index_for_a_business_calendar(database_url: str) -> None:
     # Bookings are always read per business and by pickup time, so one
-    # composite index serves both instead of two single-column ones.
+    # composite index serves both instead of two single-column ones. The
+    # availability check has its own small index over the bookings that hold
+    # the calendar.
     engine = create_engine(database_url)
     try:
         indexes = inspect(engine).get_indexes("bookings")
     finally:
         engine.dispose()
 
-    assert [(index["name"], index["column_names"]) for index in indexes] == [
-        ("ix_bookings_business_id_pickup_at", ["business_id", "pickup_at"])
+    assert sorted((index["name"], index["column_names"]) for index in indexes) == [
+        ("ix_bookings_business_id_pickup_at", ["business_id", "pickup_at"]),
+        ("ix_bookings_calendar_holds", ["business_id", "ride_ends_at"]),
     ]
+
+
+def test_the_calendar_holds_index_covers_exactly_the_holding_statuses(database_url: str) -> None:
+    engine = create_engine(database_url)
+    try:
+        with engine.connect() as conn:
+            definition = conn.execute(
+                text(
+                    "SELECT indexdef FROM pg_indexes WHERE indexname = 'ix_bookings_calendar_holds'"
+                )
+            ).scalar_one()
+    finally:
+        engine.dispose()
+
+    where = definition.split(" WHERE ", 1)[1]
+    assert {status.value for status in BookingStatus if f"'{status.value}'" in where} == {
+        status.value for status in HOLDS_CALENDAR
+    }
 
 
 @pytest.mark.parametrize(("column", "value"), [("source", "email"), ("status", "pending")])
@@ -61,8 +83,9 @@ def test_bookings_only_store_known_sources_and_statuses(
             conn.execute(
                 text(
                     "INSERT INTO bookings"
-                    " (id, business_id, source, status, pickup_at, fields, flags) VALUES"
-                    " (gen_random_uuid(), :business, :source, :status, now(), '{}', '[]')"
+                    " (id, business_id, source, status, pickup_at, ride_ends_at, fields, flags)"
+                    " VALUES (gen_random_uuid(), :business, :source, :status, now(),"
+                    " now() + interval '1 hour', '{}', '[]')"
                 ),
                 {"business": business, **values},
             )

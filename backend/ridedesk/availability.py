@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 from ridedesk.adapters.calendar import CalendarProvider
+from ridedesk.models import Booking
 
 # How long a ride holds the calendar when nothing longer is known.
 MINIMUM_RIDE = timedelta(hours=1)
@@ -38,3 +39,13 @@ def is_available(
 ) -> bool:
     start, end = window
     return calendar.is_free(calendar_id(business_id), start, end)
+
+
+def hold_window(booking: Booking, window: tuple[datetime, datetime]) -> None:
+    """Put the window just checked for availability on the booking.
+
+    The database calendar reads `pickup_at` and `ride_ends_at` back as the
+    booking's hold, so every write that creates or confirms a booking, or moves
+    its pickup, sets both from the window it checked, through this function.
+    """
+    booking.pickup_at, booking.ride_ends_at = window

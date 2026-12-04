@@ -26,8 +26,11 @@ class Settings(BaseSettings):
     verticals_dir: Path = Path(__file__).resolve().parent.parent / "verticals"
 
     # Which implementation backs each external service. "mock" needs no keys.
-    maps_provider: Literal["mock"] = "mock"
-    calendar_provider: Literal["mock"] = "mock"
+    # "google" prices by real driving distance and needs google_maps_api_key.
+    maps_provider: Literal["mock", "google"] = "mock"
+    # "database" reads availability from the bookings table, so it survives a
+    # restart. "mock" keeps events in memory, for tests.
+    calendar_provider: Literal["mock", "database"] = "database"
     email_provider: Literal["mock"] = "mock"
     sms_provider: Literal["mock"] = "mock"
     payments_provider: Literal["mock"] = "mock"
@@ -37,6 +40,9 @@ class Settings(BaseSettings):
     anthropic_api_key: SecretStr | None = None
     llm_model: str = "claude-sonnet-5-5"
     llm_timeout_seconds: float = 20.0
+
+    # Google Maps Platform key with the Routes API enabled.
+    google_maps_api_key: SecretStr | None = None
 
 
 @lru_cache

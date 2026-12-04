@@ -5,7 +5,7 @@ from fastapi import APIRouter, status
 from ridedesk.api.deps import AdaptersDep, BusinessDep, ConfigDep, unprocessable
 from ridedesk.booking_form import FormError
 from ridedesk.pricing import Quote
-from ridedesk.quoting import TripDetails, quote_trip
+from ridedesk.quoting import DISTANCE_UNKNOWN, TripDetails, quote_trip
 
 router = APIRouter(tags=["quotes"])
 
@@ -35,5 +35,10 @@ def create_quote(
             [(("body", key), message) for key, message in error.problems]
         ) from error
     if priced.quote is None:
-        raise unprocessable([(("body", key), priced.problem or "") for key in priced.missing])
+        raise unprocessable(
+            [
+                (("body", key), DISTANCE_UNKNOWN if key == "distance" else priced.problem or "")
+                for key in priced.missing
+            ]
+        )
     return QuoteOut(**priced.quote.model_dump(), miles=priced.route.miles if priced.route else None)

@@ -2,10 +2,11 @@
 
 A real provider joins by adding itself to its table in the registry. One whose
 settings are missing raises ProviderNotConfiguredError and is skipped, so live
-providers only run when their keys are set.
+providers only run when their keys are set. Providers are built with settings
+pointed at the test database, for those that keep their data there.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import Any
 
 import pytest
@@ -18,11 +19,15 @@ def implementations(table: dict[str, Callable[[Settings], Any]]) -> Any:
     names = sorted(table)
 
     @pytest.fixture(params=names, ids=names)
-    def build(request: pytest.FixtureRequest) -> Any:
+    def build(request: pytest.FixtureRequest) -> Iterator[Any]:
+        database_url = request.getfixturevalue("database_url")
         try:
-            return table[request.param](Settings())
+            provider = table[request.param](Settings(database_url=database_url))
         except registry.ProviderNotConfiguredError as missing:
             pytest.skip(f"{request.param} is not configured: {missing}")
+        yield provider
+        if close := getattr(provider, "close", None):
+            close()
 
     return build
 

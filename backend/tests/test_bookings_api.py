@@ -4,7 +4,14 @@ from decimal import Decimal
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from fastapi.testclient import TestClient
+from sqlalchemy import update
+from sqlalchemy.orm import Session
+
 from ridedesk.availability import calendar_id
+from ridedesk.main import create_app
+from ridedesk.models import Booking, BookingStatus
+from ridedesk.settings import Settings
 from tests.api_helpers import TIMEZONE, Api, api_config, local_noon
 
 FIELDS: dict[str, Any] = {
@@ -46,6 +53,8 @@ def test_a_valid_request_is_saved_as_requested(api: Api) -> None:
         tzinfo=ZoneInfo(TIMEZONE)
     )
     assert saved.driver_id is None
+    # No drop-off, so no route time: the ride holds the one hour minimum.
+    assert saved.ride_ends_at == saved.pickup_at + timedelta(hours=1)
 
 
 def test_source_and_response_timestamps_are_recorded(api: Api) -> None:
@@ -166,6 +175,33 @@ def test_an_hourly_ride_holds_the_billed_hours(api: Api) -> None:
     assert api.bookings(business) == []
 
 
+def test_the_database_calendar_is_held_by_confirmed_bookings_only(api: Api) -> None:
+    settings = Settings(
+        database_url=api.engine.url.render_as_string(hide_password=False),
+        verticals_dir=api.verticals_dir,
+        calendar_provider="database",
+    )
+    business = api.business()
+    with TestClient(create_app(settings)) as client:
+
+        def book_noon() -> int:
+            url = f"/v1/businesses/{business}/bookings"
+            status: int = client.post(url, json={"fields": FIELDS}).status_code
+            return status
+
+        assert book_noon() == 201
+        assert book_noon() == 201  # a request waiting for the owner holds nothing
+        first = api.bookings(business)[0]
+        with Session(api.engine) as session:
+            session.execute(
+                update(Booking).where(Booking.id == first.id).values(status=BookingStatus.CONFIRMED)
+            )
+            session.commit()
+
+        assert book_noon() == 409  # the confirmed booking holds its hour
+    assert len(api.bookings(business)) == 2
+
+
 def test_rule_based_flags_are_stored_with_thresholds_from_config(api: Api) -> None:
     business = api.business(overrides={"flags": {"long_distance_miles": 1}})
     soon = datetime.now(ZoneInfo(TIMEZONE)) + timedelta(hours=2)
@@ -233,6 +269,19 @@ def test_a_request_that_cannot_be_priced_is_saved_with_missing_info(api: Api) ->
     assert saved.quote is None
     assert saved.quote_total is None
     assert saved.flags == [{"key": "missing_info", "reason": "cannot quote without: dropoff"}]
+
+
+def test_a_request_without_a_route_is_saved_with_missing_info(api: Api) -> None:
+    api.without_routes()
+    business = api.business()
+
+    response = book(api, business, airport=None, dropoff="500 Park Ave")
+
+    assert response.status_code == 201
+    [saved] = api.bookings(business)
+    assert saved.quote is None
+    assert saved.flags == [{"key": "missing_info", "reason": "cannot quote without: distance"}]
+    assert saved.ride_ends_at == saved.pickup_at + timedelta(hours=1)
 
 
 def test_an_unknown_business_is_404(api: Api) -> None:

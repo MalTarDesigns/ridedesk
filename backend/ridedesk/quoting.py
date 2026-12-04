@@ -1,5 +1,6 @@
 """Turn request details into a priced trip, using the maps adapter for distance."""
 
+import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -8,10 +9,20 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
-from ridedesk.adapters.maps import MapsProvider, Route
+from ridedesk.adapters.maps import MapsError, MapsProvider, Route
 from ridedesk.booking_form import FormError
 from ridedesk.config.schema import PICKUP_AT, BusinessConfig
 from ridedesk.pricing import PricingError, Quote, Trip, price
+
+logger = logging.getLogger(__name__)
+
+# Maps answers that mean the key or the quota needs fixing: 401 and 403 for a
+# missing or refused key, 429 for a spent quota.
+URGENT_MAPS_STATUSES = frozenset({401, 403, 429})
+
+# What a customer sees when the distance is unknown. The upstream reason is
+# only logged.
+DISTANCE_UNKNOWN = "We could not work out the distance. You can still send your request."
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
 
@@ -81,11 +92,17 @@ def trip_details_from_fields(fields: dict[str, Any]) -> TripDetails:
 def quote_trip(
     details: TripDetails, config: BusinessConfig, maps: MapsProvider, timezone: str
 ) -> PricedTrip:
-    route = (
-        maps.distance(details.pickup, details.dropoff)
-        if details.pickup and details.dropoff
-        else None
-    )
+    route = None
+    if details.pickup and details.dropoff:
+        try:
+            route = maps.distance(details.pickup, details.dropoff)
+        except MapsError as error:
+            # Carry on without a distance: an hourly or flat-rate trip still
+            # prices, and a distance trip is saved for the owner to follow up.
+            # A refused key or a spent quota needs someone to act, so it is an
+            # error; no route or an outage is a warning.
+            level = logging.ERROR if error.status in URGENT_MAPS_STATUSES else logging.WARNING
+            logger.log(level, "no route for a quote: %s", error)
     trip = Trip(
         vehicle_class=details.vehicle_class,
         pickup_at=local_time(details.pickup_at, timezone),

@@ -9,10 +9,11 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 import anthropic
+from sqlalchemy import create_engine
 
-from ridedesk.adapters.calendar import CalendarProvider, MockCalendar
+from ridedesk.adapters.calendar import CalendarProvider, DatabaseCalendar, MockCalendar
 from ridedesk.adapters.llm import AnthropicLlm, LlmClient, MockLlm
-from ridedesk.adapters.maps import MapsProvider, MockMaps
+from ridedesk.adapters.maps import GoogleMaps, MapsProvider, MockMaps
 from ridedesk.adapters.messages import EmailSender, MockEmail, MockSms, SmsSender
 from ridedesk.adapters.payments import MockPayments, PaymentProvider
 from ridedesk.settings import Settings
@@ -26,8 +27,35 @@ class ProviderNotConfiguredError(RuntimeError):
     """
 
 
-MAPS: dict[str, Callable[[Settings], MapsProvider]] = {"mock": lambda _: MockMaps()}
-CALENDAR: dict[str, Callable[[Settings], CalendarProvider]] = {"mock": lambda _: MockCalendar()}
+def google_maps(settings: Settings) -> GoogleMaps:
+    key = settings.google_maps_api_key
+    # An empty value (a placeholder copied from .env.example) counts as unset.
+    if key is None or not key.get_secret_value():
+        raise ProviderNotConfiguredError("set RIDEDESK_GOOGLE_MAPS_API_KEY")
+    return GoogleMaps(key.get_secret_value())
+
+
+MAPS: dict[str, Callable[[Settings], MapsProvider]] = {
+    "mock": lambda _: MockMaps(),
+    "google": google_maps,
+}
+
+
+def database_calendar(settings: Settings) -> DatabaseCalendar:
+    # A small pool of its own, closed with the app (Adapters.close).
+    engine = create_engine(
+        settings.database_url,
+        pool_size=2,
+        pool_pre_ping=True,
+        connect_args={"connect_timeout": 3},
+    )
+    return DatabaseCalendar(engine)
+
+
+CALENDAR: dict[str, Callable[[Settings], CalendarProvider]] = {
+    "mock": lambda _: MockCalendar(),
+    "database": database_calendar,
+}
 EMAIL: dict[str, Callable[[Settings], EmailSender]] = {"mock": lambda _: MockEmail()}
 SMS: dict[str, Callable[[Settings], SmsSender]] = {"mock": lambda _: MockSms()}
 PAYMENTS: dict[str, Callable[[Settings], PaymentProvider]] = {"mock": lambda _: MockPayments()}
@@ -61,6 +89,13 @@ class Adapters:
     sms: SmsSender
     payments: PaymentProvider
     llm: LlmClient
+
+    def close(self) -> None:
+        """Release what the providers hold open (connection pools, HTTP clients)."""
+        for adapter in (self.maps, self.calendar, self.email, self.sms, self.payments, self.llm):
+            close = getattr(adapter, "close", None)
+            if close is not None:
+                close()
 
 
 def build_adapters(settings: Settings) -> Adapters:

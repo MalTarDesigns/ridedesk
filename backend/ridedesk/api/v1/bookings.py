@@ -19,7 +19,7 @@ from ridedesk.auth import (
     check_same_origin,
     ensure_owns_business,
 )
-from ridedesk.availability import is_available, ride_window
+from ridedesk.availability import hold_window, is_available, ride_window
 from ridedesk.booking_form import FormError, validate_fields
 from ridedesk.config.schema import PICKUP_AT
 from ridedesk.flags import Flag, FlagFacts, evaluate_flags
@@ -131,12 +131,12 @@ def create_booking(
         business_id=business.id,
         source=body.source,
         status=BookingStatus.REQUESTED,
-        pickup_at=pickup_at,
         fields=fields,
         quote=priced.quote.model_dump(mode="json") if priced.quote else None,
         quote_total=priced.quote.total if priced.quote else None,
         flags=[flag.model_dump() for flag in flags],
     )
+    hold_window(booking, window)
     session.add(booking)
     session.commit()
     return BookingOut.model_validate(booking)
