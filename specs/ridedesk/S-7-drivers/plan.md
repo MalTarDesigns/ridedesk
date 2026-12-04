@@ -6,7 +6,7 @@
 **Updated:** 2026-12-03
 **Now:** PR #8 (https://github.com/MalTarDesigns/ridedesk/pull/8) open against `feat/s-6-booking-form`, rebased onto its final head (`988ff41`), review changes done.
 **Done:** Tasks 1 to 10. Backend: ruff, ruff format, mypy strict, pytest 535 passed, 10 skipped (64 of them S-7's). Frontend: lint, format check, 127 unit tests (40 of them S-7's), build, Playwright 5 passed at 375px (`tmp/s7-*.png`). Migration up, down and up again on top of `s6_phone_bookings`.
-**Next:** Jamal confirms the S-11.AC-3 decision below, then merge after S-6.
+**Next:** The maintainer confirms the S-11.AC-3 decision below, then merge after S-6.
 **Blockers:** None.
 **Notes:** The migration `s7_drivers` follows `s6_phone_bookings`, one head.
 
@@ -17,7 +17,7 @@ Changes while building:
 - The base's detail screen and its booking-form e2e test look for "the" status line; the driver section adds live regions, so they now pick the booked notice by its text.
 - The Material button behind `#addButton` is a component, so focus code reads its `ElementRef` explicitly. Playwright surfaced the console error; a unit test now checks where focus goes.
 
-Decision for Jamal to confirm at review (S-11.AC-3): the backlog asks for "a per-booking toggle" that sends ride details to the driver. This PR builds one-off send buttons on the booking detail ("Send by text", "Send by email") instead of a stored toggle. Sending is a moment (after assigning, or again when the ride changes), and a stored toggle would need its own rules for when it fires and whether a change re-sends. The screen shows when the details last went out and asks before sending again. If a stored toggle is still wanted, it is a `notify_driver` column plus a send on assignment, on top of the same endpoint.
+Decision for the maintainer to confirm at review (S-11.AC-3): the backlog asks for "a per-booking toggle" that sends ride details to the driver. This PR builds one-off send buttons on the booking detail ("Send by text", "Send by email") instead of a stored toggle. Sending is a moment (after assigning, or again when the ride changes), and a stored toggle would need its own rules for when it fires and whether a change re-sends. The screen shows when the details last went out and asks before sending again. If a stored toggle is still wanted, it is a `notify_driver` column plus a send on assignment, on top of the same endpoint.
 
 Review changes (PR #8, first review):
 - Rebased onto the final S-6 (`988ff41`, on S-11 `e006f6b`). Tests build settings with `suite_settings`; the send functions store messages in their own session, so the endpoint commits nothing extra; `BookingOut` carries `currency`.

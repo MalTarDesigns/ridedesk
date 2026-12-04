@@ -203,7 +203,7 @@ Acceptance criteria:
 Subtasks:
 - [x] Add the template renderer and the `messages` table
 - [ ] Add the confirmation send on approval and on phone booking (when chosen in S-6)
-- [x] Add the driver notification (send buttons on the booking detail), PR #8 (one-off buttons instead of a stored toggle, for Jamal to confirm)
+- [x] Add the driver notification (send buttons on the booking detail), PR #8 (one-off buttons instead of a stored toggle, for the maintainer to confirm)
 - [x] Add a real email provider adapter behind an env flag, passing the contract tests
 - [ ] Add tests
 
@@ -362,4 +362,4 @@ Subtasks:
 - A second vertical (funeral home): v1 ships car service only. S-20 documents how to add one.
 - Multiple owner accounts and roles: v1 has a single owner account.
 - Settings beyond prices, payment handles, hours, drivers and message wording: cut for v1.
-- The Loom demo recording and the /agencies case study write-up: owned by Jamal, outside the repo.
+- The Loom demo recording and the /agencies case study write-up: owned by the maintainer, outside the repo.

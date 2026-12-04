@@ -61,15 +61,15 @@ Client inputs (pricing, vehicles, hours, payment handles, drivers, website) are 
 
 | Input | Owed by | Needed for |
 |---|---|---|
-| Anthropic API key for dev and prod | Jamal | S-4 live calls (mock until then) |
-| Stripe test account keys | Jamal | S-13 |
-| Email and SMS provider choice and keys | Jamal | S-11 real sending (mock until then) |
-| Maps API key (distance) | Jamal | S-3 real distance (mock until then) |
-| Google Cloud project, or a Neon account, for deploy | Jamal | S-18 |
+| Anthropic API key for dev and prod | The maintainer | S-4 live calls (mock until then) |
+| Stripe test account keys | The maintainer | S-13 |
+| Email and SMS provider choice and keys | The maintainer | S-11 real sending (mock until then) |
+| Maps API key (distance) | The maintainer | S-3 real distance (mock until then) |
+| Google Cloud project, or a Neon account, for deploy | The maintainer | S-18 |
 
 ## Deliverables outside the repo
 
-These are owned by Jamal and are not stories: the 2-minute Loom demo (S-20 writes its script), and the case study write-up for the /agencies page.
+These are owned by the maintainer and are not stories: the 2-minute Loom demo (S-20 writes its script), and the case study write-up for the /agencies page.
 
 ## Case study metrics
 
