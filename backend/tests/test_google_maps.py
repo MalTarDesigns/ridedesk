@@ -12,7 +12,7 @@ import pytest
 from pydantic import SecretStr
 
 from ridedesk.adapters import registry
-from ridedesk.adapters.maps import ROUTES_URL, GoogleMaps, MapsError, Route
+from ridedesk.adapters.maps import ROUTES_URL, CachedMaps, GoogleMaps, MapsError, Route
 from ridedesk.config.schema import BusinessConfig
 from ridedesk.quoting import TripDetails, quote_trip
 from tests.factories import minimal_config, suite_settings
@@ -151,4 +151,6 @@ def test_the_registry_needs_a_key(key: SecretStr | None) -> None:
 
 def test_the_registry_builds_google_maps_with_a_key() -> None:
     maps = registry.MAPS["google"](suite_settings(google_maps_api_key=SecretStr("k")))
-    assert isinstance(maps, GoogleMaps)
+    # Behind the route cache, so a form preview does not pay for every keystroke.
+    assert isinstance(maps, CachedMaps)
+    assert isinstance(maps.inner, GoogleMaps)

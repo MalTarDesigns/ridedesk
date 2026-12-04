@@ -3,6 +3,7 @@ import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { switchMap } from 'rxjs';
+import { QuickAdd } from '../booking-form/quick-add';
 import { AuthService } from '../core/auth.service';
 import { BookingCard } from './booking-card';
 import { ViewState, Booking } from './booking';
@@ -12,7 +13,7 @@ import { toViewState } from './load-state';
 /** Upcoming bookings, soonest pickup first. */
 @Component({
   selector: 'app-bookings-list',
-  imports: [BookingCard, MatButtonModule, MatProgressSpinnerModule],
+  imports: [BookingCard, MatButtonModule, MatProgressSpinnerModule, QuickAdd],
   templateUrl: './bookings-list.html',
   styleUrl: './bookings-list.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

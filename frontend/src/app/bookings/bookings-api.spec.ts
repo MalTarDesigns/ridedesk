@@ -50,4 +50,25 @@ describe('BookingsApi', () => {
 
     expect((await result).id).toBe('k-1');
   });
+
+  it('saves a phone booking with the owner price and the confirmation choice', async () => {
+    const result = firstValueFrom(
+      api.createPhoneBooking('b-1', {
+        fields: { name: 'Ada' },
+        price: '160.00',
+        send_confirmation: true,
+      }),
+    );
+    const request = http.expectOne('/v1/businesses/b-1/bookings');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual({
+      source: 'phone',
+      fields: { name: 'Ada' },
+      price: '160.00',
+      send_confirmation: true,
+    });
+    request.flush(aBooking({ source: 'phone', status: 'confirmed' }));
+
+    expect((await result).status).toBe('confirmed');
+  });
 });

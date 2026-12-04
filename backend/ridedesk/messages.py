@@ -98,11 +98,13 @@ def booking_variables(
     """
     local = booking.pickup_at.astimezone(ZoneInfo(business.timezone))
     labels = {vehicle.key: vehicle.label for vehicle in config.vehicle_classes}
-    total = (
-        f"{booking.quote['currency']} {booking.quote_total}"
-        if booking.quote is not None and booking.quote_total is not None
-        else "to be confirmed"
-    )
+    # The owner's own price on a phone booking wins over the calculated quote.
+    if booking.owner_price is not None:
+        total = f"{config.pricing.currency} {booking.owner_price}"
+    elif booking.quote is not None and booking.quote_total is not None:
+        total = f"{booking.quote['currency']} {booking.quote_total}"
+    else:
+        total = "to be confirmed"
     variables = {field.key: _text(booking.fields.get(field.key)) for field in config.form_fields}
     variables.update(
         business_name=config.profile.name,

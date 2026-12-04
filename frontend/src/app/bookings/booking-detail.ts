@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  computed,
+  inject,
+  input,
+} from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
@@ -16,6 +23,7 @@ import {
   formatMoney,
   readableKey,
 } from './booking';
+import { BookingNotice } from './booking-notice';
 import { BookingsApi } from './bookings-api';
 import { toViewState } from './load-state';
 
@@ -33,6 +41,18 @@ export class BookingDetail {
 
   /** The booking id, from the route. */
   readonly id = input.required<string>();
+
+  private readonly notices = inject(BookingNotice);
+  /** A line from the screen that opened this one, such as the booking form. */
+  protected readonly notice = computed(() => this.notices.for(this.id()));
+  /** Filled in once the booking shows, so the live region exists before its text. */
+  protected readonly shownNotice = computed(() =>
+    this.state().status === 'done' ? this.notice() : null,
+  );
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => this.notices.clear());
+  }
 
   protected readonly state = toSignal(
     toObservable(this.id).pipe(
@@ -68,6 +88,8 @@ export class BookingDetail {
         })),
         total: formatMoney(booking.quote.total, booking.quote.currency),
       },
+      // The owner's own price wins over the quote.
+      ownerPrice: booking.owner_price && formatMoney(booking.owner_price, booking.currency),
       flags: booking.flags.map((flag) => ({ ...flag, label: readableKey(flag.key) })),
       timeline: [
         { label: 'Received', value: when(booking.created_at) },

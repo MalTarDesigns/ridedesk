@@ -1,5 +1,9 @@
 import hashlib
 import math
+import threading
+import time
+from collections import OrderedDict
+from collections.abc import Callable
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Protocol
 
@@ -118,3 +122,47 @@ class GoogleMaps:
             Decimal("0.1"), rounding=ROUND_HALF_UP
         )
         return Route(miles=miles, minutes=math.ceil(seconds / 60))
+
+
+class CachedMaps:
+    """A maps provider behind a small in-process LRU cache with a time limit.
+
+    Each Google lookup is billed, and the booking form asks for a quote as the
+    owner types, so the same trip is asked for again and again. Addresses are
+    keyed trimmed and lower case. Failures are not cached, so the next ask
+    tries again. Trade-off: in-process rather than shared (Redis, a table),
+    because one small instance serves the app; a second instance would only
+    pay for its own first lookups.
+    """
+
+    def __init__(
+        self,
+        inner: MapsProvider,
+        max_entries: int = 512,
+        ttl_seconds: float = 3600,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self.inner = inner
+        self.max_entries = max_entries
+        self.ttl_seconds = ttl_seconds
+        self.clock = clock
+        self._routes: OrderedDict[tuple[str, str], tuple[float, Route]] = OrderedDict()
+        # FastAPI runs sync handlers in a thread pool.
+        self._lock = threading.Lock()
+
+    def distance(self, origin: str, destination: str) -> Route:
+        _check_addresses(origin, destination)
+        key = (origin.strip().lower(), destination.strip().lower())
+        now = self.clock()
+        with self._lock:
+            cached = self._routes.get(key)
+            if cached and now - cached[0] < self.ttl_seconds:
+                self._routes.move_to_end(key)
+                return cached[1]
+        route = self.inner.distance(origin, destination)
+        with self._lock:
+            self._routes[key] = (now, route)
+            self._routes.move_to_end(key)
+            while len(self._routes) > self.max_entries:
+                self._routes.popitem(last=False)
+        return route

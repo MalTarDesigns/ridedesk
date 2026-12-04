@@ -1,4 +1,5 @@
-import { Booking } from '../bookings/booking';
+import { BookingFormConfig } from '../booking-form/booking-form-api';
+import { Booking, Quote } from '../bookings/booking';
 import { Owner } from '../core/auth.service';
 
 export const OWNER: Owner = {
@@ -25,6 +26,9 @@ export function aBooking(overrides: Partial<Booking> = {}): Booking {
       ],
       total: '180.00',
     },
+    currency: 'USD',
+    owner_price: null,
+    send_confirmation: false,
     flags: [{ key: 'large_group', reason: '8 passengers (flagged at 7 or more)' }],
     driver_id: null,
     created_at: '2026-12-03T13:00:00Z',
@@ -33,3 +37,34 @@ export function aBooking(overrides: Partial<Booking> = {}): Booking {
     ...overrides,
   };
 }
+
+/** A booking form like the car service one, trimmed to one field of each kind. */
+export const FORM: BookingFormConfig = {
+  currency: 'USD',
+  fields: [
+    { key: 'name', label: 'Name', type: 'text', required: true, options: [] },
+    { key: 'phone', label: 'Phone', type: 'phone', required: true, options: [] },
+    { key: 'email', label: 'Email', type: 'email', required: false, options: [] },
+    { key: 'pickup', label: 'Pickup address', type: 'address', required: true, options: [] },
+    { key: 'pickup_at', label: 'Date and time', type: 'datetime', required: true, options: [] },
+    { key: 'passengers', label: 'Passengers', type: 'number', required: true, options: [] },
+    {
+      key: 'vehicle_class',
+      label: 'Vehicle',
+      type: 'select',
+      required: true,
+      options: ['sedan', 'suv'],
+    },
+    { key: 'airport', label: 'Airport', type: 'select', required: false, options: ['JFK'] },
+    { key: 'notes', label: 'Notes', type: 'textarea', required: false, options: [] },
+  ],
+};
+
+export const QUOTE: Quote = {
+  currency: 'USD',
+  lines: [
+    { rule: 'airport_flat_rate', label: 'Airport flat rate (JFK, suv)', amount: '150.00' },
+    { rule: 'gratuity', label: 'Gratuity (20%)', amount: '30.00' },
+  ],
+  total: '180.00',
+};

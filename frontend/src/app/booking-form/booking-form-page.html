@@ -1,0 +1,219 @@
+<a mat-button routerLink="/bookings" class="back">Back to bookings</a>
+<h1>New phone booking</h1>
+
+@let s = state();
+@switch (s.status) {
+  @case ('loading') {
+    <div class="loading" role="status">
+      <mat-spinner class="rd-spinner" diameter="40" aria-hidden="true" />
+      <p>{{ note ? 'Reading your note...' : 'Loading the form...' }}</p>
+    </div>
+  }
+  @case ('error') {
+    <div class="rd-notice" role="alert">
+      <p>{{ s.message }}</p>
+      <button mat-stroked-button type="button" (click)="retry()">Try again</button>
+    </div>
+  }
+  @case ('done') {
+    @let loaded = s.value;
+    @if (loaded.prefill; as prefill) {
+      <section class="note" aria-labelledby="note-title" [attr.data-read]="prefill.read">
+        <h2 id="note-title">Your note</h2>
+        <p class="note-text">{{ prefill.note }}</p>
+        <p class="summary" role="status">
+          @if (prefill.read) {
+            Filled in {{ prefill.filled }} {{ prefill.filled === 1 ? 'field' : 'fields' }} from your
+            note.
+            @if (prefill.toCheck) {
+              Check the {{ prefill.toCheck }} marked before booking.
+            }
+          } @else {
+            Could not read the note automatically, so fill in the form by hand.
+            @if (prefill.noteField; as field) {
+              Your note is kept in "{{ field.label }}".
+            }
+          }
+        </p>
+      </section>
+    }
+
+    <form [formGroup]="loaded.form" (ngSubmit)="submit(loaded)" novalidate>
+      @for (field of loaded.config.fields; track field.key) {
+        @let mark = loaded.prefill?.highlights?.[field.key];
+        @let control = loaded.form.controls[field.key];
+        <mat-form-field
+          appearance="outline"
+          subscriptSizing="dynamic"
+          [class.check]="mark === 'check'"
+          [class.missing]="mark === 'missing'"
+          [attr.data-field]="field.key"
+        >
+          <mat-label>{{ field.label }}</mat-label>
+          @switch (field.type) {
+            @case ('textarea') {
+              <textarea
+                matInput
+                [id]="'field-' + field.key"
+                [formControlName]="field.key"
+                [required]="field.required"
+                rows="3"
+              ></textarea>
+            }
+            @case ('select') {
+              <mat-select
+                [id]="'field-' + field.key"
+                [formControlName]="field.key"
+                [required]="field.required"
+              >
+                @if (!field.required) {
+                  <mat-option [value]="null">Not set</mat-option>
+                }
+                @for (option of field.options; track option) {
+                  <mat-option [value]="option">{{ optionLabel(option) }}</mat-option>
+                }
+              </mat-select>
+            }
+            @case ('number') {
+              <input
+                matInput
+                type="number"
+                inputmode="numeric"
+                min="0"
+                [id]="'field-' + field.key"
+                [formControlName]="field.key"
+                [required]="field.required"
+              />
+            }
+            @case ('datetime') {
+              <input
+                matInput
+                type="datetime-local"
+                [id]="'field-' + field.key"
+                [formControlName]="field.key"
+                [required]="field.required"
+              />
+            }
+            @case ('email') {
+              <input
+                matInput
+                type="email"
+                autocomplete="off"
+                [id]="'field-' + field.key"
+                [formControlName]="field.key"
+                [required]="field.required"
+              />
+            }
+            @case ('phone') {
+              <input
+                matInput
+                type="tel"
+                autocomplete="off"
+                [id]="'field-' + field.key"
+                [formControlName]="field.key"
+                [required]="field.required"
+              />
+            }
+            @default {
+              <input
+                matInput
+                type="text"
+                autocomplete="off"
+                [id]="'field-' + field.key"
+                [formControlName]="field.key"
+                [required]="field.required"
+              />
+            }
+          }
+          @if (mark === 'check') {
+            <mat-hint>Check this: read from your note.</mat-hint>
+          } @else if (mark === 'missing') {
+            <mat-hint>Not in your note.</mat-hint>
+          }
+          <mat-error>{{ errorFor(control) }}</mat-error>
+        </mat-form-field>
+      }
+
+      <section class="price" aria-labelledby="price-title">
+        <h2 id="price-title">Price and time</h2>
+        <div aria-live="polite">
+          @let p = preview();
+          @switch (p.status) {
+            @case ('idle') {
+              <p class="muted">Add the date and time to see the quote and whether you are free.</p>
+            }
+            @case ('loading') {
+              <p class="muted">Checking the price and the calendar...</p>
+            }
+            @case ('error') {
+              <p class="muted">{{ p.message }}</p>
+            }
+            @case ('done') {
+              <p class="availability" [attr.data-available]="p.value.available">
+                {{ p.value.available ? 'Free at that time.' : 'Busy at that time.' }}
+              </p>
+              @if (p.value.quote; as quote) {
+                <dl class="rows" aria-label="Quote">
+                  @for (line of quote.lines; track $index) {
+                    <div>
+                      <dt>{{ line.label }}</dt>
+                      <dd>{{ formatMoney(line.amount, quote.currency) }}</dd>
+                    </div>
+                  }
+                  <div class="total">
+                    <dt>Quote total</dt>
+                    <dd>{{ formatMoney(quote.total, quote.currency) }}</dd>
+                  </div>
+                </dl>
+              } @else {
+                <p class="muted">
+                  No quote yet.
+                  @if (p.value.missing.length) {
+                    It needs: {{ readableList(p.value.missing) }}.
+                  }
+                  @if (p.value.problem; as problem) {
+                    <span class="problem">Why: {{ problem }}.</span>
+                  }
+                </p>
+              }
+            }
+          }
+        </div>
+
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Your price (optional)</mat-label>
+          <span matTextPrefix>{{ currencySymbol(loaded.config.currency) }}&nbsp;</span>
+          <input
+            matInput
+            id="owner-price"
+            inputmode="decimal"
+            autocomplete="off"
+            [formControl]="price"
+          />
+          @if (priceComparison(); as comparison) {
+            <mat-hint>{{ comparison }}</mat-hint>
+          } @else {
+            <mat-hint>Leave empty to charge the quote.</mat-hint>
+          }
+          <mat-error>{{ priceError() }}</mat-error>
+        </mat-form-field>
+      </section>
+
+      <mat-checkbox [formControl]="sendConfirmation">Send the customer a confirmation</mat-checkbox>
+
+      <div class="message" role="alert">
+        @if (submitError(); as message) {
+          <p class="error">{{ message }}</p>
+        }
+      </div>
+
+      <button mat-flat-button type="submit" class="book" [disabled]="submitting()">
+        @if (submitting()) {
+          <mat-spinner diameter="20" aria-label="Booking" />
+        } @else {
+          Book
+        }
+      </button>
+    </form>
+  }
+}

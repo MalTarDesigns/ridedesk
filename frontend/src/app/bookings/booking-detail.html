@@ -1,5 +1,8 @@
 <a mat-button routerLink="/bookings" class="back">Back to bookings</a>
 
+<!-- Always present, so a screen reader announces the line when it fills in. -->
+<p class="booked" role="status" [class.rd-notice]="!!shownNotice()">{{ shownNotice() }}</p>
+
 @let s = state();
 @switch (s.status) {
   @case ('loading') {
@@ -53,6 +56,14 @@
             </dl>
           } @else {
             <p class="muted">No quote yet. Some pricing details are missing.</p>
+          }
+          @if (v.ownerPrice; as price) {
+            <dl class="rows owner-price">
+              <div class="total">
+                <dt>Your price</dt>
+                <dd>{{ price }}</dd>
+              </div>
+            </dl>
           }
         </section>
 

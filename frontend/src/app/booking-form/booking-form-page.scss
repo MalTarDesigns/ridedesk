@@ -1,0 +1,171 @@
+@use '@angular/material' as mat;
+@use 'tokens';
+
+.back {
+  min-height: var(--rd-touch-target);
+  margin: calc(var(--rd-space-2) * -1) 0 var(--rd-space-2) calc(var(--rd-space-3) * -1);
+}
+
+h1 {
+  margin-bottom: var(--rd-space-4);
+  font-size: var(--rd-font-size-xl);
+}
+
+h2 {
+  margin-bottom: var(--rd-space-2);
+  font-size: var(--rd-font-size-md);
+}
+
+.loading {
+  text-align: center;
+
+  p {
+    margin: 0;
+    color: var(--rd-color-text-muted);
+  }
+}
+
+.note {
+  margin-bottom: var(--rd-space-4);
+  padding: var(--rd-space-4);
+  border-radius: var(--rd-radius-md);
+  background: var(--rd-color-surface-muted);
+
+  &[data-read='false'] {
+    background: var(--rd-color-warning-surface);
+    color: var(--rd-color-on-warning-surface);
+  }
+}
+
+.note-text {
+  margin: 0 0 var(--rd-space-2);
+  font-style: italic;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.summary {
+  margin: 0;
+  font-size: var(--rd-font-size-sm);
+}
+
+form {
+  display: grid;
+  gap: var(--rd-space-3);
+}
+
+mat-form-field {
+  width: 100%;
+}
+
+// Read from the note but worth a second look, or required and not in it.
+// The hint says so in words; the outline only draws the eye.
+.check,
+.missing {
+  @include mat.form-field-overrides(
+    (
+      outlined-outline-color: var(--rd-color-on-warning-surface),
+      outlined-outline-width: calc(var(--rd-border-width) * 2),
+      outlined-hover-outline-color: var(--rd-color-on-warning-surface),
+      outlined-label-text-color: var(--rd-color-on-warning-surface),
+    )
+  );
+
+  mat-hint {
+    color: var(--rd-color-on-warning-surface);
+    font-weight: var(--rd-font-weight-medium);
+  }
+}
+
+.price {
+  padding: var(--rd-space-4);
+  border: var(--rd-border-width) solid var(--rd-color-border);
+  border-radius: var(--rd-radius-md);
+  background: var(--rd-color-surface);
+}
+
+.availability {
+  margin: 0 0 var(--rd-space-2);
+  font-weight: var(--rd-font-weight-bold);
+  color: var(--rd-color-on-success-surface);
+
+  &[data-available='false'] {
+    color: var(--rd-color-error);
+  }
+}
+
+.rows {
+  display: grid;
+  gap: var(--rd-space-1);
+  margin: 0 0 var(--rd-space-4);
+
+  div {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--rd-space-4);
+  }
+
+  dt {
+    color: var(--rd-color-text-muted);
+  }
+
+  dd {
+    margin: 0;
+    text-align: right;
+  }
+
+  .total {
+    padding-top: var(--rd-space-1);
+    border-top: var(--rd-border-width) solid var(--rd-color-border);
+    font-weight: var(--rd-font-weight-bold);
+
+    dt {
+      color: inherit;
+    }
+  }
+}
+
+.problem {
+  display: block;
+  font-size: var(--rd-font-size-sm);
+}
+
+.muted {
+  margin: 0 0 var(--rd-space-4);
+  color: var(--rd-color-text-muted);
+}
+
+mat-checkbox {
+  min-height: var(--rd-touch-target);
+}
+
+.error {
+  margin: 0;
+  color: var(--rd-color-error);
+  font-size: var(--rd-font-size-sm);
+}
+
+.book {
+  min-height: var(--rd-touch-target);
+}
+
+@media (min-width: tokens.$breakpoint-md) {
+  form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--rd-space-4);
+  }
+
+  // Long answers, the price and the actions take the full width.
+  mat-form-field:has(textarea),
+  .price,
+  mat-checkbox,
+  .message,
+  .book {
+    grid-column: 1 / -1;
+  }
+
+  .book {
+    justify-self: start;
+    min-width: calc(var(--rd-space-8) * 3);
+  }
+}
