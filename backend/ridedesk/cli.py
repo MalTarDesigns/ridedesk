@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from ridedesk.auth import create_owner, normalize_email
 from ridedesk.config.errors import ConfigError
-from ridedesk.config.loader import resolve_config
+from ridedesk.config.loader import load_vertical, resolve_config
 from ridedesk.models import Business, Owner
 from ridedesk.settings import Settings, get_settings
 
@@ -57,13 +57,21 @@ def create_owner_command(session: Session, slug: str, email: str) -> str:
     return f"Created the owner {email} for '{slug}'"
 
 
-def seed_demo_command(session: Session, email: str, vertical: str) -> str:
-    """A demo business and its owner, for local development and the e2e test."""
+def seed_demo_command(session: Session, email: str, vertical: str, verticals_dir: Path) -> str:
+    """A demo business and its owner, for local development and the e2e test.
+
+    The business is named from its vertical's profile, so the dashboard and the
+    widget show the same name. An existing demo business keeps its vertical.
+    """
+    try:
+        profile = load_vertical(vertical, verticals_dir).profile
+    except ConfigError as error:
+        raise CliError(str(error)) from error
     business = session.scalars(select(Business).where(Business.slug == DEMO_SLUG)).first()
     if business is None:
         business = Business(
             slug=DEMO_SLUG,
-            name="Demo Rides",
+            name=profile.name,
             timezone="America/New_York",
             vertical=vertical,
         )
@@ -125,7 +133,9 @@ def main(argv: Sequence[str] | None = None, settings: Settings | None = None) ->
             elif args.command == "check-configs":
                 message = check_configs_command(session, settings.verticals_dir)
             else:
-                message = seed_demo_command(session, args.email, args.vertical)
+                message = seed_demo_command(
+                    session, args.email, args.vertical, settings.verticals_dir
+                )
             session.commit()
     except CliError as error:
         print(error, file=sys.stderr)

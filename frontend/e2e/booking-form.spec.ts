@@ -41,11 +41,11 @@ async function fillTrip(page: Page, name: string, days = freeDay()) {
   await page.getByLabel('Your name').fill(name);
   await page.getByLabel('Phone').fill('+1 555 0142');
   await page.getByLabel('Email').fill('rider@example.com');
-  await choose(page, 'Trip type', 'Airport');
+  await choose(page, 'Trip type', 'Airport transfer');
   await page.getByLabel('Pickup address').fill('350 5th Ave, New York');
   await page.getByLabel('Date and time').fill(pickupAt(days));
   await page.getByLabel('Passengers').fill('3');
-  await choose(page, 'Vehicle', 'Suv');
+  await choose(page, 'Vehicle', 'Luxury SUV');
   await choose(page, 'Airport', 'JFK');
 }
 

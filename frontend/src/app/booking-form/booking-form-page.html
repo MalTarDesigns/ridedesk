@@ -70,7 +70,9 @@
                   <mat-option [value]="null">Not set</mat-option>
                 }
                 @for (option of field.options; track option) {
-                  <mat-option [value]="option">{{ optionLabel(option) }}</mat-option>
+                  <mat-option [value]="option">{{
+                    optionLabel(loaded.config, field.key, option)
+                  }}</mat-option>
                 }
               </mat-select>
             }

@@ -22,6 +22,7 @@ from ridedesk.api.deps import (
     SessionDep,
     unprocessable,
 )
+from ridedesk.api.v1.public_config import option_labels
 from ridedesk.assessment import assess_request, trip_window
 from ridedesk.auth import (
     MaybeOwnerDep,
@@ -387,6 +388,9 @@ def _log_owner_price(booking: Booking) -> None:
 class BookingForm(BaseModel):
     currency: str
     fields: list[FormField]
+    # For selects whose options are keys of another config section (vehicle
+    # classes, trip types): field key, then option key, then its label.
+    option_labels: dict[str, dict[str, str]]
 
 
 @router.get(
@@ -399,7 +403,11 @@ class BookingForm(BaseModel):
 )
 def get_booking_form(_: OwnedBusinessIdDep, config: ConfigDep) -> BookingForm:
     """The business's booking form fields, in order, so the dashboard draws them from config."""
-    return BookingForm(currency=config.pricing.currency, fields=config.form_fields)
+    return BookingForm(
+        currency=config.pricing.currency,
+        fields=config.form_fields,
+        option_labels=option_labels(config),
+    )
 
 
 class BookingPreview(BaseModel):

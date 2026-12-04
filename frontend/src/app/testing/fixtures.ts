@@ -63,6 +63,7 @@ export const FORM: BookingFormConfig = {
     { key: 'airport', label: 'Airport', type: 'select', required: false, options: ['JFK'] },
     { key: 'notes', label: 'Notes', type: 'textarea', required: false, options: [] },
   ],
+  option_labels: { vehicle_class: { sedan: 'Luxury sedan', suv: 'Luxury SUV' } },
 };
 
 export const QUOTE: Quote = {

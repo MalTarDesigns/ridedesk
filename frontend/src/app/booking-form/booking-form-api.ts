@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { FieldValue, Quote } from '../bookings/booking';
+import { FieldValue, Quote, readableKey } from '../bookings/booking';
 
 /** One configured form field (`FormField` in backend/ridedesk/config/schema.py). */
 export interface FormField {
@@ -16,6 +16,13 @@ export interface FormField {
 export interface BookingFormConfig {
   currency: string;
   fields: FormField[];
+  /** Labels for selects whose options are config keys: field key, then option key. */
+  option_labels: Record<string, Record<string, string>>;
+}
+
+/** How a select option reads: its configured label, or the key made readable. */
+export function optionLabel(form: BookingFormConfig, fieldKey: string, option: string): string {
+  return form.option_labels[fieldKey]?.[option] ?? readableKey(option);
 }
 
 /** Free text read into form fields (`IntakeParse` in backend/ridedesk/intake.py, S-4). */

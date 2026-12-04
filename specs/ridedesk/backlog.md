@@ -4,16 +4,16 @@
 
 **State:** in progress
 **Updated:** 2026-12-03
-**Now:** S-5 PR #5 open, stacked on S-4 (PR #4), which is stacked on S-3 (PR #3), then S-2 (PR #2). S-1 merged 11/28/2026 (PR #1).
-**Done:** Stories written from the build prompt's phases 1 to 9. Backlog approved 11/23/2026. One Notion Action Task per story, each under the RideDesk project and the parent task "RideDesk: backlog and build".
-**Next:** Merge PR #2, PR #3, PR #4 and PR #5, in order.
-**Blockers:** S-19 is blocked on the website URL and platform (see `project.md`, Needs from people).
+**Now:** S-2 to S-18 are open as stacked PRs, with the real adapters (PR #14) and the anonymizing pass (PR #20) in the stack. S-20 (README, design decisions, demo script) is open as PR #21, stacked on PR #20. S-1 merged 11/28/2026 (PR #1).
+**Done:** Stories written from the build prompt's phases 1 to 9. Backlog approved 11/23/2026. One Notion Action Task per story, each under the RideDesk project and the parent task "RideDesk: backlog and build". S-1 to S-18 built and tested.
+**Next:** Merge in this order: #2, #3, #4, #5, #14, #6, #7, #8, #9, #10, #11, #12, #13, #15, #16, #17, #18, #19, #20, then #21 (S-20).
+**Blockers:** The owner: approval of the database host (`docs/decisions/database-host.md`) and a Google Cloud project, before the live deploy (S-18.AC-3, AC-5). API keys (Anthropic, Google Maps, Resend, Stripe): the eval results (S-17), cost per booking (S-20.AC-3) and real providers wait on them. S-19 is blocked on the website URL and platform (see `project.md`, Needs from people).
 **Notes:** Tickets: the Notion Action Task "RideDesk: backlog and build" tracks the project. Each story also has its own Notion Action Task, linked on its Ticket line. Stories are not mirrored as GitHub issues. Phase grouping: phase 1 is S-1 to S-3, phase 2 is S-4, phase 3 is S-5 to S-9, phase 4 is S-10, phase 5 is S-11 to S-14, phase 6 is S-15 and S-16, phase 7 is S-17, phase 8 is S-18 and S-19, and phase 9 is S-20.
 
 ## Stories
 
 ### S-1: Backend skeleton, Docker Compose and CI
-Tier: Standard · Depends on: none · Status: done · Ticket: [Notion](https://app.notion.com/p/421cb0375bc881d0baf2ca682586a556) · PR: https://github.com/MalTarDesigns/ridedesk/pull/1
+Tier: Standard · Depends on: none · Status: done · Ticket: Notion (internal) · PR: https://github.com/MalTarDesigns/ridedesk/pull/1
 Setup story.
 Outcome: A developer can clone the repo and start the API and Postgres with one command, and every later PR runs lint, type checks and tests in CI.
 
@@ -32,7 +32,7 @@ Subtasks:
 - [x] Add `.env.example`, `.gitignore` and a minimal README "Run locally" section
 
 ### S-2: Vertical config schema, loader and adapter interfaces
-Tier: Standard · Depends on: S-1 · Status: in progress (PR open) · Ticket: [Notion](https://app.notion.com/p/421cb0375bc881889846e1c5cab545ed) · PR: https://github.com/MalTarDesigns/ridedesk/pull/2
+Tier: Standard · Depends on: S-1 · Status: in progress (PR open) · Ticket: Notion (internal) · PR: https://github.com/MalTarDesigns/ridedesk/pull/2
 Setup story.
 Outcome: The core reads all business rules from `verticals/car_service.yaml` plus database overrides, and every external service has an interface with a working mock.
 
@@ -51,7 +51,7 @@ Subtasks:
 - [x] Add a check that the core package never imports anything vertical-specific
 
 ### S-3: Pricing engine, availability, flags and the booking API
-Tier: Standard · Depends on: S-2 · Status: in progress (PR open) · Ticket: [Notion](https://app.notion.com/p/421cb0375bc88112835adb47b96c5d9f) · PR: https://github.com/MalTarDesigns/ridedesk/pull/3
+Tier: Standard · Depends on: S-2 · Status: in progress (PR open) · Ticket: Notion (internal) · PR: https://github.com/MalTarDesigns/ridedesk/pull/3
 Outcome: A client can request a quote and create a booking through the versioned API, with a correct quote from config and rule-based flags.
 
 Acceptance criteria:
@@ -70,7 +70,7 @@ Subtasks:
 - [x] Document the API versioning approach in the README
 
 ### S-4: Claude free-text parser with fallback and call logging
-Tier: Standard · Depends on: S-3 · Status: in progress (PR open) · Ticket: [Notion](https://app.notion.com/p/421cb0375bc8818eb446e9730abd603b) · PR: https://github.com/MalTarDesigns/ridedesk/pull/4
+Tier: Standard · Depends on: S-3 · Status: in progress (PR open) · Ticket: Notion (internal) · PR: https://github.com/MalTarDesigns/ridedesk/pull/4
 Outcome: Free text such as "Mr. Smith, JFK pickup Fri 9pm, 4 people plus golf bags, Escalade, $180, paying Zelle" becomes booking fields with a confidence for each, and nothing breaks when the AI call fails.
 
 Acceptance criteria:
@@ -88,7 +88,7 @@ Subtasks:
 - [x] Add the parse endpoint with tests for good output, bad JSON, timeout and low confidence
 
 ### S-5: Angular app, owner login and the bookings dashboard
-Tier: Full · Depends on: S-3 · Status: in progress (PR open) · Ticket: [Notion](https://app.notion.com/p/421cb0375bc8814990ddeafbea22daaf) · PR: https://github.com/MalTarDesigns/ridedesk/pull/5
+Tier: Full · Depends on: S-3 · Status: in progress (PR open) · Ticket: Notion (internal) · PR: https://github.com/MalTarDesigns/ridedesk/pull/5
 Outcome: The owner logs in on his phone and sees his bookings in a list and on a calendar, and can open a booking's detail screen.
 
 Acceptance criteria:
@@ -106,7 +106,7 @@ Subtasks:
 - [x] Add the unit test runner and Playwright, and wire both into CI
 
 ### S-6: Manual booking form and quick-add
-Tier: Standard · Depends on: S-4, S-5 · Status: in progress (PR open) · Ticket: [Notion](https://app.notion.com/p/421cb0375bc8815e9b3cce00c75c12a5) · PR: https://github.com/MalTarDesigns/ridedesk/pull/7
+Tier: Standard · Depends on: S-4, S-5 · Status: in progress (PR open) · Ticket: Notion (internal) · PR: https://github.com/MalTarDesigns/ridedesk/pull/7
 Outcome: The owner enters a phone booking in seconds by typing or dictating it, reviews the pre-filled form and taps Book. A plain manual form always works.
 
 Acceptance criteria:
@@ -124,7 +124,7 @@ Subtasks:
 - [x] Add Playwright tests for quick-add, AI failure and manual entry
 
 ### S-7: Drivers and driver assignment
-Tier: Standard · Depends on: S-5 · Status: in review, stacked on S-6 · Ticket: [Notion](https://app.notion.com/p/421cb0375bc881499a63f7a8a9a975b1) · PR: https://github.com/MalTarDesigns/ridedesk/pull/8 · Plan: [S-7-drivers/plan.md](S-7-drivers/plan.md)
+Tier: Standard · Depends on: S-5 · Status: in review, stacked on S-6 · Ticket: Notion (internal) · PR: https://github.com/MalTarDesigns/ridedesk/pull/8 · Plan: [S-7-drivers/plan.md](S-7-drivers/plan.md)
 Outcome: The owner keeps a driver list, assigns a driver to a ride in one tap, and sees which upcoming rides still need one.
 
 Acceptance criteria:
@@ -141,7 +141,7 @@ Subtasks:
 - [x] Add tests
 
 ### S-8: Online request inbox and approval gate
-Tier: Standard · Depends on: S-4, S-5 · Status: in progress (PR open) · Ticket: [Notion](https://app.notion.com/p/421cb0375bc8817abcddf83922ae08ec) · PR: https://github.com/MalTarDesigns/ridedesk/pull/9
+Tier: Standard · Depends on: S-4, S-5 · Status: in progress (PR open) · Ticket: Notion (internal) · PR: https://github.com/MalTarDesigns/ridedesk/pull/9
 Outcome: The owner sees new online requests with their flags and quote, and approves, edits or declines each one. Nothing reaches a customer without his approval.
 
 Acceptance criteria:
@@ -157,7 +157,7 @@ Subtasks:
 - [x] Add tests for the gate and for AI failure
 
 ### S-9: Settings page with validated overrides
-Tier: Standard · Depends on: S-5 · Status: in review · Ticket: [Notion](https://app.notion.com/p/421cb0375bc881e59df9ca414fad787b) · PR: https://github.com/MalTarDesigns/ridedesk/pull/10
+Tier: Standard · Depends on: S-5 · Status: in review · Ticket: Notion (internal) · PR: https://github.com/MalTarDesigns/ridedesk/pull/10
 Outcome: The owner changes his prices, payment handles, hours and message wording from his phone, and bad values are rejected with a clear message.
 
 Acceptance criteria:
@@ -172,7 +172,7 @@ Subtasks:
 - [x] Add tests
 
 ### S-10: Embeddable booking widget
-Tier: Full · Depends on: S-3 · Status: in review · Ticket: [Notion](https://app.notion.com/p/421cb0375bc88125bae6fd876236255f) · PR: https://github.com/MalTarDesigns/ridedesk/pull/11
+Tier: Full · Depends on: S-3 · Status: in review · Ticket: Notion (internal) · PR: https://github.com/MalTarDesigns/ridedesk/pull/11
 Outcome: Any website can add a script tag and get a booking widget that takes its branding and fields from the API, shows an instant quote, and confirms the request.
 
 Acceptance criteria:
@@ -191,7 +191,7 @@ Subtasks:
 - [x] Document the embed snippet
 
 ### S-11: Confirmations, notifications and templates
-Tier: Standard · Depends on: S-8 · Status: in progress (PR open for the backend core and the owner-only messages endpoint, wiring waits for S-6, S-7 and S-8, see the plan) · Ticket: [Notion](https://app.notion.com/p/421cb0375bc8810988aede05fbb3b35a) · PR: https://github.com/MalTarDesigns/ridedesk/pull/6
+Tier: Standard · Depends on: S-8 · Status: in progress (PR open for the backend core and the owner-only messages endpoint, wiring waits for S-6, S-7 and S-8, see the plan) · Ticket: Notion (internal) · PR: https://github.com/MalTarDesigns/ridedesk/pull/6
 Outcome: On approval the customer gets a confirmation built from a template, and the owner can send ride details to the assigned driver.
 
 Acceptance criteria:
@@ -208,7 +208,7 @@ Subtasks:
 - [ ] Add tests
 
 ### S-12: Manual payments and payment tracking
-Tier: Standard · Depends on: S-11 · Status: in progress (PR open) · Ticket: [Notion](https://app.notion.com/p/421cb0375bc881c6bbbfc7d3954fb0d0) · PR: https://github.com/MalTarDesigns/ridedesk/pull/12
+Tier: Standard · Depends on: S-11 · Status: in progress (PR open) · Ticket: Notion (internal) · PR: https://github.com/MalTarDesigns/ridedesk/pull/12
 Outcome: The confirmation tells the customer how to pay by Zelle, Cash App, Venmo, cash or check, and the owner marks a payment received in one tap.
 
 Acceptance criteria:
@@ -225,7 +225,7 @@ Subtasks:
 - [x] Add tests, including the fake-method test
 
 ### S-13: Stripe payments
-Tier: Standard · Depends on: S-12 · Status: in review · Ticket: [Notion](https://app.notion.com/p/421cb0375bc881a69da0e7497e5c0ec7) · PR: https://github.com/MalTarDesigns/ridedesk/pull/13
+Tier: Standard · Depends on: S-12 · Status: in review · Ticket: Notion (internal) · PR: https://github.com/MalTarDesigns/ridedesk/pull/13
 Outcome: A customer can pay by card through a Stripe payment link, and the booking is marked paid automatically.
 
 Acceptance criteria:
@@ -241,7 +241,7 @@ Subtasks:
 - [x] Document the Stripe test-mode setup in the README
 
 ### S-14: Day-before reminders
-Tier: Standard · Depends on: S-11 · Status: in progress (PR open) · Ticket: [Notion](https://app.notion.com/p/421cb0375bc88170a085fc34f153d75a) · PR: https://github.com/MalTarDesigns/ridedesk/pull/15
+Tier: Standard · Depends on: S-11 · Status: in progress (PR open) · Ticket: Notion (internal) · PR: https://github.com/MalTarDesigns/ridedesk/pull/15
 Outcome: Customers get a reminder the day before their ride, approved by the owner at first and automatic once he turns that on.
 
 Acceptance criteria:
@@ -257,7 +257,7 @@ Subtasks:
 - [x] Add tests
 
 ### S-15: Weekly report
-Tier: Standard · Depends on: S-12 · Status: in review · Ticket: [Notion](https://app.notion.com/p/421cb0375bc88189bc84db360c4213df) · PR: [#16](https://github.com/MalTarDesigns/ridedesk/pull/16)
+Tier: Standard · Depends on: S-12 · Status: in review · Ticket: Notion (internal) · PR: [#16](https://github.com/MalTarDesigns/ridedesk/pull/16)
 Outcome: The owner sees each week's bookings, revenue and response time in the dashboard, which also gives the case study its numbers.
 
 Acceptance criteria:
@@ -272,7 +272,7 @@ Subtasks:
 - [x] Add seeded-data tests
 
 ### S-16: Weekly report PDF export
-Tier: Fix · Depends on: S-15 · Status: in review · Ticket: [Notion](https://app.notion.com/p/421cb0375bc8810e8fe8d97240260c6c) · PR: [#17](https://github.com/MalTarDesigns/ridedesk/pull/17)
+Tier: Fix · Depends on: S-15 · Status: in review · Ticket: Notion (internal) · PR: [#17](https://github.com/MalTarDesigns/ridedesk/pull/17)
 Outcome: The owner downloads the weekly report as a PDF. This is the first story to cut if the timebox runs short.
 
 Acceptance criteria:
@@ -285,7 +285,7 @@ Subtasks:
 - [x] Add the test
 
 ### S-17: Evals and the AI call log viewer
-Tier: Standard · Depends on: S-4, S-8 · Status: in review (README results wait for an Anthropic key) · Ticket: [Notion](https://app.notion.com/p/421cb0375bc881c9a7ebd8871603ee90) · PR: https://github.com/MalTarDesigns/ridedesk/pull/18
+Tier: Standard · Depends on: S-4, S-8 · Status: in review (README results wait for an Anthropic key) · Ticket: Notion (internal) · PR: https://github.com/MalTarDesigns/ridedesk/pull/18
 Outcome: The parser's accuracy is measured per field on 30 realistic samples, and the owner can see every AI call in the dashboard.
 
 Acceptance criteria:
@@ -302,7 +302,7 @@ Subtasks:
 - [ ] Put the first results table in the README
 
 ### S-18: Production deploy
-Tier: Standard · Depends on: S-10, S-13, S-14 · Status: deploy-ready, PR open; live deploy waits on owner approval of the database host and a GCP project · Ticket: [Notion](https://app.notion.com/p/421cb0375bc881798d7ce875f54a3249) · PR: https://github.com/MalTarDesigns/ridedesk/pull/19
+Tier: Standard · Depends on: S-10, S-13, S-14 · Status: deploy-ready, PR open; live deploy waits on owner approval of the database host and a GCP project · Ticket: Notion (internal) · PR: https://github.com/MalTarDesigns/ridedesk/pull/19
 Outcome: The API, dashboard and widget run in production, deployed by GitHub Actions, and every step is documented.
 
 Acceptance criteria:
@@ -320,7 +320,7 @@ Subtasks:
 - [x] Write `docs/deploy.md`
 
 ### S-19: Live embed on the client's site
-Tier: Standard · Depends on: S-18 · Status: blocked, waiting on the client's owner for the website URL and platform · Ticket: [Notion](https://app.notion.com/p/421cb0375bc8818e8b8ef81647f1e414) · PR: none
+Tier: Standard · Depends on: S-18 · Status: blocked, waiting on the client's owner for the website URL and platform · Ticket: Notion (internal) · PR: none
 Outcome: Customers can book from the widget on the client's live website.
 
 Acceptance criteria:
@@ -336,7 +336,7 @@ Subtasks:
 - [ ] Run a test booking end to end, then remove it
 
 ### S-20: README, diagrams and the demo script
-Tier: Standard · Depends on: S-17, S-18 · Status: todo · Ticket: [Notion](https://app.notion.com/p/421cb0375bc88176a62fd1580a9a071e) · PR: none
+Tier: Standard · Depends on: S-17, S-18 · Status: in review (AC-1 and AC-2 met; AC-3 waits on real AI calls) · Ticket: Notion (internal) · PR: [#21](https://github.com/MalTarDesigns/ridedesk/pull/21) · Plan: [S-20-readme/plan.md](S-20-readme/plan.md)
 Outcome: A recruiter, a hiring manager and a business owner can each understand RideDesk from the README in a few minutes.
 
 Acceptance criteria:
@@ -345,12 +345,13 @@ Acceptance criteria:
 - S-20.AC-3: The cost-per-booking estimate is computed from real `ai_calls` data, not guessed.
 
 Subtasks:
-- [ ] Write the pitches and the design decisions section
-- [ ] Draw the Mermaid architecture diagram
-- [ ] Capture mobile screenshots or a GIF of the widget and dashboard
-- [ ] Write the "adding a vertical" (funeral home), "adding a payment method" and "using the API" sections
-- [ ] Write the 2-minute demo script
-- [ ] Test the local run steps from a fresh clone
+- [x] Write the pitches and the design decisions section (`docs/design-decisions.md`)
+- [x] Draw the Mermaid architecture diagram
+- [x] Capture mobile screenshots or a GIF of the widget and dashboard (`img/readme/`)
+- [x] Write the "adding a vertical" (funeral home), "adding a payment method" and "using the API" sections
+- [x] Write the 2-minute demo script (`docs/demo-script.md`)
+- [x] Test the local run steps from a fresh clone
+- [x] Document the cost-per-booking query; the number itself waits on real `ai_calls` data (no Anthropic key yet)
 
 ## Out of scope
 

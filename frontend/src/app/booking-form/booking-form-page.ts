@@ -49,6 +49,7 @@ import {
   BookingPreview,
   FormField,
   IntakeParse,
+  optionLabel,
   TRIP_KEYS,
   TripDetails,
 } from './booking-form-api';
@@ -204,9 +205,7 @@ export class BookingFormPage {
     return this.price.errors?.['server'] ?? 'Enter an amount more than 0, like 150 or 149.50.';
   }
 
-  protected optionLabel(option: string): string {
-    return readableKey(option);
-  }
+  protected readonly optionLabel = optionLabel;
 
   protected readableList(keys: string[]): string {
     return keys.map((key) => readableKey(key).toLowerCase()).join(', ');
