@@ -607,4 +607,4 @@ Behind proxies the socket peer is the proxy, and the leftmost `X-Forwarded-For` 
 
 ## License
 
-License: to be decided.
+RideDesk is source-available under the [PolyForm Noncommercial License 1.0.0](LICENSE). You may read, run, change and share it for any noncommercial purpose, including personal study, evaluation and use by noncommercial organizations. Commercial use, such as running it for a business or offering it to clients, needs a separate license from MalTar Designs.

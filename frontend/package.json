@@ -13,6 +13,7 @@
     "format:check": "prettier --check \"src/**/*.{ts,html,scss}\" \"projects/**/*.{ts,html,scss}\" \"e2e/**/*.ts\""
   },
   "private": true,
+  "license": "PolyForm-Noncommercial-1.0.0",
   "dependencies": {
     "@angular/cdk": "^22.3.2",
     "@angular/common": "^22.3.0",
