@@ -34,7 +34,7 @@ Expect the total to be the database plus a few cents until traffic grows. Step 1
 - [ ] The owner has approved the database host (`docs/decisions/database-host.md`).
 - [ ] A Google account with a billing account, and the `gcloud` CLI installed and logged in (`gcloud auth login`).
 - [ ] Admin on the GitHub repository (to create the `production` environment and variables).
-- [ ] The DNS zone for the custom domains is reachable (for MalTar zones that is Cloudflare).
+- [ ] The DNS zone for the custom domains is reachable (for example, in Cloudflare).
 
 Set these once in your shell. The names are the ones the rest of this guide and the workflow use.
 
