@@ -83,7 +83,7 @@ With Docker, three commands:
 ```bash
 git clone https://github.com/MalTarDesigns/ridedesk.git && cd ridedesk
 docker compose up -d --build --wait
-docker compose exec backend python -m ridedesk.cli seed-demo --vertical car_service   # asks for a password, 12 characters or more
+docker compose exec backend python -m ridedesk.cli seed-demo --vertical car_service --sample-data   # asks for a password, 12 characters or more
 ```
 
 Then open <http://localhost:4200> and log in as `owner@example.com`.
@@ -93,11 +93,12 @@ Without Docker (needs Python 3.12, [uv](https://docs.astral.sh/uv/), Node 24 fro
 ```bash
 cd backend && cp ../.env.example .env                    # then point RIDEDESK_DATABASE_URL at your Postgres
 uv sync && uv run alembic upgrade head
-uv run python -m ridedesk.cli seed-demo --vertical car_service
+uv run python -m ridedesk.cli seed-demo --vertical car_service --sample-data
 uv run uvicorn --factory ridedesk.main:create_app        # the API on http://localhost:8000; leave it running
 cd frontend && npm ci && npm start                       # in a second terminal, from the repo root: http://localhost:4200
 ```
 
+- `--sample-data` fills every screen with made-up bookings, drivers, payments and a past week to report on. What it adds, and how to test each screen against it: [`docs/testing-guide.md`](docs/testing-guide.md).
 - Every external service runs on its mock, so no API key is needed. The API docs are at <http://localhost:8000/v1/docs>.
 - The session cookie is `Secure`. Chrome and Firefox accept it on `http://localhost`; Safari may not, so for local Safari set `RIDEDESK_SESSION_COOKIE_SECURE=false` on the backend.
 - To create the owner of a real business, run `python -m ridedesk.cli create-owner --business <slug> --email <email>`. Each business has one owner, and an email owns one business. The password is read from a prompt, so it never lands in shell history or a file. Scripts and CI can set `RIDEDESK_OWNER_PASSWORD` instead; with Docker, pass `-e RIDEDESK_OWNER_PASSWORD` with no value so it is copied from your environment.

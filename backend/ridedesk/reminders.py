@@ -89,7 +89,12 @@ def _coming_up(booking: Booking, now: datetime) -> bool:
 
 
 def create_due_reminders(
-    session: Session, adapters: Adapters, verticals_dir: Path, now: datetime
+    session: Session,
+    adapters: Adapters,
+    verticals_dir: Path,
+    now: datetime,
+    *,
+    business_id: uuid.UUID | None = None,
 ) -> ReminderRun:
     """Write a reminder for every ride due inside its business's reminder window.
 
@@ -97,9 +102,15 @@ def create_due_reminders(
     stored in UTC, so it is exact whatever the business timezone; that timezone
     is applied where the customer reads it, in the rendered pickup time. First,
     pending reminders whose ride is no longer coming up are retired.
+
+    With `business_id`, both steps touch only that business's rides and
+    reminders (the sample data uses this); without it, every business's.
     """
     run = ReminderRun()
-    _retire_stale(session, adapters.payments, now, run)
+    only: list[ColumnElement[bool]] = (
+        [] if business_id is None else [Booking.business_id == business_id]
+    )
+    _retire_stale(session, adapters.payments, now, run, only)
     # Bounded by the longest window any business may set, so the scan does not
     # read every future ride.
     business_ids = session.scalars(
@@ -108,16 +119,19 @@ def create_due_reminders(
             *_upcoming(now),
             Booking.pickup_at <= now + timedelta(hours=MAX_REMINDER_HOURS),
             _not_reminded(),
+            *only,
         )
         .distinct()
     ).all()
-    for business_id in business_ids:
-        business = session.get_one(Business, business_id)
+    for due_business_id in business_ids:
+        business = session.get_one(Business, due_business_id)
         try:
             config = resolve_config(session, business, verticals_dir)
         except ConfigError:
             # One broken config must not stop every other business's reminders.
-            logger.warning("reminders skipped for business %s: its config is invalid", business_id)
+            logger.warning(
+                "reminders skipped for business %s: its config is invalid", due_business_id
+            )
             continue
         if REMINDER not in config.templates:
             continue  # this vertical sends no reminders
@@ -125,7 +139,7 @@ def create_due_reminders(
         due = session.scalars(
             select(Booking.id)
             .where(
-                Booking.business_id == business_id,
+                Booking.business_id == due_business_id,
                 *_upcoming(now),
                 Booking.pickup_at <= window_end,
                 _not_reminded(),
@@ -139,7 +153,11 @@ def create_due_reminders(
 
 
 def _retire_stale(
-    session: Session, payments: PaymentProvider, now: datetime, run: ReminderRun
+    session: Session,
+    payments: PaymentProvider,
+    now: datetime,
+    run: ReminderRun,
+    only: list[ColumnElement[bool]],
 ) -> None:
     """Skip pending reminders whose ride was cancelled or has started, and turn off their links."""
     stale = session.scalars(
@@ -149,6 +167,7 @@ def _retire_stale(
             Message.type == REMINDER,
             Message.status == MessageStatus.PENDING,
             or_(Booking.status.not_in(HOLDS_CALENDAR), Booking.pickup_at <= now),
+            *only,
         )
         .with_for_update(of=Message, skip_locked=True)
     ).all()

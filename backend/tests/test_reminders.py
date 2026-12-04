@@ -552,3 +552,25 @@ def test_the_job_retires_reminders_whose_ride_is_no_longer_coming_up(
     assert link.active is False
     assert link.provider_reference in payments.deactivated
     assert [m.status for m in reminders_for(session, kept)] == ["pending"]
+
+
+def test_a_run_for_one_business_leaves_every_other_business_alone(
+    session: Session, adapters: Adapters
+) -> None:
+    now = fresh_now()
+    mine, theirs = add_business(session), add_business(session)
+    my_ride = add_booking(session, mine, now + timedelta(hours=6))
+    their_due = add_booking(session, theirs, now + timedelta(hours=7))
+    their_reminded = add_booking(session, theirs, now + timedelta(hours=5))
+    run_job(session, adapters, now)  # their_reminded gets a pending reminder
+    their_reminded.status = BookingStatus.CANCELLED  # so a full run would retire it
+    session.delete(reminders_for(session, my_ride)[0])
+    session.delete(reminders_for(session, their_due)[0])
+    session.commit()
+
+    run = create_due_reminders(session, adapters, VERTICALS, now, business_id=mine.id)
+
+    assert run == ReminderRun(created=1, awaiting_approval=1)
+    assert [m.status for m in reminders_for(session, my_ride)] == ["pending"]
+    assert reminders_for(session, their_due) == []
+    assert [m.status for m in reminders_for(session, their_reminded)] == ["pending"]
