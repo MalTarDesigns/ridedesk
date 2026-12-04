@@ -34,7 +34,7 @@ from ridedesk.booking_form import FormError
 from ridedesk.config.schema import BusinessConfig, FormField
 from ridedesk.drivers import LIVE, needs_driver
 from ridedesk.flags import Flag
-from ridedesk.messages import MessageError, booking_number, send_booking_confirmation
+from ridedesk.messages import MessageError, send_booking_confirmation
 from ridedesk.models import (
     HOLDS_CALENDAR,
     Booking,
@@ -43,6 +43,7 @@ from ridedesk.models import (
     Driver,
     MessageStatus,
 )
+from ridedesk.payments import booking_number
 from ridedesk.pricing import Quote
 from ridedesk.quoting import (
     TripDetails,

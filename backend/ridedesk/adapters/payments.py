@@ -1,5 +1,7 @@
-"""Online card payments. Manual methods (Zelle, cash, ...) need no provider:
-their instructions come from the business config and are built in core code.
+"""Online card payments: a `PaymentProvider` creates a link the customer pays through.
+
+Manual methods (Zelle, Cash App, cash, ...) call nothing; their adapters are in
+`ridedesk.adapters.manual`.
 """
 
 import uuid

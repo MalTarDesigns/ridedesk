@@ -1,0 +1,142 @@
+@let s = state();
+@switch (s.status) {
+  @case ('loading') {
+    <mat-spinner class="rd-spinner" diameter="32" aria-label="Loading payments" />
+  }
+  @case ('error') {
+    <p class="muted" role="alert">Payments could not be loaded. Reload the page to try again.</p>
+  }
+  @case ('done') {
+    @if (view(); as v) {
+      <p class="status">
+        <span class="rd-tag" [attr.data-payment]="v.status">{{ v.statusLabel }}</span>
+      </p>
+      <dl class="rows">
+        <div>
+          <dt>Total</dt>
+          <dd>{{ v.total }}</dd>
+        </div>
+        <div>
+          <dt>Paid</dt>
+          <dd>{{ v.paid }}</dd>
+        </div>
+        @if (v.deposit; as deposit) {
+          <div>
+            <dt>Deposit</dt>
+            <dd>{{ deposit }}</dd>
+          </div>
+        }
+        @if (v.refunded; as refunded) {
+          <div>
+            <dt>Refunded</dt>
+            <dd>{{ refunded }}</dd>
+          </div>
+        }
+        @if (v.credit; as credit) {
+          <div>
+            <dt>Credit (paid above the total)</dt>
+            <dd>{{ credit }}</dd>
+          </div>
+        }
+        @if (v.balance !== null) {
+          <div class="total">
+            <dt>Balance</dt>
+            <dd>{{ v.balance }}</dd>
+          </div>
+        }
+      </dl>
+
+      @if (v.methods.length) {
+        <form [formGroup]="form" (ngSubmit)="submit()" novalidate aria-label="Record a payment">
+          @if (v.canRefund) {
+            <mat-button-toggle-group
+              formControlName="kind"
+              aria-label="Payment or refund"
+              class="choices"
+              hideSingleSelectionIndicator
+            >
+              <mat-button-toggle value="payment">Payment received</mat-button-toggle>
+              <mat-button-toggle value="refund">Refund given</mat-button-toggle>
+            </mat-button-toggle-group>
+          }
+
+          <p class="label" id="method-label">Method</p>
+          <mat-button-toggle-group
+            formControlName="method"
+            aria-labelledby="method-label"
+            class="choices methods"
+            hideSingleSelectionIndicator
+          >
+            @for (method of v.methods; track method.key) {
+              <mat-button-toggle [value]="method.key">{{ method.display_name }}</mat-button-toggle>
+            }
+          </mat-button-toggle-group>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Amount</mat-label>
+            <input
+              matInput
+              formControlName="amount"
+              inputmode="decimal"
+              autocomplete="off"
+              required
+            />
+            @if (v.overBalance; as warning) {
+              <mat-hint class="warning">{{ warning }}</mat-hint>
+            }
+            @if (form.controls.amount.hasError('required')) {
+              <mat-error>Enter the amount.</mat-error>
+            } @else if (form.controls.amount.hasError('pattern')) {
+              <mat-error>Enter an amount like 36 or 36.50.</mat-error>
+            }
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Note (optional)</mat-label>
+            <input matInput formControlName="note" autocomplete="off" />
+            @if (form.controls.note.hasError('maxlength')) {
+              <mat-error>Keep the note under 500 characters.</mat-error>
+            }
+          </mat-form-field>
+
+          <button mat-flat-button type="submit" [disabled]="submitting()">
+            @if (submitting()) {
+              <mat-spinner diameter="20" aria-label="Saving" />
+            } @else if (isRefund()) {
+              Record refund
+            } @else {
+              Mark paid
+            }
+          </button>
+        </form>
+      } @else {
+        <p class="muted">No payment methods are set up. Add one in Settings.</p>
+      }
+
+      <div class="message" role="alert" aria-live="assertive">
+        @if (error(); as message) {
+          <p class="error">{{ message }}</p>
+        }
+      </div>
+      <p class="rd-visually-hidden" role="status" aria-live="polite">{{ announcement() }}</p>
+
+      @if (v.payments.length) {
+        <h3 class="history-title">Recorded</h3>
+        <ul class="history">
+          @for (payment of v.payments; track payment.id) {
+            <li>
+              <span class="what">
+                <strong>{{ payment.label }}</strong>
+                <span class="muted">{{ payment.when }}</span>
+                @if (payment.note) {
+                  <span class="muted">{{ payment.note }}</span>
+                }
+              </span>
+              <span class="amount">{{ payment.amount }}</span>
+            </li>
+          }
+        </ul>
+      }
+    }
+  }
+}

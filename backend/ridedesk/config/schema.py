@@ -12,6 +12,7 @@ from typing import Annotated, Literal, Self
 
 from pydantic import (
     AfterValidator,
+    AnyUrl,
     BaseModel,
     BeforeValidator,
     ConfigDict,
@@ -20,6 +21,7 @@ from pydantic import (
     HttpUrl,
     StrictBool,
     StrictInt,
+    UrlConstraints,
     ValidationError,
     model_validator,
 )
@@ -51,6 +53,7 @@ Money = Annotated[
     BeforeValidator(_plain_amount),
     Field(ge=0, lt=100_000, max_digits=7, decimal_places=2),
 ]
+HttpsUrl = Annotated[AnyUrl, UrlConstraints(allowed_schemes=["https"], max_length=2083)]
 Key = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]*$", max_length=64)]
 Weekday = Literal["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 
@@ -175,7 +178,8 @@ class PaymentMethod(Strict):
     display_name: str
     instructions: str
     handle: str | None = None
-    qr_image_url: HttpUrl | None = None
+    # Shown to customers in emails, so only over https.
+    qr_image_url: HttpsUrl | None = None
     deposit_percent: Percent = Decimal(0)
     instant: StrictBool = False
     enabled: StrictBool = False

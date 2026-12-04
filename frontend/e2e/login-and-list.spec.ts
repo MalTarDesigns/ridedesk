@@ -104,7 +104,7 @@ test('the owner logs in and sees his bookings in the list, the calendar and the 
   await page.getByRole('link', { name: new RegExp(`Ada Lovelace ${tag}`) }).click();
   await expect(page.getByRole('heading', { name: `Ada Lovelace ${tag}` })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Quote' })).toBeVisible();
-  await expect(page.getByText('Total')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Quote' }).getByText('Total')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Needs a look' })).toBeVisible();
   await snap(page, 'detail');
 

@@ -14,8 +14,8 @@ from sqlalchemy.orm import Session
 from ridedesk.adapters.maps import MapsError, Route
 from ridedesk.auth import create_owner
 from ridedesk.config.loader import save_overrides
-from ridedesk.messages import booking_number
 from ridedesk.models import Booking, Business, Message
+from ridedesk.payments import booking_number
 from tests.factories import minimal_config
 
 TEST_VERTICAL = "api_vertical"

@@ -208,7 +208,7 @@ Subtasks:
 - [ ] Add tests
 
 ### S-12: Manual payments and payment tracking
-Tier: Standard · Depends on: S-11 · Status: todo · Ticket: [Notion](https://app.notion.com/p/421cb0375bc881c6bbbfc7d3954fb0d0) · PR: none
+Tier: Standard · Depends on: S-11 · Status: in progress (PR open) · Ticket: [Notion](https://app.notion.com/p/421cb0375bc881c6bbbfc7d3954fb0d0) · PR: https://github.com/MalTarDesigns/ridedesk/pull/12
 Outcome: The confirmation tells the customer how to pay by Zelle, Cash App, Venmo, cash or check, and the owner marks a payment received in one tap.
 
 Acceptance criteria:
@@ -218,11 +218,11 @@ Acceptance criteria:
 - S-12.AC-4: Adding a new manual method needs only an adapter and config, proven by a test that registers a fake method without touching core code.
 
 Subtasks:
-- [ ] Add the `payments` model and the payment status rules
-- [ ] Add the manual payment adapter and the method config
-- [ ] Add the payment instructions to the confirmation template
-- [ ] Add the mark-paid action and screen
-- [ ] Add tests, including the fake-method test
+- [x] Add the `payments` model and the payment status rules
+- [x] Add the manual payment adapter and the method config
+- [x] Add the payment instructions to the confirmation template
+- [x] Add the mark-paid action and screen
+- [x] Add tests, including the fake-method test
 
 ### S-13: Stripe payments
 Tier: Standard · Depends on: S-12 · Status: todo · Ticket: [Notion](https://app.notion.com/p/421cb0375bc881a69da0e7497e5c0ec7) · PR: none
