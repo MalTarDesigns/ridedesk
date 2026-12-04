@@ -1,0 +1,39 @@
+import { Routes } from '@angular/router';
+import { authGuard } from './core/auth.guard';
+
+export const routes: Routes = [
+  {
+    path: 'login',
+    title: 'Log in | RideDesk',
+    loadComponent: () => import('./login/login-page').then((m) => m.LoginPage),
+  },
+  {
+    path: 'unavailable',
+    title: 'Cannot connect | RideDesk',
+    loadComponent: () => import('./core/unavailable-page').then((m) => m.UnavailablePage),
+  },
+  {
+    path: '',
+    canActivate: [authGuard],
+    loadComponent: () => import('./shell/shell').then((m) => m.Shell),
+    children: [
+      { path: '', pathMatch: 'full', redirectTo: 'bookings' },
+      {
+        path: 'bookings',
+        title: 'Bookings | RideDesk',
+        loadComponent: () => import('./bookings/bookings-list').then((m) => m.BookingsList),
+      },
+      {
+        path: 'calendar',
+        title: 'Calendar | RideDesk',
+        loadComponent: () => import('./bookings/bookings-calendar').then((m) => m.BookingsCalendar),
+      },
+      {
+        path: 'bookings/:id',
+        title: 'Booking | RideDesk',
+        loadComponent: () => import('./bookings/booking-detail').then((m) => m.BookingDetail),
+      },
+    ],
+  },
+  { path: '**', redirectTo: '' },
+];

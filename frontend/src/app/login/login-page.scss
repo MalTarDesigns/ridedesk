@@ -1,0 +1,59 @@
+@use 'tokens';
+
+.login {
+  display: grid;
+  place-items: start center;
+  min-height: 100dvh;
+  padding: var(--rd-space-6) var(--rd-space-4);
+}
+
+.panel {
+  width: 100%;
+  max-width: var(--rd-form-max-width);
+}
+
+.brand {
+  margin: 0 0 var(--rd-space-5);
+  color: var(--rd-color-accent);
+  font-size: var(--rd-font-size-sm);
+  font-weight: var(--rd-font-weight-bold);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+h1 {
+  font-size: var(--rd-font-size-xl);
+}
+
+.intro {
+  margin: var(--rd-space-1) 0 var(--rd-space-5);
+  color: var(--rd-color-text-muted);
+}
+
+form {
+  display: grid;
+  gap: var(--rd-space-1);
+}
+
+.error {
+  margin: 0 0 var(--rd-space-3);
+  color: var(--rd-color-error);
+  font-size: var(--rd-font-size-sm);
+}
+
+button {
+  min-height: var(--rd-touch-target);
+}
+
+@media (min-width: tokens.$breakpoint-md) {
+  .login {
+    place-items: center;
+  }
+
+  .panel {
+    padding: var(--rd-space-6);
+    border-radius: var(--rd-radius-md);
+    background: var(--rd-color-surface);
+    box-shadow: var(--rd-shadow-2);
+  }
+}

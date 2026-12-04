@@ -64,15 +64,16 @@ def test_source_and_response_timestamps_are_recorded(api: Api) -> None:
     assert {"created_at", "first_response_at", "approved_at"} <= body.keys()
 
 
-def test_a_phone_booking_needs_the_owner(api: Api) -> None:
-    # Phone bookings are the owner's. Until owner auth exists (S-5), nobody may
-    # make one through the API.
+def test_the_logged_in_owner_can_enter_a_phone_booking(api: Api) -> None:
+    # Phone bookings are the owner's. Without his login it is 401, see test_dashboard_api.
     business = api.business()
+    api.log_in_as_owner(business)
 
     response = book(api, business, source="phone")
 
-    assert response.status_code == 403
-    assert api.bookings(business) == []
+    assert response.status_code == 201
+    [saved] = api.bookings(business)
+    assert saved.source == "phone"
 
 
 def test_an_unknown_source_is_rejected(api: Api) -> None:

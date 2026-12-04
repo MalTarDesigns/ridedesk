@@ -4,7 +4,8 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel, Field
 
-from ridedesk.api.deps import AdaptersDep, BusinessDep, ConfigDep, SessionDep, require_owner
+from ridedesk.api.deps import AdaptersDep, BusinessDep, ConfigDep, SessionDep
+from ridedesk.auth import get_owned_business_id
 from ridedesk.intake import IntakeParse, parse_intake
 
 router = APIRouter(tags=["intake"])
@@ -22,11 +23,11 @@ def get_now() -> datetime:
 @router.post(
     "/businesses/{business_id}/intake/parse",
     response_model=IntakeParse,
-    # Each parse is a paid model call, so it is the owner's (S-5 adds owner auth).
-    dependencies=[Depends(require_owner)],
+    # Each parse is a paid model call, so only the logged-in owner may make one.
+    dependencies=[Depends(get_owned_business_id)],
     responses={
-        status.HTTP_403_FORBIDDEN: {"description": "Only the owner may parse a request"},
-        status.HTTP_404_NOT_FOUND: {"description": "No business with that id"},
+        status.HTTP_401_UNAUTHORIZED: {"description": "Not logged in"},
+        status.HTTP_404_NOT_FOUND: {"description": "Not the logged-in owner's business"},
     },
 )
 def parse(

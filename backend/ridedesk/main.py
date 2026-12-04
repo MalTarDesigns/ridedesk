@@ -6,6 +6,7 @@ from sqlalchemy import create_engine
 
 from ridedesk.adapters.registry import build_adapters
 from ridedesk.api import v1
+from ridedesk.login_throttle import LoginThrottle
 from ridedesk.settings import Settings, get_settings
 
 
@@ -32,5 +33,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.engine = engine
     app.state.settings = settings
     app.state.adapters = build_adapters(settings)
+    app.state.login_throttle = LoginThrottle()
     app.include_router(v1.router)
     return app

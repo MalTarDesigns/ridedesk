@@ -1,0 +1,84 @@
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { MatButtonModule } from '@angular/material/button';
+import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { RouterLink } from '@angular/router';
+import { switchMap } from 'rxjs';
+import { AuthService } from '../core/auth.service';
+import {
+  Booking,
+  FieldValue,
+  SOURCE_LABELS,
+  STATUS_LABELS,
+  ViewState,
+  customerName,
+  formatDateTime,
+  formatMoney,
+  readableKey,
+} from './booking';
+import { BookingsApi } from './bookings-api';
+import { toViewState } from './load-state';
+
+/** Everything about one booking: what the customer sent, the quote, flags and timestamps. */
+@Component({
+  selector: 'app-booking-detail',
+  imports: [RouterLink, MatButtonModule, MatProgressSpinnerModule],
+  templateUrl: './booking-detail.html',
+  styleUrl: './booking-detail.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class BookingDetail {
+  private readonly api = inject(BookingsApi);
+  private readonly owner = inject(AuthService).owner;
+
+  /** The booking id, from the route. */
+  readonly id = input.required<string>();
+
+  protected readonly state = toSignal(
+    toObservable(this.id).pipe(
+      switchMap((id) => toViewState(this.api.get(this.owner()!.business_id, id))),
+    ),
+    { initialValue: { status: 'loading' } as ViewState<Booking> },
+  );
+
+  protected readonly view = computed(() => {
+    const state = this.state();
+    if (state.status !== 'done') return null;
+    const booking = state.value;
+    const zone = this.owner()!.timezone;
+    const when = (iso: string | null) => (iso ? formatDateTime(iso, zone) : 'Not yet');
+    return {
+      name: customerName(booking),
+      status: booking.status,
+      statusLabel: STATUS_LABELS[booking.status],
+      source: SOURCE_LABELS[booking.source],
+      pickupAt: formatDateTime(booking.pickup_at, zone),
+      fields: Object.entries(booking.fields)
+        .filter(([, value]) => value !== null && value !== '')
+        .map(([key, value]) => ({
+          key,
+          label: readableKey(key),
+          // The typed pickup time has no zone, so show the saved instant instead.
+          value: key === 'pickup_at' ? formatDateTime(booking.pickup_at, zone) : show(value),
+        })),
+      quote: booking.quote && {
+        lines: booking.quote.lines.map((line) => ({
+          label: line.label,
+          amount: formatMoney(line.amount, booking.quote!.currency),
+        })),
+        total: formatMoney(booking.quote.total, booking.quote.currency),
+      },
+      flags: booking.flags.map((flag) => ({ ...flag, label: readableKey(flag.key) })),
+      timeline: [
+        { label: 'Received', value: when(booking.created_at) },
+        { label: 'First reply', value: when(booking.first_response_at) },
+        { label: 'Approved', value: when(booking.approved_at) },
+      ],
+    };
+  });
+}
+
+function show(value: FieldValue): string {
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  return String(value);
+}

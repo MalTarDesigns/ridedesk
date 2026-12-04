@@ -60,7 +60,9 @@ def database_url() -> Iterator[str]:
 
 @pytest.fixture
 def client(database_url: str) -> Iterator[TestClient]:
-    with TestClient(create_app(Settings(database_url=database_url))) as test_client:
+    # https, so the client sends back the Secure session cookie like a browser does.
+    app = create_app(Settings(database_url=database_url))
+    with TestClient(app, base_url="https://testserver") as test_client:
         yield test_client
 
 
@@ -74,7 +76,7 @@ def api(database_url: str, tmp_path: Path) -> Iterator[Api]:
     app = create_app(Settings(database_url=database_url, verticals_dir=tmp_path))
     engine = create_engine(database_url)
     try:
-        with TestClient(app) as test_client:
+        with TestClient(app, base_url="https://testserver") as test_client:
             yield Api(test_client, app, engine, tmp_path)
     finally:
         engine.dispose()

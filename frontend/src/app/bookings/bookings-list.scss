@@ -1,0 +1,24 @@
+@use 'tokens';
+
+h1 {
+  margin-bottom: var(--rd-space-4);
+  font-size: var(--rd-font-size-lg);
+}
+
+.rd-notice {
+  margin-bottom: var(--rd-space-3);
+}
+
+.list {
+  display: grid;
+  gap: var(--rd-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: tokens.$breakpoint-lg) {
+  .list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

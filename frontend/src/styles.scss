@@ -1,0 +1,126 @@
+@use '@angular/material' as mat;
+@use 'tokens';
+
+html {
+  color-scheme: light;
+
+  // Material M3 generates every --mat-sys-* value from a palette, then the
+  // overrides below point the ones we use at our tokens. The tokens stay the
+  // single source: change --rd-color-primary and Material follows.
+  @include mat.theme(
+    (
+      color: (
+        theme-type: light,
+        primary: mat.$azure-palette,
+      ),
+      typography: (
+        plain-family: var(--rd-font-family),
+        brand-family: var(--rd-font-family),
+      ),
+      density: 0,
+    )
+  );
+
+  @include mat.theme-overrides(
+    (
+      primary: var(--rd-color-primary),
+      on-primary: var(--rd-color-on-primary),
+      primary-container: var(--rd-color-primary-container),
+      on-primary-container: var(--rd-color-on-primary-container),
+      secondary-container: var(--rd-color-primary-container),
+      on-secondary-container: var(--rd-color-on-primary-container),
+      error: var(--rd-color-error),
+      on-error: var(--rd-color-on-error),
+      background: var(--rd-color-background),
+      on-background: var(--rd-color-text),
+      surface: var(--rd-color-surface),
+      on-surface: var(--rd-color-text),
+      on-surface-variant: var(--rd-color-text-muted),
+      outline: var(--rd-color-text-muted),
+      outline-variant: var(--rd-color-border),
+      corner-small: var(--rd-radius-sm),
+      corner-medium: var(--rd-radius-md),
+    )
+  );
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: var(--rd-color-background);
+  color: var(--rd-color-text);
+  font-family: var(--rd-font-family);
+  font-size: var(--rd-font-size-md);
+  line-height: var(--rd-line-height);
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  line-height: 1.25;
+}
+
+// Hidden on screen, still read by screen readers.
+.rd-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+// Shared by every screen: the empty, error and loading states.
+.rd-notice {
+  padding: var(--rd-space-5) var(--rd-space-4);
+  border-radius: var(--rd-radius-md);
+  background: var(--rd-color-surface-muted);
+  color: var(--rd-color-text-muted);
+  text-align: center;
+
+  p {
+    margin: 0 0 var(--rd-space-3);
+  }
+
+  p:last-child {
+    margin: 0;
+  }
+
+  button,
+  a {
+    min-height: var(--rd-touch-target);
+  }
+}
+
+.rd-spinner {
+  margin: var(--rd-space-6) auto;
+}
+
+// Status, source and flag labels.
+.rd-tag {
+  padding: 0 var(--rd-space-2);
+  border-radius: var(--rd-radius-pill);
+  background: var(--rd-color-neutral-surface);
+  color: var(--rd-color-on-neutral-surface);
+  font-size: var(--rd-font-size-xs);
+  font-weight: var(--rd-font-weight-medium);
+  line-height: 1.75;
+
+  &[data-status='requested'],
+  &[data-tone='warning'] {
+    background: var(--rd-color-warning-surface);
+    color: var(--rd-color-on-warning-surface);
+  }
+
+  &[data-status='confirmed'] {
+    background: var(--rd-color-success-surface);
+    color: var(--rd-color-on-success-surface);
+  }
+}

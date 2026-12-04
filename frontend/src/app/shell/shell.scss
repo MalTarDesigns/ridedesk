@@ -1,0 +1,42 @@
+@use 'tokens';
+
+header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--rd-color-surface);
+  box-shadow: var(--rd-shadow-1);
+}
+
+.toolbar {
+  justify-content: space-between;
+  gap: var(--rd-space-2);
+  padding-inline: var(--rd-space-4);
+  background: var(--rd-color-primary);
+  color: var(--rd-color-on-primary);
+
+  button {
+    min-height: var(--rd-touch-target);
+    color: inherit;
+  }
+}
+
+.business {
+  overflow: hidden;
+  font-size: var(--rd-font-size-lg);
+  font-weight: var(--rd-font-weight-bold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.content {
+  max-width: var(--rd-content-max-width);
+  margin-inline: auto;
+  padding: var(--rd-space-4);
+}
+
+@media (min-width: tokens.$breakpoint-md) {
+  .content {
+    padding: var(--rd-space-6);
+  }
+}

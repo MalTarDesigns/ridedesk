@@ -1,0 +1,71 @@
+<div class="header">
+  <button mat-icon-button type="button" (click)="changeMonth(-1)" aria-label="Previous month">
+    <span aria-hidden="true">&lsaquo;</span>
+  </button>
+  <h1 aria-live="polite">{{ title() }}</h1>
+  <button mat-icon-button type="button" (click)="changeMonth(1)" aria-label="Next month">
+    <span aria-hidden="true">&rsaquo;</span>
+  </button>
+</div>
+
+@let s = state();
+@if (s.status === 'done' && s.value.length >= limit) {
+  <p class="rd-notice" role="status">
+    Showing the first {{ limit }} bookings this month. Some days may have more.
+  </p>
+}
+@if (s.status === 'error') {
+  <div class="rd-notice" role="alert">
+    <p>{{ s.message }}</p>
+    <button mat-stroked-button type="button" (click)="retry()">Try again</button>
+  </div>
+}
+
+<div
+  class="month"
+  role="group"
+  [attr.aria-label]="title()"
+  [attr.aria-busy]="s.status === 'loading'"
+>
+  @for (name of weekdays; track name) {
+    <span class="weekday" aria-hidden="true">{{ name }}</span>
+  }
+  @for (blank of blanks(); track blank) {
+    <span aria-hidden="true"></span>
+  }
+  @for (day of grid().days; track day.key) {
+    @let count = byDay().get(day.key)?.length ?? 0;
+    <button
+      type="button"
+      class="day"
+      [class.today]="day.key === today"
+      [class.has-bookings]="count > 0"
+      [attr.aria-pressed]="day.key === selected()"
+      [attr.aria-current]="day.key === today ? 'date' : null"
+      [attr.aria-label]="dayLabel(day.key, count)"
+      (click)="select(day.key)"
+    >
+      {{ day.day }}
+      @if (count > 0) {
+        <span class="dot" aria-hidden="true"></span>
+      }
+    </button>
+  }
+</div>
+
+<section class="day-list" aria-labelledby="day-title">
+  <h2 id="day-title">{{ selectedTitle() }}</h2>
+  @if (s.status === 'loading') {
+    <mat-spinner class="rd-spinner" diameter="32" aria-label="Loading bookings" />
+  } @else if (s.status === 'done') {
+    <ul class="list">
+      @for (booking of selectedBookings(); track booking.id) {
+        <li>
+          <app-booking-card [booking]="booking" [timeZone]="timeZone()" [timeOnly]="true" />
+        </li>
+      } @empty {
+        <li class="rd-notice">No bookings on this day.</li>
+      }
+    </ul>
+  }
+</section>

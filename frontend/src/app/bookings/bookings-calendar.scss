@@ -1,0 +1,111 @@
+@use 'tokens';
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--rd-space-3);
+
+  h1 {
+    font-size: var(--rd-font-size-lg);
+  }
+
+  button {
+    font-size: var(--rd-font-size-xl);
+  }
+}
+
+.rd-notice {
+  margin-bottom: var(--rd-space-3);
+}
+
+.month {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--rd-space-1);
+  margin-bottom: var(--rd-space-5);
+}
+
+.weekday {
+  color: var(--rd-color-text-muted);
+  font-size: var(--rd-font-size-xs);
+  font-weight: var(--rd-font-weight-medium);
+  text-align: center;
+}
+
+.day {
+  position: relative;
+  min-height: var(--rd-touch-target);
+  border: var(--rd-border-width) solid transparent;
+  border-radius: var(--rd-radius-sm);
+  background: var(--rd-color-surface);
+  color: var(--rd-color-text);
+  font: inherit;
+  font-size: var(--rd-font-size-sm);
+  cursor: pointer;
+
+  &.has-bookings {
+    font-weight: var(--rd-font-weight-bold);
+  }
+
+  &.today {
+    border-color: var(--rd-color-primary);
+  }
+
+  &[aria-pressed='true'] {
+    background: var(--rd-color-primary);
+    color: var(--rd-color-on-primary);
+
+    .dot {
+      background: var(--rd-color-on-primary);
+    }
+  }
+
+  &:focus-visible {
+    outline: calc(var(--rd-border-width) * 2) solid var(--rd-color-primary);
+    outline-offset: var(--rd-border-width);
+  }
+}
+
+.dot {
+  position: absolute;
+  bottom: var(--rd-space-1);
+  left: 50%;
+  width: var(--rd-space-1);
+  height: var(--rd-space-1);
+  border-radius: var(--rd-radius-pill);
+  background: var(--rd-color-accent);
+  transform: translateX(-50%);
+}
+
+.day-list h2 {
+  margin-bottom: var(--rd-space-3);
+  font-size: var(--rd-font-size-md);
+}
+
+.list {
+  display: grid;
+  gap: var(--rd-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: tokens.$breakpoint-lg) {
+  :host {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    column-gap: var(--rd-space-6);
+  }
+
+  .header,
+  .month,
+  .rd-notice {
+    grid-column: 1;
+  }
+
+  .day-list {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+  }
+}

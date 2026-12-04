@@ -11,12 +11,14 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
+from ridedesk.auth import create_owner
 from ridedesk.config.loader import save_overrides
 from ridedesk.models import Booking, Business
 from tests.factories import minimal_config
 
 TEST_VERTICAL = "api_vertical"
 TIMEZONE = "America/New_York"
+OWNER_PASSWORD = "a long owner password"  # noqa: S105  (a test fixture, not a secret)
 
 
 def api_config() -> dict[str, Any]:
@@ -78,6 +80,17 @@ class Api:
                 save_overrides(session, business, overrides, self.verticals_dir)
             session.commit()
             return business.id
+
+    def log_in_as_owner(self, business_id: uuid.UUID) -> None:
+        """Create the business's owner and log the client in as them."""
+        email = f"owner-{uuid.uuid4().hex[:8]}@example.com"
+        with Session(self.engine) as session:
+            create_owner(session, session.get_one(Business, business_id), email, OWNER_PASSWORD)
+            session.commit()
+        response = self.client.post(
+            "/v1/auth/login", json={"email": email, "password": OWNER_PASSWORD}
+        )
+        assert response.status_code == 204
 
     def bookings(self, business_id: uuid.UUID) -> list[Booking]:
         with Session(self.engine) as session:

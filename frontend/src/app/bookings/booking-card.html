@@ -1,0 +1,19 @@
+@let b = booking();
+@let v = view();
+<a class="card" [routerLink]="['/bookings', b.id]">
+  <span class="top">
+    <span class="name">{{ v.name }}</span>
+    <span class="total">{{ v.total ?? 'No quote' }}</span>
+  </span>
+  <span class="when">{{ v.when }}</span>
+  @if (v.pickup) {
+    <span class="pickup">{{ v.pickup }}</span>
+  }
+  <span class="tags">
+    <span class="rd-tag" [attr.data-status]="b.status">{{ v.status }}</span>
+    <span class="rd-tag">{{ v.source }}</span>
+    @for (flag of b.flags; track flag.key) {
+      <span class="rd-tag" data-tone="warning">{{ label(flag.key) }}</span>
+    }
+  </span>
+</a>
