@@ -10,15 +10,18 @@ import os
 import re
 import sys
 from collections.abc import Iterable, Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
+from ridedesk.adapters.registry import build_adapters
 from ridedesk.auth import create_owner, normalize_email
 from ridedesk.config.errors import ConfigError
 from ridedesk.config.loader import load_vertical, resolve_config
 from ridedesk.models import Business, Owner
+from ridedesk.sample_data import IncompleteSampleDataError, add_sample_data
 from ridedesk.settings import Settings, get_settings
 
 MIN_PASSWORD_LENGTH = 12
@@ -83,6 +86,43 @@ def seed_demo_command(session: Session, email: str, vertical: str, verticals_dir
     return f"Seeded the demo business, owner {email}"
 
 
+def check_sample_data_settings(settings: Settings) -> None:
+    """Refuse real email, SMS, payments and maps, and production, before anything is written.
+
+    The sample customers are made up, so nothing may reach a real person or a
+    paid service on their behalf. A real model is allowed: whoever sets it up
+    pays for those calls knowingly.
+    """
+    providers = (
+        settings.email_provider,
+        settings.sms_provider,
+        settings.payments_provider,
+        settings.maps_provider,
+    )
+    if settings.env == "production" or any(provider != "mock" for provider in providers):
+        raise CliError(
+            "--sample-data only runs with mock email, SMS, payments and maps outside "
+            "production, so made-up customers are never contacted and no paid lookups run"
+        )
+
+
+def sample_data_command(session: Session, settings: Settings) -> str:
+    """Bookings, drivers, payments, reminders and AI calls for the demo business.
+
+    Adds nothing when the demo business already has bookings or drivers.
+    """
+    business = session.scalars(select(Business).where(Business.slug == DEMO_SLUG)).one()
+    adapters = build_adapters(settings)
+    try:
+        return add_sample_data(
+            session, business, adapters, settings.verticals_dir, datetime.now(UTC)
+        )
+    except (ConfigError, IncompleteSampleDataError) as error:
+        raise CliError(str(error)) from error
+    finally:
+        adapters.close()
+
+
 def config_failures(
     session: Session, businesses: Iterable[Business], verticals_dir: Path
 ) -> list[str]:
@@ -119,6 +159,14 @@ def main(argv: Sequence[str] | None = None, settings: Settings | None = None) ->
     seed.add_argument("--email", default="owner@example.com")
     # Required: the core never names a vertical, so the caller picks one.
     seed.add_argument("--vertical", required=True, help="Name of a verticals/<name>.yaml file")
+    seed.add_argument(
+        "--sample-data",
+        action="store_true",
+        help="Also add sample bookings, drivers, payments, reminders and AI calls, if the demo "
+        "business has no bookings or drivers yet. Runs only with mock email, SMS, payments and "
+        "maps, outside production. Last week's rides are written directly, because the app "
+        "refuses pickups in the past; everything else goes through the app's own code",
+    )
     commands.add_parser(
         "check-configs", help="Validate every business's merged config; exit 1 if any fail"
     )
@@ -133,9 +181,15 @@ def main(argv: Sequence[str] | None = None, settings: Settings | None = None) ->
             elif args.command == "check-configs":
                 message = check_configs_command(session, settings.verticals_dir)
             else:
+                if args.sample_data:
+                    check_sample_data_settings(settings)
                 message = seed_demo_command(
                     session, args.email, args.vertical, settings.verticals_dir
                 )
+                if args.sample_data:
+                    # The business and owner first: the sample steps commit as they go.
+                    session.commit()
+                    message += "\n" + sample_data_command(session, settings)
             session.commit()
     except CliError as error:
         print(error, file=sys.stderr)
