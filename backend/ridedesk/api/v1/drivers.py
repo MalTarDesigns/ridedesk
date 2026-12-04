@@ -14,7 +14,7 @@ from ridedesk.api.deps import AdaptersDep, ConfigDep, SessionDep, unprocessable
 from ridedesk.api.v1.bookings import BookingOut, booking_out, owned_booking
 from ridedesk.auth import OwnedBusinessIdDep
 from ridedesk.booking_form import MAX_EMAIL
-from ridedesk.drivers import LIVE
+from ridedesk.drivers import LIVE, NotAnActiveDriverError, set_driver
 from ridedesk.messages import DriverContact, MessageError, send_driver_details
 from ridedesk.models import Booking, Channel, Driver, MessageStatus
 
@@ -158,14 +158,12 @@ def assign_driver(
 ) -> BookingOut:
     """Put a driver on a ride, change him, or take him off with `null`."""
     booking = owned_booking(session, business_id, booking_id)
-    if body.driver_id is not None:
-        # Locked until the commit, so a deactivation saved at the same moment
-        # cannot slip in between this check and the assignment.
-        driver = session.get(Driver, body.driver_id, with_for_update=True)
-        if driver is None or driver.business_id != business_id or not driver.active:
-            raise unprocessable([(("body", "driver_id"), "choose one of your active drivers")])
-    booking.driver_id = body.driver_id
-    session.commit()
+    try:
+        set_driver(session, booking, body.driver_id)
+    except NotAnActiveDriverError as error:
+        raise unprocessable(
+            [(("body", "driver_id"), "choose one of your active drivers")]
+        ) from error
     return booking_out(booking, config, datetime.now(UTC))
 
 
