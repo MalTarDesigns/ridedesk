@@ -18,6 +18,8 @@ def clean_environment(monkeypatch: pytest.MonkeyPatch) -> None:
         "RIDEDESK_EMAIL_FROM",
         "RIDEDESK_TRUSTED_PROXY_HOPS",
         "RIDEDESK_PROXY_SECRET",
+        "RIDEDESK_LLM_PROVIDER",
+        "RIDEDESK_LLM_MODEL",
     ):
         monkeypatch.delenv(name, raising=False)
 
@@ -197,3 +199,52 @@ def test_production_with_more_than_one_hop_needs_a_proxy_secret(
 
     monkeypatch.setenv("RIDEDESK_PROXY_SECRET", "x" * 32)
     assert Settings(_env_file=None).trusted_proxy_hops == 2
+
+
+@pytest.mark.parametrize(
+    ("provider", "model", "bare"),
+    [
+        ("anthropic", "claude-sonnet-5-5", "claude-sonnet-5-5"),  # the older bare form
+        ("anthropic", "anthropic:claude-sonnet-5-5", "claude-sonnet-5-5"),
+        ("google", "google:gemini-3.5-flash-lite", "gemini-3.5-flash-lite"),
+        ("openai", "openai:ft:some-model:org:abc", "ft:some-model:org:abc"),
+        ("mock", "google:gemini-3.5-flash-lite", "gemini-3.5-flash-lite"),
+        ("mock", "claude-sonnet-5-5", "claude-sonnet-5-5"),
+    ],
+)
+def test_the_model_is_read_as_provider_and_bare_name(
+    monkeypatch: pytest.MonkeyPatch, provider: str, model: str, bare: str
+) -> None:
+    monkeypatch.setenv("RIDEDESK_LLM_PROVIDER", provider)
+    monkeypatch.setenv("RIDEDESK_LLM_MODEL", model)
+
+    settings = Settings(_env_file=None)
+
+    assert settings.llm_provider == provider
+    assert settings.llm_model == model
+    assert settings.llm_model_name == bare
+    # Checking never rewrites the value, so the same settings validate again.
+    assert Settings(_env_file=None, **settings.model_dump()).llm_model_name == bare
+
+
+@pytest.mark.parametrize(
+    ("provider", "model", "message"),
+    [
+        ("mock", "acme:big-model", "unknown provider 'acme', use one of anthropic, google, openai"),
+        ("google", "acme:big-model", "unknown provider 'acme'"),
+        ("google", "gemini-3.5-flash-lite", "RIDEDESK_LLM_PROVIDER=google needs"),
+        ("google", "claude-sonnet-5-5", "RIDEDESK_LLM_MODEL=google:<model>"),
+        ("openai", "google:gemini-3.5-flash-lite", "RIDEDESK_LLM_PROVIDER=openai needs"),
+        ("anthropic", "google:gemini-3.5-flash-lite", "RIDEDESK_LLM_PROVIDER=anthropic needs"),
+        ("google", "google:", "names no model"),
+        ("openai", "ft:gpt-x:org:abc", "RIDEDESK_LLM_PROVIDER=openai needs"),
+    ],
+)
+def test_a_model_that_does_not_fit_the_provider_stops_startup(
+    monkeypatch: pytest.MonkeyPatch, provider: str, model: str, message: str
+) -> None:
+    monkeypatch.setenv("RIDEDESK_LLM_PROVIDER", provider)
+    monkeypatch.setenv("RIDEDESK_LLM_MODEL", model)
+
+    with pytest.raises(ValidationError, match=message):
+        Settings(_env_file=None)

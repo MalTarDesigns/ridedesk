@@ -56,7 +56,7 @@ uv run python -m ridedesk.cli seed-demo --vertical car_service --sample-data
 - The command asks for the owner's password (12 characters or more). It prints two lines: one for the demo business and its owner, one for the sample data (4 drivers, 16 bookings).
 - **Log in** at <http://localhost:4200> as `owner@example.com` with the password you chose.
 - **Dates are relative to when you run the seed.** "Tomorrow" means the day after you seeded. If you test on a later day, some rides will have passed; see [Resetting](#resetting).
-- **Real services and production are refused.** `--sample-data` runs only with the mock email, SMS, payments and maps (the defaults) and never in production. The sample customers are made up, so nothing may contact them or run a paid lookup for them. A real Claude model is allowed (see [AI on or off](#ai-on-or-off)).
+- **Real services and production are refused.** `--sample-data` runs only with the mock email, SMS, payments and maps (the defaults) and never in production. The sample customers are made up, so nothing may contact them or run a paid lookup for them. A real model is allowed (see [AI on or off](#ai-on-or-off)).
 - **Already seeded?** Running it again changes nothing. The sample data is added only when the demo business has no bookings and no drivers; otherwise the command says it already has sample data. An existing demo business without bookings or drivers (one seeded before this flag existed) gets the data added.
 - **Safari.** The session cookie is `Secure`. Chrome and Firefox accept it on `http://localhost`; Safari may not. For local Safari, set `RIDEDESK_SESSION_COOKIE_SECURE=false` on the backend.
 - **Email and SMS** go to an in-memory mock outbox. Nothing is delivered. Each send is still stored, and shows in the booking's Messages section.
@@ -67,7 +67,7 @@ uv run python -m ridedesk.cli seed-demo --vertical car_service --sample-data
 
 Without a key the app uses a stand-in model (`RIDEDESK_LLM_PROVIDER=mock`, the default). It has no answers of its own, so each new AI call fails, is logged, and the feature falls back:
 
-| Feature | With Claude | Without a key |
+| Feature | With a real model | Without a key |
 |---|---|---|
 | Quick-add | Reads the note into the form and marks fields to check | The form opens empty, with your note kept in the notes field, and says the note could not be read automatically. You fill it in by hand |
 | Inbox draft reply and suggested flags | A draft reply and suggested flags, shown as suggestions only | The request says there is no AI draft this time. Its rule-based flags, quote and confirmation preview still show |
@@ -78,20 +78,21 @@ More about the fallbacks:
 - A reply that does not fit the expected format is retried once. A timeout or a provider error falls back at once.
 - Every attempt, failed or not, is logged in the AI log (Settings, AI log).
 - AI never sets a price, on or off.
-- **The sample data's AI entries are the exception.** During seeding, answers are queued on the stand-in model, so the sample data has two drafted replies and one quick-add parse, all with model `mock` and status OK. They come from the stand-in, not from Claude. Any AI call you make afterwards in a normal mock session falls back.
+- **The sample data's AI entries are the exception.** During seeding, answers are queued on the stand-in model, so the sample data has two drafted replies and one quick-add parse, all with model `mock` and status OK. They come from the stand-in, not from a real model. Any AI call you make afterwards in a normal mock session falls back.
 
-### On (real Claude)
+### On (a real model)
 
-Set both on the backend, in your shell or in `backend/.env` (git-ignored), never in a committed file:
+Set the provider, the model and that provider's key on the backend, in your shell or in `backend/.env` (git-ignored), never in a committed file. For free testing, use Gemini with a free key from https://aistudio.google.com/apikey:
 
 ```bash
-RIDEDESK_LLM_PROVIDER=anthropic
-RIDEDESK_ANTHROPIC_API_KEY=<your key>
+RIDEDESK_LLM_PROVIDER=google
+RIDEDESK_LLM_MODEL=google:gemini-3.5-flash-lite
+RIDEDESK_GEMINI_API_KEY=<your key>
 ```
 
-Then restart the API (with Docker, `docker compose restart backend`). **Real calls cost money.** Each one is logged with its tokens and cost in the AI log.
+For Claude, use `anthropic`, `anthropic:claude-sonnet-5-5` and `RIDEDESK_ANTHROPIC_API_KEY`. For OpenAI, use `openai`, `openai:<model>` and `RIDEDESK_OPENAI_API_KEY`. Then restart the API (with Docker, `docker compose restart backend`). Each call is logged with its tokens and its paid list price in the AI log. **Paid keys cost money.** A free Gemini key costs nothing, but Google may use what it is sent to improve its products, so use it with sample data only. Past the free tier's daily limit, calls fail as `rate_limited` and each feature falls back until the limit resets.
 
-If the provider is `anthropic` when you run the seed, the sample data's drafts and parse are real, paid calls to Claude rather than the stand-in's queued answers.
+If a real provider is set when you run the seed, the sample data's drafts and parse are real calls to that model rather than the stand-in's queued answers.
 
 ## What the sample data contains
 
@@ -166,7 +167,7 @@ With AI off (the default), quick-add takes its fallback path.
 7. Leave "Send the customer a confirmation" checked and tap "Book". Expect the new booking's detail screen with "Booked. Confirmation sent." Its Messages section lists the confirmation as Sent.
 8. Start another booking and set the date and time to Owen Brooks's pickup. Expect "Busy at that time." Tap "Book" anyway. Expect "That time is not available. Choose another time."
 
-With real Claude on, step 2 instead fills in the fields it read, marks unsure ones "Check this: read from your note." and required fields it did not find "Not in your note."
+With a real model on, step 2 instead fills in the fields it read, marks unsure ones "Check this: read from your note." and required fields it did not find "Not in your note."
 
 ### Inbox: approve, edit and decline
 
@@ -240,7 +241,7 @@ Use "Skip" instead to test skipping; the reminder is then marked Skipped. New re
    - **Busiest days:** Monday, Thursday and Saturday with 2 rides each, marked Busiest; Tuesday and Wednesday with 1.
    - **By trip type:** Airport transfer 2, Hourly charter 2, Point to point 2, Corporate account 1, Special event 1.
    - **Rides per driver:** Marcus Bell 3, Priya Natarajan 3, Diego Ramos 2.
-3. Tap "Write a summary". With AI off, expect "A summary is not available right now. The numbers below are complete." and a new "Weekly summary" call with status Error in the AI log. With real Claude, expect two or three sentences that use only the report's numbers.
+3. Tap "Write a summary". With AI off, expect "A summary is not available right now. The numbers below are complete." and a new "Weekly summary" call with status Error in the AI log. With a real model, expect two or three sentences that use only the report's numbers.
 4. Tap "Download PDF". Expect a file named `weekly-report-YYYY-Www.pdf` for the week shown, with the same numbers and sections as the screen. The AI summary is not in the PDF.
 5. Tap "Back to this week". Expect this week again.
 

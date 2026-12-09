@@ -4,7 +4,7 @@ The decisions behind RideDesk, one section each, written to be said out loud in 
 
 ## 1. Code first, AI only for messy input
 
-**Decision.** Pricing, availability, validation, flags, messages, payments and reports are plain code. Claude does four small jobs: it reads a free-text request into booking fields, drafts a reply for an unusual online request, suggests flags, and writes an optional two or three sentence summary of the weekly report.
+**Decision.** Pricing, availability, validation, flags, messages, payments and reports are plain code. A language model (Claude by default, or Gemini or an OpenAI model, see 15) does four small jobs: it reads a free-text request into booking fields, drafts a reply for an unusual online request, suggests flags, and writes an optional two or three sentence summary of the weekly report.
 
 **Considered.** An agent that runs the whole booking conversation and calls tools for quotes and the calendar.
 
@@ -177,3 +177,15 @@ The decisions behind RideDesk, one section each, written to be said out loud in 
 **Trade-off.** With several instances each would count on its own, so a password guesser would get several times the attempts. The counts must move to the database before the cap is raised.
 
 **Where.** `backend/ridedesk/login_throttle.py`, `backend/ridedesk/rate_limit.py`, `docs/deploy.md` step 9.
+
+## 15. Any model provider, through each vendor's own SDK
+
+**Decision.** The LLM can be Claude, Gemini or an OpenAI model. `RIDEDESK_LLM_PROVIDER` picks the provider (`mock`, `anthropic`, `google` or `openai`) and `RIDEDESK_LLM_MODEL` names the model as `<provider>:<model>`, for example `google:gemini-3.5-flash-lite`. Each provider is a small adapter over the vendor's official SDK (`anthropic`, `google-genai`, `openai`) behind the same `LlmClient` interface. The public demo runs on Gemini's free tier. Claude stays the default model name.
+
+**Considered.** One library over every provider, as issue #29 suggested: LiteLLM, Pydantic AI and Mozilla's any-llm.
+
+**Why.** The call log depends on three things: one HTTP request per call, exact token counts, and a failure status the retry logic can trust (`timeout`, `rate_limited`, `refused`, `truncated` and the rest). Each official SDK gives all three directly. LiteLLM had malicious releases on PyPI twice in 2026 (1.82.7 and 1.82.8 on 24 March, 1.107.0 on 21 October), on a path that holds API keys. Pydantic AI retries a bad reply by itself, so one call can become two requests, and it pinned an older Gemini SDK. any-llm cannot tell a refusal or a cut-off reply from other errors. Gemini's free tier makes real AI in the demo cost nothing.
+
+**Trade-off.** About 150 lines per provider, and a fourth provider means writing a fourth adapter. Each adapter maps its own errors, so a vendor that changes its error shapes needs an update here. **Google may use prompts sent with a free tier key to improve its products**, so a free key is only for the demo's made-up sample data, never for real customers. A paid key has no such use. Prices in the call log are paid list prices, so on the free tier they show what a call would cost, not what it did.
+
+**Where.** `backend/ridedesk/adapters/llm.py` (Claude and the mock), `llm_google.py`, `llm_openai.py`, `registry.py`, the prefix check in `settings.py`, the prices in `ai_calls.py`. `backend/tests/test_llm_google.py` and `test_llm_openai.py` map every error to its status. The contract tests run against every provider whose key is set.

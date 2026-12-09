@@ -1,13 +1,14 @@
 name: Evals
 
-# Manual only: each run calls Claude and costs money.
+# Manual only: each run calls a real model, which costs money unless the key is
+# on a free tier (Gemini's is).
 on:
   workflow_dispatch:
     inputs:
       model:
-        description: Model to evaluate
+        description: "Model to evaluate, as provider:model (anthropic, google or openai)"
         required: false
-        default: claude-sonnet-5-5
+        default: anthropic:claude-sonnet-5-5
 
 permissions:
   contents: read
@@ -33,12 +34,30 @@ jobs:
           version: "0.10.9"  # matches ghcr.io/astral-sh/uv:0.10 in backend/Dockerfile
           python-version: "3.12"
       - run: uv sync --frozen
-      - name: Run the evals
-        # The key is only in this step's environment, not in the install steps'.
+      - name: Pick the provider
+        id: pick
+        # The input is read through env, never pasted into the script, so it
+        # cannot inject shell. Only a known provider reaches the output, and a
+        # bare name such as claude-sonnet-5-5 still means Claude, as it did before.
         env:
-          RIDEDESK_LLM_PROVIDER: anthropic
-          RIDEDESK_ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          RIDEDESK_LLM_MODEL: ${{ inputs.model || 'claude-sonnet-5-5' }}
+          MODEL: ${{ inputs.model || 'anthropic:claude-sonnet-5-5' }}
+        run: |
+          case "$MODEL" in
+            *[!A-Za-z0-9.:_-]*) echo "::error::Model has characters a model name never has"; exit 1 ;;
+            anthropic:?*|google:?*|openai:?*) provider="${MODEL%%:*}" ;;
+            *:*) echo "::error::Use anthropic:, google: or openai: before the model name"; exit 1 ;;
+            ?*) provider=anthropic ;;
+            *) echo "::error::No model given"; exit 1 ;;
+          esac
+          echo "provider=$provider" >> "$GITHUB_OUTPUT"
+      - name: Run the evals
+        # Only the chosen provider's key, and only in this step's environment.
+        env:
+          RIDEDESK_LLM_PROVIDER: ${{ steps.pick.outputs.provider }}
+          RIDEDESK_LLM_MODEL: ${{ inputs.model || 'anthropic:claude-sonnet-5-5' }}
+          RIDEDESK_ANTHROPIC_API_KEY: ${{ steps.pick.outputs.provider == 'anthropic' && secrets.ANTHROPIC_API_KEY || '' }}
+          RIDEDESK_GEMINI_API_KEY: ${{ steps.pick.outputs.provider == 'google' && secrets.GEMINI_API_KEY || '' }}
+          RIDEDESK_OPENAI_API_KEY: ${{ steps.pick.outputs.provider == 'openai' && secrets.OPENAI_API_KEY || '' }}
         run: |
           set -o pipefail
           uv run python -m ridedesk.evals evals/car_service.yaml | tee -a "$GITHUB_STEP_SUMMARY"
