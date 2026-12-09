@@ -17,6 +17,8 @@ dependencies = [
     "email-validator>=2.2",
     "stripe>=17.1.0",
     "fpdf2>=2.9.0",
+    "google-genai>=3.8",
+    "openai>=3.66",
 ]
 
 [dependency-groups]
