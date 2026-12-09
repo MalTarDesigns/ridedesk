@@ -4,11 +4,11 @@ Issue: #29
 
 ## Status
 
-**State:** verifying
+**State:** done
 **Updated:** 2026-12-09
-**Now:** Re-review of the review fixes, then commit and PR.
-**Done:** Tasks 1 to 5 and 7 to 9. Four-lens review, fixes applied (review.md). ruff, mypy and the full suite green with no keys: 1194 passed, 21 skipped (tmp/pytest-full.txt).
-**Next:** Commit, open the PR with proof, close out.
+**Now:** Draft PR #30 open with proof, waiting for review.
+**Done:** All tasks except 6. Four-lens review plus a re-review of the fixes (review.md). ruff, mypy and the full suite green with no keys: 1194 passed, 21 skipped.
+**Next:** Live Gemini check with a free key (`RIDEDESK_GEMINI_API_KEY=... uv run pytest tests/contracts -k google`), then mark the PR ready. Setting the key on the live deploy is a separate Ops run.
 **Blockers:** None.
 **Notes:** The user picked the Google Gemini free tier as the provider the public demo runs on. The whole of #29 ships in this one change, not only the Gemini piece.
 
@@ -50,6 +50,10 @@ The goal is to let the public demo run real AI at no cost, on the Google Gemini 
 - **AC-12:** THE SYSTEM SHALL run the LLM contract tests in `backend/tests/contracts/test_llm_contract.py` against every provider whose key is set, and skip the rest.
 - **AC-13:** THE SYSTEM SHALL let the Evals workflow run against any supported provider, picked by its `model` input in the `<provider>:<model>` form, with the matching key taken from a repository secret.
 - **AC-14:** `docs/design-decisions.md`, `.env.example` (repo root), the README, `docs/testing-guide.md`, `docs/demo-script.md` and `docs/deploy.md` SHALL describe the provider choice, how to run the demo on the Gemini free tier, and the warning that free tier prompts may be used by the provider, so only sample data goes through a free key.
+
+## What shipped against this spec
+
+Every criterion is in the code. The live provider evidence for AC-2, AC-8, AC-9 and AC-12 is unverified: the live Gemini check (task 6) was skipped because no key was available. Added after review: fixed base URLs for Gemini and OpenAI, and the public demo widget warning in `docs/deploy.md`.
 
 ## Out of scope
 

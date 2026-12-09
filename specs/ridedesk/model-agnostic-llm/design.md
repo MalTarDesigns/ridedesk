@@ -3,11 +3,11 @@
 Spec: `specs/ridedesk/model-agnostic-llm/spec.md` (AC-1 to AC-14). Issue: #29.
 
 ## Status
-**State:** verifying
+**State:** done
 **Updated:** 2026-12-09
-**Now:** Re-review of the review fixes, then commit and PR.
-**Done:** Tasks 1 to 5 and 7 to 9. Four-lens review, fixes applied (review.md). ruff, mypy and the full suite green with no keys: 1194 passed, 21 skipped (tmp/pytest-full.txt).
-**Next:** Commit, open the PR with proof, close out.
+**Now:** Draft PR #30 open with proof, waiting for review.
+**Done:** All tasks except 6. Four-lens review plus a re-review of the fixes (review.md). ruff, mypy and the full suite green with no keys: 1194 passed, 21 skipped.
+**Next:** Live Gemini check with a free key (`RIDEDESK_GEMINI_API_KEY=... uv run pytest tests/contracts -k google`), then mark the PR ready. Setting the key on the live deploy is a separate Ops run.
 **Blockers:** None.
 **Notes:** No unifying library: official SDKs behind our own adapters (deviation from #29). `RIDEDESK_LLM_PROVIDER` stays the switch (`mock | anthropic | google | openai`). `RIDEDESK_LLM_MODEL` takes `<provider>:<model>`; the prefix must match the provider. A bare model is accepted for `anthropic` only (AC-4). Settings stores the bare name. The log records the bare name the provider returns, and prices are keyed by bare name. Gemini thinking tokens count as output. OpenAI uses the Responses API, non-strict schema, `store=False`. Demo model `google:gemini-3.5-flash-lite`.
 
