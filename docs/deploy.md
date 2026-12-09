@@ -211,13 +211,21 @@ Every setting the API reads (`backend/ridedesk/settings.py`, listed in `.env.exa
 | `RIDEDESK_PAYMENTS_PROVIDER` | `stripe`. One Stripe account in v1: every business's card payments go to the account behind the key below, which is right while RideDesk serves one business. A second business taking cards needs Stripe Connect first (README, Payments) | Env var |
 | `RIDEDESK_STRIPE_SECRET_KEY` | Live secret key (`sk_live_...`, or a restricted `rk_live_...`). Accepted only when `RIDEDESK_ENV=production` | Secret `ridedesk-stripe-secret-key` |
 | `RIDEDESK_STRIPE_WEBHOOK_SECRET` | The `whsec_...` signing secret of the endpoint made in step 15 | Secret `ridedesk-stripe-webhook-secret` |
-| `RIDEDESK_LLM_PROVIDER` | `anthropic` | Env var |
-| `RIDEDESK_ANTHROPIC_API_KEY` | Anthropic API key | Secret `ridedesk-anthropic-api-key` |
-| `RIDEDESK_LLM_MODEL` | Default `claude-sonnet-5-5`; set only to change model | Default |
+| `RIDEDESK_LLM_PROVIDER` | `anthropic`. `google` or `openai` also work, with the matching key below and a `RIDEDESK_LLM_MODEL` of `google:<model>` or `openai:<model>` (README, AI intake). Use a paid key in production: Google may use prompts sent with a free Gemini key to improve its products, and they hold customer details | Env var |
+| `RIDEDESK_ANTHROPIC_API_KEY` | Anthropic API key. For another provider, see "Another model provider" under step 7 | Secret `ridedesk-anthropic-api-key` |
+| `RIDEDESK_LLM_MODEL` | Default `claude-sonnet-5-5`; set only to change model, as `<provider>:<model>` | Default |
 | `RIDEDESK_LLM_TIMEOUT_SECONDS` | Default `20` | Default |
 | `RIDEDESK_JOB_SECRET` | A random value of at least 32 characters (`openssl rand -hex 32` gives 64); production refuses to start with a shorter one. Cloud Scheduler sends it in `X-RideDesk-Job-Secret` (step 15) | Secret `ridedesk-job-secret` |
 | `RIDEDESK_TEST_DATABASE_URL` | Not set. Tests only | |
 | `RIDEDESK_OWNER_PASSWORD` | Not set on the service. Read only by the `create-owner` command (step 13) | |
+
+**Another model provider.** To run on Gemini or OpenAI instead of Claude, three things change, and the rest of this guide stays the same:
+
+- In the secrets loop below, create `ridedesk-gemini-api-key` (or `ridedesk-openai-api-key`) in place of `ridedesk-anthropic-api-key`.
+- In the API service's `--set-secrets`, map `RIDEDESK_GEMINI_API_KEY=ridedesk-gemini-api-key:latest` (or `RIDEDESK_OPENAI_API_KEY=ridedesk-openai-api-key:latest`) in place of the Anthropic entry.
+- In `--set-env-vars`, set `RIDEDESK_LLM_PROVIDER=google` and `RIDEDESK_LLM_MODEL=google:gemini-3.5-flash-lite` (or `openai` and `openai:<model>`).
+
+**A public demo on a free Gemini key.** A free key costs nothing, but Google may use what it is sent to improve its products. Only made-up data may reach it. Online booking requests from the widget are sent to the model for drafts, so a demo on a free key must not take real requests: keep the widget off real websites, and tell visitors on the demo page not to enter real names, phones or emails. The free tier also has daily limits; past them, AI calls fail as `rate_limited` and each feature falls back until the limit resets. A deploy that takes real customers uses a paid key.
 
 The web service reads two variables of its own: `API_UPSTREAM` (the API service's URL) and `PORT` (set by Cloud Run).
 
@@ -505,7 +513,7 @@ Before the widget goes on the business's website. Each item names who does it.
 - [ ] **Turnstile on the widget.** Cloudflare Turnstile on the widget's submit, with the token checked by the API before a booking is saved. Not built: it needs a widget change and a server-side check (a follow-up story). Until then the widget's honeypot field and the rate limits are the bot protection. Developer.
 - [ ] **Google Maps key restricted, with a daily quota. Blocks go-live.** The widget prices a trip from anyone on the internet, and each quote can call the Routes API, so the per-address limits alone do not cap the bill. In Google Cloud, APIs and Services, Credentials: restrict the key to the Routes API only. In Quotas, set a daily request cap on the Routes API well above a normal day's quotes. Add a budget with alerts on the billing account that pays for Maps. Do not put the widget on a live site until all three are in place. Owner.
 - [ ] **`check-configs` runs on every deploy**, inside the migration job (step 8), and fails the deploy when a stored config no longer validates. To check before merging, run `uv run python -m ridedesk.cli check-configs` against the production database (direct URL, as in step 13). Developer.
-- [ ] **Eval run with a real key.** Add the `ANTHROPIC_API_KEY` repository secret, run the Evals workflow (manual trigger), and copy the table into the README's "Eval results". Developer.
+- [ ] **Eval run with a real key.** Add the repository secret for the provider to evaluate (`ANTHROPIC_API_KEY`, `GEMINI_API_KEY` or `OPENAI_API_KEY`; a free Gemini key works, since the eval samples are made up), run the Evals workflow (manual trigger) with its `model` input as `<provider>:<model>`, and copy the table into the README's "Eval results". Developer.
 - [ ] **Scheduler OIDC (follow-up).** Replace the reminder job's shared-secret header with a Google-signed OIDC token checked by the API (step 15). Developer.
 - [ ] **AI call retention.** `ai_calls` keeps prompts and replies, which hold customer names, phones and addresses. A scheduled purge or redaction after a set number of days is the follow-up from the S-17 plan; Cloud Scheduler from step 15 can drive it like the reminders. Decide the number of days before real customers book. Owner decides, developer builds.
 - [ ] **One API instance** (step 9) until login throttle counts move to the database. Developer.

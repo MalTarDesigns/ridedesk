@@ -1,6 +1,6 @@
 # RideDesk
 
-A booking and AI intake system for small service businesses. Customers book from a widget on the business's website; the owner runs everything else from their phone. Angular, FastAPI, Postgres and Claude. The first vertical is a car service; the business in this repo, "Example Car Service", is made up.
+A booking and AI intake system for small service businesses. Customers book from a widget on the business's website; the owner runs everything else from their phone. Angular, FastAPI, Postgres and an LLM (Claude, Gemini or OpenAI). The first vertical is a car service; the business in this repo, "Example Car Service", is made up.
 
 ## For hiring managers
 
@@ -8,7 +8,7 @@ RideDesk is a full-stack system built as a series of small, reviewed pull reques
 
 - **Frontend:** Angular 22 with standalone components, signals, zoneless change detection and `OnPush` throughout, Angular Material (M3) on design tokens, mobile first at 375px. The booking widget is an Angular Element in Shadow DOM, one script of about 55 kB gzipped.
 - **Backend:** Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2 and Alembic on Postgres, typed with mypy strict. Multi-tenant from the first table.
-- **Applied AI:** Claude does four small jobs: it reads messy requests into booking fields, drafts replies to unusual requests, suggests flags, and writes an optional weekly summary. Code checks every answer, AI never sets a price, every call has a fallback, and every call is logged with its tokens, latency and cost. A 30-sample eval set and a per-field scoring command are ready, and run once an Anthropic key exists.
+- **Applied AI:** a language model (Claude, Gemini or an OpenAI model, picked by env var) does four small jobs: it reads messy requests into booking fields, drafts replies to unusual requests, suggests flags, and writes an optional weekly summary. Code checks every answer, AI never sets a price, every call has a fallback, and every call is logged with its tokens, latency and cost. A 30-sample eval set and a per-field scoring command run against any of the three providers. The public demo runs on Gemini's free tier.
 - **Engineering:** every external service sits behind an adapter with a mock, so no test needs an API key. Shared contract tests are written for each adapter; their live runs wait on provider keys. CI runs lint, types, unit and database tests, Playwright end to end, a Docker Compose smoke test and the production images on every PR.
 
 The reasons behind each choice, with trade-offs and file paths: [`docs/design-decisions.md`](docs/design-decisions.md).
@@ -42,7 +42,7 @@ flowchart TB
     email["Email: Resend"]
     sms["SMS: off until a provider is chosen"]
     payments["Payments: Stripe"]
-    llm["LLM: Claude"]
+    llm["LLM: Claude, Gemini or OpenAI"]
   end
   dashboard -- "pages and /v1" --> web
   widget -- "script and public /v1 routes, CORS per business" --> web
@@ -289,7 +289,7 @@ It answers 201 with the receipt. A field that does not fit the business's form i
 
 ## Eval results
 
-No results yet. The parser has a 30-sample eval set and a command that prints a per-field accuracy table (see [Evals](#evals)), but no Anthropic API key exists for this project yet, so it has never been run against the real model. The table goes here from the first run of the Evals workflow. With the mock adapter every call falls back, so the command runs in tests but its numbers mean nothing, and they are not shown.
+No results yet. The parser has a 30-sample eval set and a command that prints a per-field accuracy table (see [Evals](#evals)), but it has not been run against a real model yet. A free Gemini key is enough for a first run (see [Evals](#evals)). The table goes here from the first run of the Evals workflow. With the mock adapter every call falls back, so the command runs in tests but its numbers mean nothing, and they are not shown.
 
 ## Cost per booking
 
@@ -341,7 +341,7 @@ Built as 20 stories, tracked in [`specs/ridedesk/backlog.md`](specs/ridedesk/bac
 |---|---|---|
 | Approval of the database host | The owner | Creating anything paid, and the live deploy (S-18) |
 | A Google Cloud project | The owner | The live deploy, and the reminder schedule's first run (S-18) |
-| An Anthropic API key | The owner | Real AI calls, the eval results table (S-17), cost per booking (S-20) |
+| An LLM key: a free Gemini key for the demo, or a paid key (Anthropic, Gemini or OpenAI) for real customers | The owner | Real AI calls, the eval results table (S-17), cost per booking (S-20) |
 | Google Maps, Resend and Stripe keys | The owner | Real distances, real email and card payments (mocks until then) |
 | The website's address and platform | The business | The live embed (S-19) |
 | Real prices, vehicles, hours and payment handles | The business | Go-live: the car service config is still placeholders (`placeholder: true`) |
@@ -523,7 +523,7 @@ Validation errors are 422 responses in FastAPI's own shape, a list of `{loc, msg
 
 Nothing reaches a customer until the owner approves. Approval is the only code path that sends anything for an online request: once the booking is committed as `confirmed`, it emails the confirmation through `send_booking_confirmation`, at most once per booking. A send that fails does not undo the approval; the response says why it did not go, in fixed wording. `tests/test_approval_gate.py` walks a request through every other path and checks the `messages` table and the email and SMS outboxes stay empty, then that approval sends exactly one confirmation. Approve and decline record `first_response_at` (approve also `approved_at`) for response-time reports, and only a `requested` booking can be acted on (409 otherwise). A request does not hold the calendar, so approval works out the ride window again, re-checks it with the business row locked, and stores it on the booking through `hold_window` (two approvals for one slot cannot both confirm, and a request saved while maps was down gets its real length). The booking detail screen has the same approve, edit and decline actions for a request, and a Messages section listing what was sent and when.
 
-For an online request that matches the business's `agent.unusual` rules (chosen rule-based flags, or anything typed in a free-text field), Claude drafts a reply and suggests flags from `agent.suggestable_flags` in a background task after the response, so the customer never waits on the model. Both are stored apart from the booking (`ai_suggestion`) and shown as suggestions: never sent, never merged into the booking's flags. Unknown flags are dropped in code, a draft that names an amount of money is withheld, and when the call fails the inbox says so and the owner replies from the template.
+For an online request that matches the business's `agent.unusual` rules (chosen rule-based flags, or anything typed in a free-text field), the model drafts a reply and suggests flags from `agent.suggestable_flags` in a background task after the response, so the customer never waits on the model. Both are stored apart from the booking (`ai_suggestion`) and shown as suggestions: never sent, never merged into the booking's flags. Unknown flags are dropped in code, a draft that names an amount of money is withheld, and when the call fails the inbox says so and the owner replies from the template.
 
 #### Versioning
 
@@ -534,17 +534,27 @@ For an online request that matches the business's `agent.unusual` rules (chosen 
 
 ### AI intake
 
-Claude does four small jobs: it reads a free-text request into booking fields, drafts a reply for an unusual online request, suggests flags, and writes an optional two or three sentence summary of the weekly report. This section covers the first. Everything around that call is plain code (`backend/ridedesk/intake.py`).
+The model does four small jobs: it reads a free-text request into booking fields, drafts a reply for an unusual online request, suggests flags, and writes an optional two or three sentence summary of the weekly report. This section covers the first. Everything around that call is plain code (`backend/ridedesk/intake.py`).
 
 - **Only the owner may call it.** Each parse is a paid model call, so the endpoint needs the owner's session: 401 without it, 404 for another business, like phone bookings.
 - **The form is the schema.** The prompt lists the business's configured `form_fields`, and the model answers in one fixed shape (key, value, confidence). Code then checks each value against its field exactly as a submitted booking is checked. A value that does not fit, a value below 0.6 confidence, or a field the model calls ambiguous is listed in `unclear` for the owner to check. Keys that are not on the form are dropped.
 - **AI never sets a price.** The prompt forbids it, and price is not a form field, so a price in the text cannot reach the booking.
 - **Relative dates use the business's timezone.** The request carries the current local date and weekday from `businesses.timezone`, and the model's answer is read as local time in that zone.
 - **The request text is data.** It is fenced in `<request>` tags, any such tag inside the text is escaped so it cannot end the fence, and the prompt tells the model to ignore instructions in it.
-- **Failure is normal.** A reply that is not valid JSON, or does not fit the schema, is retried once. Nothing else is retried, and the SDK makes no retries of its own. After that, or after any other failure, the endpoint still answers 200 with `fallback: true`, no fields, and every required field listed as missing, so the owner fills in the form by hand.
-- **Every call is logged** to `ai_calls`: the prompts, the raw reply, tokens, latency, cost in USD (from a per-model price table in `backend/ridedesk/ai_calls.py`) and a status (`ok`, `invalid_output`, `truncated`, `timeout`, `refused`, `config_error`, `bad_request`, `rate_limited`, `error`). A failed attempt is logged too, since it can still cost tokens, along with the HTTP status and API error type, and a warning goes to the server log. When no reply came back, tokens and cost are null rather than zero. The prompts and replies hold customer details, so every read of `ai_calls` is scoped to its business, only the owner can read them (in the dashboard's AI log), and they are never written to the server log. They are kept for now: purging or redacting them after a set number of days is a planned follow-up (see the S-17 plan).
+- **Failure is normal.** A reply that is not valid JSON, or does not fit the schema, is retried once. Nothing else is retried, and no provider SDK makes retries of its own. After that, or after any other failure, the endpoint still answers 200 with `fallback: true`, no fields, and every required field listed as missing, so the owner fills in the form by hand.
+- **Every call is logged** to `ai_calls`: the prompts, the raw reply, tokens, latency, cost in USD (from a per-model price table in `backend/ridedesk/ai_calls.py`) and a status (`ok`, `invalid_output`, `truncated`, `timeout`, `refused`, `config_error`, `bad_request`, `rate_limited`, `error`). A failed attempt is logged too, since it can still cost tokens, along with the HTTP status and the provider's error type, and a warning goes to the server log. When no reply came back, tokens and cost are null rather than zero. The prompts and replies hold customer details, so every read of `ai_calls` is scoped to its business, only the owner can read them (in the dashboard's AI log), and they are never written to the server log. They are kept for now: purging or redacting them after a set number of days is a planned follow-up (see the S-17 plan).
 
-The mock LLM is the default, and every test uses it. To call Claude, set `RIDEDESK_LLM_PROVIDER=anthropic` and `RIDEDESK_ANTHROPIC_API_KEY`. `RIDEDESK_LLM_MODEL` picks the model (default `claude-sonnet-5-5`) and `RIDEDESK_LLM_TIMEOUT_SECONDS` bounds the wait (default 20).
+The mock LLM is the default, and every test uses it. To call a real model, set the provider, the model as `<provider>:<model>`, and that provider's key. `RIDEDESK_LLM_TIMEOUT_SECONDS` bounds the wait (default 20).
+
+| Provider | `RIDEDESK_LLM_PROVIDER` | `RIDEDESK_LLM_MODEL` | Key |
+|---|---|---|---|
+| Claude | `anthropic` | `anthropic:claude-sonnet-5-5` (a bare `claude-sonnet-5-5` still works) | `RIDEDESK_ANTHROPIC_API_KEY` |
+| Gemini | `google` | `google:gemini-3.5-flash-lite` | `RIDEDESK_GEMINI_API_KEY` |
+| OpenAI | `openai` | `openai:<model>` | `RIDEDESK_OPENAI_API_KEY` |
+
+A model prefix that does not match the provider, or an unknown prefix, stops the app at startup with a message saying what to set. Each provider uses the vendor's own SDK with its retries off, so one logged call is one request. Why there is no shared library: [design decision 15](docs/design-decisions.md#15-any-model-provider-through-each-vendors-own-sdk).
+
+**Running the demo for free.** Gemini's free tier needs only a Google account: create a key at https://aistudio.google.com/apikey and set `RIDEDESK_LLM_PROVIDER=google`, `RIDEDESK_LLM_MODEL=google:gemini-3.5-flash-lite` and `RIDEDESK_GEMINI_API_KEY`. Two limits come with it. Google may use prompts sent with a free key to improve its products, so use one with the made-up sample data only, never with real customers. That includes the booking widget: online requests are sent to the model for drafts, so a public demo on a free key must tell visitors not to enter real details (see [`docs/deploy.md`](docs/deploy.md), "A public demo on a free Gemini key"). And the free tier has daily request limits (shown for your project in AI Studio): past them, calls fail as `rate_limited` and each feature takes its normal fallback until the limit resets at midnight Pacific time. The AI log still shows a cost for each call: the paid list price, so cost per booking can be judged before paying for anything.
 
 #### Evals
 
@@ -552,15 +562,15 @@ The parser is measured on 30 hand-labelled requests in `backend/evals/car_servic
 
 ```bash
 cd backend
-RIDEDESK_LLM_PROVIDER=anthropic RIDEDESK_ANTHROPIC_API_KEY=... \
-  uv run python -m ridedesk.evals evals/car_service.yaml
+RIDEDESK_LLM_PROVIDER=google RIDEDESK_LLM_MODEL=google:gemini-3.5-flash-lite \
+  RIDEDESK_GEMINI_API_KEY=... uv run python -m ridedesk.evals evals/car_service.yaml
 ```
 
 The samples go through the real parse service, as the endpoint calls it, and the command prints accuracy per field as a Markdown table, the share of samples with the right missing list and the right unclear list, token use, cost, and every miss. No database is needed. With the default mock provider every call falls back, so the command still runs: it scores 0% on fields, and the two lists match only where the fallback's answer happens to be right: the missing list on spam, the unclear list on every sample that expects nothing unclear. That is how the tests smoke-test it.
 
 Scoring rules, unit-tested in `backend/tests/test_evals.py`: datetimes match on the same instant, numbers by value, select values and emails ignoring case, phones on digits (the last 10 for a North American number), and text and addresses on the expected words in order plus at most four extra words such as the city and ZIP (a sample can list several accepted answers, such as "JFK T4" and "JFK Terminal 4"). A sample's missing list (required fields the text does not give) and unclear list (fields it mentions but leaves ambiguous) are each scored on their own. Residential addresses in the samples are invented. A field counts only when the sample expects it or the parse returns it, so absent optional fields do not pad the score. Free-text notes are not scored.
 
-The **Evals** GitHub Actions workflow runs the same command on manual trigger only, with the key from the `ANTHROPIC_API_KEY` repository secret, and posts the report to the run summary. Results: see [Eval results](#eval-results).
+The **Evals** GitHub Actions workflow runs the same command on manual trigger only. Its `model` input takes `<provider>:<model>` (default `anthropic:claude-sonnet-5-5`), so models can be compared on the same samples. It passes only that provider's key, from the `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` or `OPENAI_API_KEY` repository secret, and posts the report to the run summary. Results: see [Eval results](#eval-results).
 
 ### Dashboard
 
