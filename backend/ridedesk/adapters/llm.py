@@ -173,7 +173,7 @@ class AnthropicLlm:
                 raw=raw,
                 input_tokens=message.usage.input_tokens,
                 output_tokens=message.usage.output_tokens,
-                latency_ms=_since(started),
+                latency_ms=elapsed_ms(started),
             )
 
         if message.stop_reason == "refusal":
@@ -190,7 +190,7 @@ class AnthropicLlm:
             model=message.model,
             input_tokens=message.usage.input_tokens,
             output_tokens=message.usage.output_tokens,
-            latency_ms=_since(started),
+            latency_ms=elapsed_ms(started),
         )
 
     def _failed(self, error: anthropic.APIError, status: LlmStatus, started: float) -> LlmError:
@@ -205,9 +205,9 @@ class AnthropicLlm:
             f"the model call failed: {reason}",
             status=status,
             model=self.model,
-            latency_ms=_since(started),
+            latency_ms=elapsed_ms(started),
         )
 
 
-def _since(started: float) -> int:
+def elapsed_ms(started: float) -> int:
     return round((time.monotonic() - started) * 1000)

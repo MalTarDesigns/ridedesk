@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from ridedesk.adapters.llm import LlmError, MockLlm
 from ridedesk.ai_calls import complete_logged, cost_usd
 from ridedesk.models import AiCall, Business
+from tests.test_llm_google import gemini, response
 
 
 class Pickup(BaseModel):
@@ -46,6 +47,39 @@ def logged(session: Session, business: Business) -> list[AiCall]:
 def test_cost_is_priced_per_million_tokens() -> None:
     assert cost_usd("claude-sonnet-5-5", 1_000_000, 100_000) == Decimal("3.00")
     assert cost_usd("claude-sonnet-5-5", 1200, 300) == Decimal("0.0054")
+
+
+def test_gemini_is_priced_at_its_paid_list_price() -> None:
+    assert cost_usd("gemini-3.5-flash-lite", 1_000_000, 100_000) == Decimal("0.55")
+    assert cost_usd("gemini-3.8-flash", 1_000_000, 100_000) == Decimal("2.25")
+
+
+def test_a_gemini_call_is_logged_with_its_model_tokens_and_cost(
+    session: Session, business: Business
+) -> None:
+    llm, _ = gemini(response('{"pickup": "JFK"}', thoughts=20))
+
+    complete_logged(session, business.id, "intake_parse", llm, "Extract.", "JFK", Pickup)
+
+    [call] = logged(session, business)
+    assert call.status == "ok"
+    assert call.model == "gemini-3.5-flash-lite"
+    assert (call.input_tokens, call.output_tokens) == (120, 50)  # thinking counts as output
+    assert call.cost_usd == Decimal("0.000161")  # 120 x 0.30 + 50 x 2.50, per million
+
+
+def test_a_failed_gemini_call_still_logs_its_tokens_and_cost(
+    session: Session, business: Business
+) -> None:
+    llm, _ = gemini(response('{"pickup": "JF', finish_reason="MAX_TOKENS"))
+
+    with pytest.raises(LlmError):
+        complete_logged(session, business.id, "intake_parse", llm, "Extract.", "JFK", Pickup)
+
+    [call] = logged(session, business)
+    assert call.status == "truncated"
+    assert (call.input_tokens, call.output_tokens) == (120, 30)
+    assert call.cost_usd == Decimal("0.000111")
 
 
 def test_an_unknown_model_has_no_cost_rather_than_a_wrong_one() -> None:

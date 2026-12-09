@@ -9,11 +9,15 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 import anthropic
+import openai
 import stripe
+from google import genai
 from sqlalchemy import create_engine
 
 from ridedesk.adapters.calendar import CalendarProvider, DatabaseCalendar, MockCalendar
 from ridedesk.adapters.llm import AnthropicLlm, LlmClient, MockLlm
+from ridedesk.adapters.llm_google import GeminiLlm, gemini_http_options
+from ridedesk.adapters.llm_openai import OPENAI_BASE_URL, OpenAiLlm
 from ridedesk.adapters.maps import CachedMaps, GoogleMaps, MapsProvider, MockMaps
 from ridedesk.adapters.messages import (
     DisabledEmail,
@@ -125,12 +129,46 @@ def anthropic_llm(settings: Settings) -> AnthropicLlm:
         # its own ai_calls row, so one row is one HTTP request.
         max_retries=0,
     )
-    return AnthropicLlm(client, settings.llm_model)
+    return AnthropicLlm(client, settings.llm_model_name)
+
+
+def google_llm(settings: Settings) -> GeminiLlm:
+    # An empty value (a copied .env.example) counts as unset.
+    key = settings.gemini_api_key.get_secret_value() if settings.gemini_api_key else ""
+    if not key:
+        raise ProviderNotConfiguredError("set RIDEDESK_GEMINI_API_KEY")
+    client = genai.Client(
+        api_key=key,
+        # The Gemini API, never Vertex AI, whatever GOOGLE_* variables are set.
+        vertexai=False,
+        # No retries, the timeout in milliseconds, and Google's own address, so a
+        # stray GOOGLE_GEMINI_BASE_URL cannot send the key and prompts elsewhere.
+        http_options=gemini_http_options(settings.llm_timeout_seconds),
+    )
+    return GeminiLlm(client, settings.llm_model_name)
+
+
+def openai_llm(settings: Settings) -> OpenAiLlm:
+    # An empty value (a copied .env.example) counts as unset.
+    key = settings.openai_api_key.get_secret_value() if settings.openai_api_key else ""
+    if not key:
+        raise ProviderNotConfiguredError("set RIDEDESK_OPENAI_API_KEY")
+    # No SDK retries, as for Anthropic: each attempt is its own ai_calls row.
+    client = openai.OpenAI(
+        api_key=key,
+        # OpenAI's own address, so a stray OPENAI_BASE_URL cannot send the key elsewhere.
+        base_url=OPENAI_BASE_URL,
+        timeout=settings.llm_timeout_seconds,
+        max_retries=0,
+    )
+    return OpenAiLlm(client, settings.llm_model_name)
 
 
 LLM: dict[str, Callable[[Settings], LlmClient]] = {
     "mock": lambda _: MockLlm(),
     "anthropic": anthropic_llm,
+    "google": google_llm,
+    "openai": openai_llm,
 }
 
 

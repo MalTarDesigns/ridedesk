@@ -1,10 +1,13 @@
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal, Self
+from typing import Literal, Self, get_args
 from urllib.parse import urlsplit
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Which model provider backs the AI features. "mock" needs no key.
+LlmProvider = Literal["mock", "anthropic", "google", "openai"]
 
 # A shared secret short enough to guess is no guard. `openssl rand -hex 32` gives 64.
 MIN_JOB_SECRET_LENGTH = 32
@@ -65,12 +68,19 @@ class Settings(BaseSettings):
     sms_provider: Literal["mock", "disabled"] = "mock"
     # "stripe" creates real Stripe Payment Links and needs stripe_secret_key.
     payments_provider: Literal["mock", "stripe"] = "mock"
-    llm_provider: Literal["mock", "anthropic"] = "mock"
+    llm_provider: LlmProvider = "mock"
 
-    # The Anthropic provider. The key is only needed when llm_provider is "anthropic".
-    anthropic_api_key: SecretStr | None = None
+    # The model, as "<provider>:<model>", for example "anthropic:claude-sonnet-5-5"
+    # or "google:gemini-3.5-flash-lite". The prefix must match llm_provider. A bare
+    # name is accepted for anthropic only, as older configs set it. Adapters read
+    # the bare name from llm_model_name.
     llm_model: str = "claude-sonnet-5-5"
     llm_timeout_seconds: float = 20.0
+
+    # One key per provider, needed only when llm_provider names it.
+    anthropic_api_key: SecretStr | None = None
+    gemini_api_key: SecretStr | None = None
+    openai_api_key: SecretStr | None = None
 
     # Google Maps Platform key with the Routes API enabled.
     google_maps_api_key: SecretStr | None = None
@@ -102,6 +112,46 @@ class Settings(BaseSettings):
                 )
             normalized.append(value)
         return normalized
+
+    @model_validator(mode="after")
+    def _llm_model_matches_the_provider(self) -> Self:
+        prefix, colon, bare = self.llm_model.partition(":")
+        if not colon:
+            # No prefix: the older form, which always meant Claude.
+            if self.llm_provider not in ("mock", "anthropic"):
+                raise ValueError(
+                    f"RIDEDESK_LLM_PROVIDER={self.llm_provider} needs "
+                    f"RIDEDESK_LLM_MODEL={self.llm_provider}:<model>"
+                )
+            return self
+        known = [name for name in get_args(LlmProvider) if name != "mock"]
+        if prefix not in known:
+            hint = (
+                f" (RIDEDESK_LLM_PROVIDER={self.llm_provider} needs "
+                f"RIDEDESK_LLM_MODEL={self.llm_provider}:<model>)"
+                if self.llm_provider != "mock"
+                else ""
+            )
+            raise ValueError(
+                f"RIDEDESK_LLM_MODEL: unknown provider {prefix!r}, "
+                f"use one of {', '.join(known)}{hint}"
+            )
+        if self.llm_provider != "mock" and prefix != self.llm_provider:
+            raise ValueError(
+                f"RIDEDESK_LLM_PROVIDER={self.llm_provider} needs "
+                f"RIDEDESK_LLM_MODEL={self.llm_provider}:<model>, not {self.llm_model!r}"
+            )
+        if not bare:
+            raise ValueError(f"RIDEDESK_LLM_MODEL={self.llm_model!r} names no model")
+        # Only checked, never rewritten, so the same values always validate again.
+        return self
+
+    @property
+    def llm_model_name(self) -> str:
+        """The model name without its provider prefix, as the provider's API expects it."""
+        prefix, colon, bare = self.llm_model.partition(":")
+        known = [name for name in get_args(LlmProvider) if name != "mock"]
+        return bare if colon and prefix in known else self.llm_model
 
     @model_validator(mode="after")
     def _production_proxy_hops_need_a_secret(self) -> Self:
